@@ -38,6 +38,8 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
   const announcedRef = useRef(new Set<string>());
   const [announcement, setAnnouncement] = useState<{ key: string; text: string } | null>(null);
   const state = orbState(live);
+  // A candidate caption waiting for its transcript has no words yet.
+  const shown = live.captions.filter((c) => c.text !== "");
   const active = live.status === "live" || live.status === "connecting";
   const holdToTalk = live.status === "live" && live.mode === "push";
   const { pushToTalkStart, pushToTalkEnd } = liveInterview;
@@ -133,7 +135,7 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
               </div>
             ) : (
               <div className="speak-captions-body" aria-label="Live captions">
-                {live.captions.length === 0 && (
+                {shown.length === 0 && (
                   <span className="chatbot-live-hint">
                     {live.status === "idle"
                       ? question.trim()
@@ -142,7 +144,7 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
                       : "Captions will show here"}
                   </span>
                 )}
-                {live.captions.map((caption) => (
+                {shown.map((caption) => (
                   <div
                     key={`${caption.role}-${caption.id}`}
                     className={caption.interrupted ? "speak-caption--cut" : caption.final ? "" : "speak-caption--live"}

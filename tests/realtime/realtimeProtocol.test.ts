@@ -171,3 +171,13 @@ test("a session warns at 25 minutes, ends at 30 minutes or after 5 idle minutes"
 test("audio cost estimate: one minute each way is 3 cents", () => {
   assert.equal(Math.round(estimateAudioCostUsd(60_000, 60_000) * 1000) / 1000, 0.03);
 });
+
+// Review of the real session: the candidate transcript completed after the reply began in 19 of 28 turns.
+test("a committed candidate turn gets an empty caption slot that the later transcript fills", () => {
+  const committed = parseServerEvent(JSON.stringify({ type: "input_audio_buffer.committed", item_id: "item_u1", previous_item_id: "item_a0" }));
+  assert.deepEqual(committed, { type: "user_committed", itemId: "item_u1" });
+  const slot = handleServerEvent(initialLiveState("auto"), committed!);
+  assert.deepEqual(slot.effects, [{ kind: "caption", role: "user", itemId: "item_u1", text: "", final: false }]);
+  const filled = handleServerEvent(slot.state, { type: "user_transcript", itemId: "item_u1", text: "Let us assume 100 million links" });
+  assert.deepEqual(filled.effects, [{ kind: "caption", role: "user", itemId: "item_u1", text: "Let us assume 100 million links", final: true }]);
+});

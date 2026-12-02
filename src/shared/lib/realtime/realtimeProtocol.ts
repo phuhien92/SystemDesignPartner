@@ -27,6 +27,7 @@ export type ServerEvent =
   | { type: "output_stopped" }
   | { type: "assistant_text_delta"; itemId: string; text: string }
   | { type: "assistant_text_done"; itemId: string; text: string }
+  | { type: "user_committed"; itemId: string }
   | { type: "user_transcript"; itemId: string; text: string }
   | { type: "error"; message: string };
 
@@ -65,6 +66,8 @@ export function parseServerEvent(raw: string): ServerEvent | null {
     case "response.output_audio_transcript.done":
     case "response.audio_transcript.done":
       return { type: "assistant_text_done", itemId: str(data.item_id), text: str(data.transcript) };
+    case "input_audio_buffer.committed":
+      return { type: "user_committed", itemId: str(data.item_id) };
     case "conversation.item.input_audio_transcription.completed":
       return { type: "user_transcript", itemId: str(data.item_id), text: str(data.transcript) };
     case "error": {
@@ -77,7 +80,8 @@ export function parseServerEvent(raw: string): ServerEvent | null {
 }
 
 function turnDetection(mode: TurnMode): Raw | null {
-  // Low eagerness waits through thinking pauses before treating a turn as finished.
+  // Low eagerness gives thinking pauses the most room, at the cost of waiting up to about 8 seconds
+  // after speech ends. It still cut in on some pauses in a real session.
   return mode === "auto"
     ? { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: true }
     : null;
@@ -207,6 +211,14 @@ export function handleServerEvent(state: LiveState, event: ServerEvent): Step {
         effects: [{ kind: "caption", role: "assistant", itemId: event.itemId, text: event.text, final }],
       };
     }
+    case "user_committed":
+      // The candidate's turn takes its place before the reply it triggers, because its
+      // transcription often completes only after the reply has started.
+      return {
+        state,
+        send: [],
+        effects: [{ kind: "caption", role: "user", itemId: event.itemId, text: "", final: false }],
+      };
     case "user_transcript":
       return {
         state,
