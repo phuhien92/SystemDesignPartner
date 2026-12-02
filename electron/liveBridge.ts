@@ -27,7 +27,7 @@ export type KeyFile = {
 
 export type FetchLike = (
   url: string,
-  init: { method: "POST"; headers: Record<string, string>; body: string },
+  init: { method: "POST"; headers: Record<string, string>; body: string | FormData },
 ) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
 export type KeyStatus = { stored: boolean; secure: boolean };
@@ -41,6 +41,19 @@ export type LiveBridge = {
   // A short-lived token for one Gemini Live connection, minted from the Gemini key the app already holds.
   geminiToken(): Promise<BridgeResult<{ token: string }>>;
 };
+
+function openAiSessionError(status: number, raw: string): string {
+  let detail = "";
+  try {
+    const message = (JSON.parse(raw) as { error?: { message?: unknown } }).error?.message;
+    if (typeof message === "string") detail = message;
+  } catch {
+    detail = "";
+  }
+  detail = detail.replace(/\s+/g, " ").trim().slice(0, 180);
+  if (!detail) return `OpenAI could not start the session (status ${status}).`;
+  return `OpenAI could not start the session (status ${status}): ${detail}`;
+}
 
 export function createLiveBridge(deps: { safe: SafeStorageLike; file: KeyFile; fetch: FetchLike; geminiKey: () => Promise<string>; now?: () => number }): LiveBridge {
   const { safe, file, fetch, geminiKey } = deps;
@@ -87,12 +100,22 @@ export function createLiveBridge(deps: { safe: SafeStorageLike; file: KeyFile; f
       }
       const key = await readKey();
       if (!key) return { ok: false, error: "Add an OpenAI API key in Settings to use live voice." };
+      // Each part needs its content type. A plain text field is rejected with 400.
+      const body = new FormData();
+      body.set("sdp", new Blob([offerSdp], { type: "application/sdp" }), "offer.sdp");
+      body.set(
+        "session",
+        new Blob([JSON.stringify({ type: "realtime", model, audio: { output: { voice: "marin" } } })], {
+          type: "application/json",
+        }),
+        "session.json",
+      );
       let response;
       try {
-        response = await fetch(`${CALLS_URL}?model=${encodeURIComponent(model)}`, {
+        response = await fetch(CALLS_URL, {
           method: "POST",
-          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/sdp" },
-          body: offerSdp,
+          headers: { Authorization: `Bearer ${key}` },
+          body,
         });
       } catch {
         return { ok: false, error: "Could not reach OpenAI. Check your connection." };
@@ -100,7 +123,7 @@ export function createLiveBridge(deps: { safe: SafeStorageLike; file: KeyFile; f
       if (response.status === 401 || response.status === 403) {
         return { ok: false, error: "OpenAI rejected the API key." };
       }
-      if (!response.ok) return { ok: false, error: `OpenAI could not start the session (status ${response.status}).` };
+      if (!response.ok) return { ok: false, error: await openAiSessionError(response.status, await response.text()) };
       return { ok: true, sdp: await response.text() };
     },
 

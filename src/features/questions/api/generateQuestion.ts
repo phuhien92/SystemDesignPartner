@@ -77,7 +77,7 @@ Respond with ONLY the JSON object. No preamble, no explanation.`,
         content: "Generate a new HLD interview question.",
       },
     ],
-    { temperature: 1.0 },
+    { temperature: 1.0, maxTokens: 1024 },
   );
 
   return JSON.parse(response.trim());

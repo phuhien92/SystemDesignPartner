@@ -173,6 +173,8 @@ export class RealtimeSession {
       };
 
       await pc.setLocalDescription(await pc.createOffer());
+      await waitForIceCandidates(pc);
+      if (this.closed) return;
       const answer = await window.liveAPI.signal(pc.localDescription?.sdp ?? "", this.options.model);
       if (this.closed) return;
       if (!answer.ok) {
@@ -279,4 +281,21 @@ export class RealtimeSession {
     this.rejectReady = null;
     this.callbacks.onClosed(error);
   }
+}
+
+// The offer is empty of network candidates until gathering finishes, and OpenAI rejects that offer.
+function waitForIceCandidates(pc: RTCPeerConnection): Promise<void> {
+  if (pc.iceGatheringState === "complete") return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      pc.removeEventListener("icegatheringstatechange", onChange);
+      resolve();
+    };
+    const onChange = () => {
+      if (pc.iceGatheringState === "complete") done();
+    };
+    const timer = setTimeout(done, 2000);
+    pc.addEventListener("icegatheringstatechange", onChange);
+  });
 }

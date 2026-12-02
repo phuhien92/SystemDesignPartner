@@ -59,8 +59,35 @@ test("signaling sends the stored key and the offer, and returns only the answer"
   await bridge.saveKey("sk-secret");
   const result = await bridge.signal({ offerSdp: "v=0\r\noffer", model: "gpt-realtime-2.1-mini" });
   assert.deepEqual(result, { ok: true, sdp: "v=0\r\nanswer" });
-  assert.equal(calls[0].url, "https://api.openai.com/v1/realtime/calls?model=gpt-realtime-2.1-mini");
-  assert.equal((calls[0].init.headers as Record<string, string>).Authorization, "Bearer sk-secret");
+  assert.equal(calls[0].url, "https://api.openai.com/v1/realtime/calls");
+  const headers = calls[0].init.headers as Record<string, string>;
+  assert.equal(headers.Authorization, "Bearer sk-secret");
+  assert.equal(headers["Content-Type"], undefined);
+  const sent = calls[0].init.body as FormData;
+  const sdp = sent.get("sdp");
+  const session = sent.get("session");
+  assert.ok(sdp instanceof Blob);
+  assert.equal(sdp.type, "application/sdp");
+  assert.equal(await sdp.text(), "v=0\r\noffer");
+  assert.ok(session instanceof Blob);
+  assert.equal(session.type, "application/json");
+  assert.deepEqual(JSON.parse(await session.text()), {
+    type: "realtime",
+    model: "gpt-realtime-2.1-mini",
+    audio: { output: { voice: "marin" } },
+  });
+});
+
+test("a rejected call includes OpenAI's message and not the key", async () => {
+  const { bridge } = setup({
+    status: 400,
+    body: JSON.stringify({ error: { message: "Unknown model" }, debug: "sk-secret" }),
+  });
+  await bridge.saveKey("sk-secret");
+  const result = await bridge.signal({ offerSdp: "v=0\r\noffer", model: "m" });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.match(result.error, /Unknown model/);
+  assert.ok(!JSON.stringify(result).includes("sk-secret"));
 });
 
 test("a rejected key gives a plain message that does not contain the key", async () => {
