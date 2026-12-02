@@ -135,7 +135,7 @@ test("microphone audio flows only when not muted and hands-free or the talk key 
   assert.equal(shouldSendAudio({ ...push, muted: true }, true), false);
 });
 
-test("hands-free waits through thinking pauses; press-to-talk turns detection off", () => {
+test("hands-free uses low-eagerness semantic VAD; press-to-talk turns detection off", () => {
   const auto = buildSessionUpdate("be an interviewer", "auto") as { session: { audio: { input: { turn_detection: unknown } } } };
   assert.deepEqual(auto.session.audio.input.turn_detection, {
     type: "semantic_vad",
