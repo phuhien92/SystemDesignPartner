@@ -1,3 +1,5 @@
+/* UI rules: .unslop-anything/design-system.md. Do not copy the gradient, Inter, blur, or glow below. */
+
 :root {
   color-scheme: dark;
   color: hsl(var(--foreground));

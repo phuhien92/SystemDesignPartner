@@ -61,6 +61,7 @@ npm test             # Unit tests for pure modules (node --test, no Electron nee
 ## Rules
 
 - Keep all styles in `src/styles.css` — no CSS modules, no CSS-in-JS, no Tailwind
+- UI follows `.unslop-anything/design-system.md`. Do not add a second palette, font, radius, or the old gradient, blur, and glow still in `src/styles.css`
 - Use native APIs (`fetch`, `crypto.randomUUID()`) — no axios, no lodash
 - Functional components only, hooks only — no class components
 - TypeScript strict mode — no `any` unless unavoidable (Excalidraw types are loose)
