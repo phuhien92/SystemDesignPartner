@@ -100,7 +100,6 @@ export function EditorPage() {
   });
 
   const liveInterview = useLiveInterview({
-    apiKey: settings.openAiApiKey,
     model: settings.realtimeModel,
     question: chatbot.chatbotState.interviewQuestionFull || chatbot.chatbotState.interviewQuestion,
   });
@@ -268,6 +267,11 @@ export function EditorPage() {
           theme={canvas.activeTheme}
           hasRecording={Boolean(recording.lastSession)}
           onThemeChange={handleThemeChange}
+          startDisabledReason={
+            liveInterview.live.status === "live" || liveInterview.live.status === "connecting"
+              ? "End the live interview before recording"
+              : undefined
+          }
           onStart={() => {
             if (canvas.activeCanvas) {
               void recording.startRecording(canvas.activeCanvas.id, canvas.activeCanvas.name, canvas.sceneRef.current);

@@ -31,6 +31,15 @@ declare global {
         json: string,
       ) => Promise<{ canceled: boolean; filePath?: string }>;
     };
+    liveAPI: {
+      keyStatus: () => Promise<{ stored: boolean; secure: boolean }>;
+      saveKey: (key: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+      clearKey: () => Promise<void>;
+      signal: (
+        offerSdp: string,
+        model: string,
+      ) => Promise<{ ok: true; sdp: string } | { ok: false; error: string }>;
+    };
     settingsAPI: {
       load: () => Promise<Settings>;
       save: (settings: Settings) => Promise<void>;

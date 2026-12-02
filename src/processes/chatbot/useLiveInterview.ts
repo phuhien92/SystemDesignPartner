@@ -4,9 +4,16 @@ import {
   LIVE_OPENING_INSTRUCTION,
 } from "../../features/chatbot/api/buildLiveInterviewerPrompt";
 import { RealtimeSession, type CaptionEffect } from "../../shared/lib/realtime/RealtimeSession";
-import type { TurnMode } from "../../shared/lib/realtime/realtimeProtocol";
+import { estimateAudioCostUsd, lifetimeAction, type TurnMode } from "../../shared/lib/realtime/realtimeProtocol";
 
-export type LiveCaption = { id: string; role: "user" | "assistant"; text: string; final: boolean };
+export type LiveCaption = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  final: boolean;
+  // The interviewer was cut off; the caption holds only what was said before that.
+  interrupted?: boolean;
+};
 
 export type LiveInterviewState = {
   // consent: the notice is showing and nothing has been captured or sent yet.
@@ -17,7 +24,9 @@ export type LiveInterviewState = {
   interviewerSpeaking: boolean;
   candidateSpeaking: boolean;
   captions: LiveCaption[];
+  estimatedCostUsd: number;
   notice?: string;
+  // Kept after a session ends so the candidate can still read what was said.
   error?: string;
 };
 
@@ -29,9 +38,10 @@ const idleState: LiveInterviewState = {
   interviewerSpeaking: false,
   candidateSpeaking: false,
   captions: [],
+  estimatedCostUsd: 0,
 };
 
-type Options = { apiKey: string; model: string; question: string };
+type Options = { model: string; question: string };
 
 function mergeCaption(captions: LiveCaption[], effect: CaptionEffect): LiveCaption[] {
   const index = captions.findIndex((c) => c.id === effect.itemId && c.role === effect.role);
@@ -45,16 +55,35 @@ function mergeCaption(captions: LiveCaption[], effect: CaptionEffect): LiveCapti
 
 // Live captions live only in this hook's memory: they are never written to the
 // chat history, the recording, or the judge input.
-export function useLiveInterview({ apiKey, model, question }: Options) {
+export function useLiveInterview({ model, question }: Options) {
   const [live, setLive] = useState<LiveInterviewState>(idleState);
+  const [keyStored, setKeyStored] = useState(false);
   const sessionRef = useRef<RealtimeSession | null>(null);
   const modeRef = useRef<TurnMode>("auto");
+  const startedAtRef = useRef(0);
+  const lastActivityRef = useRef(0);
+  const warnedRef = useRef(false);
+  const candidateMsRef = useRef(0);
+  const interviewerMsRef = useRef(0);
+  const speakingSinceRef = useRef<{ candidate: number | null; interviewer: number | null }>({
+    candidate: null,
+    interviewer: null,
+  });
 
   const patch = useCallback((partial: Partial<LiveInterviewState>) => {
     setLive((prev) => ({ ...prev, ...partial }));
   }, []);
 
-  const startBlockedReason = !apiKey.trim()
+  const refreshKey = useCallback(async () => {
+    const status = await window.liveAPI.keyStatus();
+    setKeyStored(status.stored);
+  }, []);
+
+  useEffect(() => {
+    void refreshKey();
+  }, [refreshKey]);
+
+  const startBlockedReason = !keyStored
     ? "Add an OpenAI API key in Settings to use live voice."
     : !question.trim()
       ? "Generate a question first."
@@ -69,27 +98,69 @@ export function useLiveInterview({ apiKey, model, question }: Options) {
     setLive((prev) => (prev.status === "consent" ? { ...idleState, mode: prev.mode } : prev));
   }, []);
 
+  const trackSpeaking = useCallback((who: "candidate" | "interviewer", speaking: boolean) => {
+    const since = speakingSinceRef.current;
+    const now = Date.now();
+    if (speaking) {
+      lastActivityRef.current = now;
+      if (since[who] === null) since[who] = now;
+    } else if (since[who] !== null) {
+      const spent = now - since[who]!;
+      since[who] = null;
+      if (who === "candidate") candidateMsRef.current += spent;
+      else interviewerMsRef.current += spent;
+    }
+    setLive((prev) => ({
+      ...prev,
+      candidateSpeaking: who === "candidate" ? speaking : prev.candidateSpeaking,
+      interviewerSpeaking: who === "interviewer" ? speaking : prev.interviewerSpeaking,
+      estimatedCostUsd: estimateAudioCostUsd(candidateMsRef.current, interviewerMsRef.current),
+    }));
+  }, []);
+
   // Called from the consent button: this click is the only thing that opens the microphone.
   const confirmStart = useCallback(() => {
     if (startBlockedReason || sessionRef.current) return;
+    candidateMsRef.current = 0;
+    interviewerMsRef.current = 0;
+    speakingSinceRef.current = { candidate: null, interviewer: null };
+    warnedRef.current = false;
+    startedAtRef.current = Date.now();
+    lastActivityRef.current = Date.now();
     setLive((prev) => ({ ...idleState, status: "connecting", mode: prev.mode }));
     const session = new RealtimeSession(
       {
-        apiKey,
         model,
         instructions: buildLiveInterviewerInstructions(question),
         openingInstruction: LIVE_OPENING_INSTRUCTION,
         mode: modeRef.current,
       },
       {
-        onCaption: (effect) => setLive((prev) => ({ ...prev, captions: mergeCaption(prev.captions, effect) })),
-        onInterviewerSpeaking: (interviewerSpeaking) => patch({ interviewerSpeaking }),
-        onCandidateSpeaking: (candidateSpeaking) => patch({ candidateSpeaking }),
+        onCaption: (effect) => {
+          lastActivityRef.current = Date.now();
+          setLive((prev) => ({ ...prev, captions: mergeCaption(prev.captions, effect) }));
+        },
+        onCaptionInterrupted: (itemId) =>
+          setLive((prev) => ({
+            ...prev,
+            captions: prev.captions.map((c) =>
+              c.id === itemId && c.role === "assistant" ? { ...c, final: true, interrupted: true } : c,
+            ),
+          })),
+        onInterviewerSpeaking: (speaking) => trackSpeaking("interviewer", speaking),
+        onCandidateSpeaking: (speaking) => trackSpeaking("candidate", speaking),
         onFirstAudio: (ms) => console.info(`[live] first audio ${ms} ms after the turn ended`),
         onNotice: (notice) => patch({ notice }),
         onClosed: (error) => {
           if (sessionRef.current === session) sessionRef.current = null;
-          setLive((prev) => ({ ...idleState, mode: prev.mode, error }));
+          // Captions stay so a failed or ended session can still be read.
+          setLive((prev) => ({
+            ...idleState,
+            mode: prev.mode,
+            captions: prev.captions,
+            estimatedCostUsd: prev.estimatedCostUsd,
+            error,
+          }));
         },
       },
     );
@@ -98,11 +169,35 @@ export function useLiveInterview({ apiKey, model, question }: Options) {
       () => setLive((prev) => (sessionRef.current === session ? { ...prev, status: "live" } : prev)),
       () => undefined, // onClosed already reported the failure
     );
-  }, [apiKey, model, question, startBlockedReason, patch]);
+  }, [model, question, startBlockedReason, patch, trackSpeaking]);
 
   const end = useCallback(() => {
     sessionRef.current?.end();
   }, []);
+
+  // A session left open bills until it ends: warn near the cap, then end it, and end one nobody is using.
+  useEffect(() => {
+    if (live.status !== "live") return;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const action = lifetimeAction(now - startedAtRef.current, now - lastActivityRef.current);
+      if (action === "warn" && !warnedRef.current) {
+        warnedRef.current = true;
+        patch({ notice: "This live session ends at 30 minutes. Start a new one to keep going." });
+      } else if (action === "end-cap" || action === "end-idle") {
+        const session = sessionRef.current;
+        if (!session) return;
+        session.end();
+        patch({
+          error:
+            action === "end-cap"
+              ? "The live session reached its 30 minute limit and ended."
+              : "The live session ended after 5 minutes without activity.",
+        });
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [live.status, patch]);
 
   const toggleMute = useCallback(() => {
     setLive((prev) => {
@@ -112,13 +207,17 @@ export function useLiveInterview({ apiKey, model, question }: Options) {
     });
   }, []);
 
-  const setMode = useCallback((mode: TurnMode) => {
-    modeRef.current = mode;
-    sessionRef.current?.setMode(mode);
-    patch({ mode, pushHeld: false });
-  }, [patch]);
+  const setMode = useCallback(
+    (mode: TurnMode) => {
+      modeRef.current = mode;
+      sessionRef.current?.setMode(mode);
+      patch({ mode, pushHeld: false });
+    },
+    [patch],
+  );
 
   const pushToTalkStart = useCallback(() => {
+    lastActivityRef.current = Date.now();
     sessionRef.current?.pushToTalkStart();
     patch({ pushHeld: true });
   }, [patch]);
@@ -129,12 +228,17 @@ export function useLiveInterview({ apiKey, model, question }: Options) {
   }, [patch]);
 
   const stopReply = useCallback(() => sessionRef.current?.stopReply(), []);
-  const sendText = useCallback((text: string) => sessionRef.current?.sendText(text), []);
+  const sendText = useCallback((text: string) => {
+    lastActivityRef.current = Date.now();
+    sessionRef.current?.sendText(text);
+  }, []);
 
   useEffect(() => () => sessionRef.current?.end(), []);
 
   return {
     live,
+    keyStored,
+    refreshKey,
     startBlockedReason,
     requestStart,
     cancelConsent,
