@@ -62,13 +62,19 @@ export function OrbEyes({ state, active, canvasEditedAtRef, cutInAt }: Props) {
     const t0 = performance.now();
     let nextBlinkAt = t0 + nextGap();
     let last = t0;
+    let drawnKey = "";
 
     const draw = (p: EyePose, blinkK: number) => {
+      // A stationary pose, as under reduced motion, is not repainted every frame.
+      const key = [...p.open, p.arc, p.gx, p.gy, p.scale, p.dy, blinkK].map((n) => n.toFixed(3)).join();
+      if (key === drawnKey) return;
+      drawnKey = key;
       EYE_CX.forEach((cx, i) => {
         const open = p.open[i] * blinkK;
+        // Scale resizes the eye around its centre; the centres stay at the specified positions.
         const w = lerp(lerp(EYE.closedW, EYE.openW, open), EYE.closedW, p.arc) * p.scale;
         const h = lerp(lerp(EYE.closedH, EYE.openH, open), EYE.closedH, p.arc) * p.scale;
-        const x = 32 + (cx - 32) * p.scale + p.gx;
+        const x = cx + p.gx;
         const y = EYE_CY + p.gy + p.dy;
         const half = Math.max((w - h) / 2, 0.01);
         // A quadratic's crest sits halfway to its control point, so the control rises 2 x arcAmp above the ends
@@ -82,24 +88,14 @@ export function OrbEyes({ state, active, canvasEditedAtRef, cutInAt }: Props) {
       });
     };
 
-    const target = (now: number) => {
-      const glancing = Date.now() - canvasEditedAtRef.current < GLANCE_HOLD_MS;
-      const pose = eyePose(state, now - t0, { reduced, glancing });
-      if (!reduced && startleStartRef.current !== null) {
-        pose.scale *= 1 + STARTLE_SCALE * startleAmount(now - startleStartRef.current);
-      }
-      return pose;
+    const goalAt = (now: number) => {
+      const glancing = active && Date.now() - canvasEditedAtRef.current < GLANCE_HOLD_MS;
+      return eyePose(state, now - t0, { reduced, glancing });
     };
-
-    if (!active) {
-      shownRef.current = target(t0);
-      draw(shownRef.current, 1);
-      return;
-    }
 
     let frame = 0;
     const tick = (now: number) => {
-      const goal = target(now);
+      const goal = goalAt(now);
       const prev = shownRef.current ?? goal;
       // Reduced motion cuts: the goal is shown at once.
       const k = reduced ? 1 : 1 - Math.exp(-(now - last) / SMOOTHING_MS);
@@ -118,7 +114,19 @@ export function OrbEyes({ state, active, canvasEditedAtRef, cutInAt }: Props) {
         if (now >= nextBlinkAt + blink.ms) nextBlinkAt = now + nextGap();
         else blinkK = blinkOpenness(now - nextBlinkAt, blink.ms);
       }
-      draw(shown, blinkK);
+      // The startle sits on top of the smoothed pose, so its 300 ms is its own.
+      const startle = !reduced && startleStartRef.current !== null ? startleAmount(now - startleStartRef.current) : 0;
+      draw({ ...shown, scale: shown.scale * (1 + STARTLE_SCALE * startle) }, blinkK);
+      // Once the session has ended the loop runs only until the eyes have settled into their resting pose.
+      const settled =
+        Math.abs(shown.arc - goal.arc) + Math.abs(shown.gx - goal.gx) + Math.abs(shown.gy - goal.gy) +
+          Math.abs(shown.scale - goal.scale) + Math.abs(shown.open[0] - goal.open[0]) + Math.abs(shown.open[1] - goal.open[1]) <
+        0.01;
+      if (!active && settled && startle === 0) {
+        shownRef.current = goal;
+        draw(goal, 1);
+        return;
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);

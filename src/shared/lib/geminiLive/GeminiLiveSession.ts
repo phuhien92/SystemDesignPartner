@@ -108,6 +108,7 @@ export class GeminiLiveSession {
   pushToTalkStart(): void {
     if (this.mode !== "push" || this.pushHeld) return;
     this.cancelPushRelease();
+    if (this.interviewerSpeaking) this.callbacks.onCutIn();
     this.apply(stopReply(this.state));
     this.pushHeld = true;
     this.pushStartedAt = performance.now();
@@ -122,7 +123,7 @@ export class GeminiLiveSession {
       this.pushReleaseTimer = null;
       if (heldMs >= MIN_PUSH_TO_TALK_MS) {
         this.turnEndedAt = performance.now();
-        this.send(AUDIO_STREAM_END);
+        if (this.send(AUDIO_STREAM_END)) this.callbacks.onTurnSubmitted();
       }
     }, PUSH_TO_TALK_TAIL_MS);
   }
@@ -135,7 +136,7 @@ export class GeminiLiveSession {
     this.turnEndedAt = performance.now();
     // The service interrupts its own reply on a client turn; flush what is already queued here.
     this.apply(cutOffReply(this.state));
-    this.send(userTurnMessage(text));
+    if (this.send(userTurnMessage(text))) this.callbacks.onTurnSubmitted();
     this.callbacks.onCaption({ kind: "caption", role: "user", itemId: `typed-${Date.now()}`, text, final: true });
   }
 
@@ -153,8 +154,10 @@ export class GeminiLiveSession {
     return this.mode === "auto" || this.pushHeld || this.pushReleaseTimer !== null;
   }
 
-  private send(message: Record<string, unknown>): void {
-    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+  private send(message: Record<string, unknown>): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(JSON.stringify(message));
+    return true;
   }
 
   private async connect(): Promise<void> {
@@ -236,6 +239,9 @@ export class GeminiLiveSession {
         this.reconnects = 0;
         this.callbacks.onNotice("");
       }
+      // The service interrupts when the candidate speaks over audio that is playing; Stop reply and typed
+      // lines flush the audio first, so they never get here with the interviewer still speaking.
+      if (event.type === "interrupted" && this.interviewerSpeaking) this.callbacks.onCutIn();
       this.apply(handleGeminiEvent(this.state, event));
     }
   }
@@ -262,7 +268,10 @@ export class GeminiLiveSession {
         break;
       case "candidateSpeaking":
         this.callbacks.onCandidateSpeaking(effect.speaking);
-        if (!effect.speaking) this.turnEndedAt = performance.now();
+        if (!effect.speaking) {
+          this.turnEndedAt = performance.now();
+          if (this.mode === "auto") this.callbacks.onTurnSubmitted();
+        }
         break;
       case "markInterrupted":
         this.callbacks.onCaptionInterrupted(effect.itemId);

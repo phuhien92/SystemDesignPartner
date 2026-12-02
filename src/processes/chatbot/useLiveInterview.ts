@@ -6,15 +6,14 @@ import {
 import { GeminiLiveSession } from "../../shared/lib/geminiLive/GeminiLiveSession";
 import { RealtimeSession, type CaptionEffect, type RealtimeCallbacks } from "../../shared/lib/realtime/RealtimeSession";
 import {
-  AWAITING_REPLY_CAP_MS,
   awaitingSinceAfter,
+  awaitingTimeoutMs,
   awaitingSinceAtDeadline,
   type AwaitingEvent,
 } from "../../shared/lib/orb/orbState";
 import {
   estimateAudioCostUsd,
   lifetimeAction,
-  MIN_PUSH_TO_TALK_MS,
   type TurnMode,
 } from "../../shared/lib/realtime/realtimeProtocol";
 
@@ -70,15 +69,11 @@ type Options = {
   model: string; question: string; scope: string; recordingWithAudio: boolean; chatMicActive: boolean;
 };
 
-// A null event leaves the wait as it is. pushAccepted matters only for push-released: a tap shorter than
-// the providers' minimum is discarded, so no reply is coming.
-function waitAfter(prev: LiveInterviewState, event: AwaitingEvent | null, pushAccepted = false): number | null {
-  if (event === null) return prev.awaitingReplySince;
-  return awaitingSinceAfter(prev.awaitingReplySince, event, Date.now(), {
+function waitAfter(prev: LiveInterviewState, event: AwaitingEvent): number | null {
+  return awaitingSinceAfter(event, Date.now(), {
     live: prev.status === "live",
     muted: prev.muted,
-    mode: prev.mode,
-    pushAccepted,
+    replyStarted: prev.interviewerSpeaking,
   });
 }
 
@@ -117,8 +112,6 @@ export function useLiveInterview({
     candidate: null,
     interviewer: null,
   });
-
-  const pushHeldAtRef = useRef<number | null>(null);
 
   const patch = useCallback((partial: Partial<LiveInterviewState>) => {
     setLive((prev) => ({ ...prev, ...partial }));
@@ -171,7 +164,8 @@ export function useLiveInterview({
       ...prev,
       candidateSpeaking: who === "candidate" ? speaking : prev.candidateSpeaking,
       interviewerSpeaking: who === "interviewer" ? speaking : prev.interviewerSpeaking,
-      awaitingReplySince: waitAfter(prev, who === "candidate" ? (speaking ? "candidate-started" : "candidate-stopped") : speaking ? "interviewer-started" : null),
+      awaitingReplySince:
+        speaking ? waitAfter(prev, who === "candidate" ? "candidate-started" : "interviewer-started") : prev.awaitingReplySince,
       estimatedCostUsd: estimateAudioCostUsd(candidateMsRef.current, interviewerMsRef.current),
     }));
   }, []);
@@ -194,11 +188,13 @@ export function useLiveInterview({
       onCaptionInterrupted: (itemId) =>
         setLive((prev) => ({
           ...prev,
-          cutInAt: Date.now(),
           captions: prev.captions.map((c) =>
             c.id === itemId && c.role === "assistant" ? { ...c, final: true, interrupted: true } : c,
           ),
         })),
+      onTurnSubmitted: () =>
+        setLive((prev) => ({ ...prev, awaitingReplySince: waitAfter(prev, "turn-submitted") })),
+      onCutIn: () => setLive((prev) => ({ ...prev, cutInAt: Date.now() })),
       onInterviewerSpeaking: (speaking) => trackSpeaking("interviewer", speaking),
       onCandidateSpeaking: (speaking) => trackSpeaking("candidate", speaking),
       onFirstAudio: (ms) => console.info(`[live] first audio ${ms} ms after the turn ended`),
@@ -211,6 +207,7 @@ export function useLiveInterview({
           mode: prev.mode,
           captions: prev.captions,
           estimatedCostUsd: prev.estimatedCostUsd,
+          awaitingReplySince: waitAfter(prev, "ended"),
           error,
         }));
       },
@@ -228,7 +225,7 @@ export function useLiveInterview({
           );
     sessionRef.current = session;
     session.start().then(
-      () => setLive((prev) => (sessionRef.current === session ? { ...prev, status: "live", awaitingReplySince: awaitingSinceAfter(null, "went-live", Date.now(), { live: true, muted: false, mode: prev.mode, pushAccepted: false }) } : prev)),
+      () => setLive((prev) => (sessionRef.current === session ? { ...prev, status: "live", awaitingReplySince: awaitingSinceAfter("went-live", Date.now(), { live: true, muted: false, replyStarted: prev.interviewerSpeaking }) } : prev)),
       () => undefined, // onClosed already reported the failure
     );
   }, [provider, model, question, startBlockedReason, patch, trackSpeaking]);
@@ -267,7 +264,7 @@ export function useLiveInterview({
     if (awaitingSince === null) return;
     const timer = setTimeout(
       () => setLive((prev) => ({ ...prev, awaitingReplySince: awaitingSinceAtDeadline(prev.awaitingReplySince, awaitingSince) })),
-      Math.max(0, awaitingSince + AWAITING_REPLY_CAP_MS - Date.now()),
+      awaitingTimeoutMs(awaitingSince, Date.now()),
     );
     return () => clearTimeout(timer);
   }, [awaitingSince]);
@@ -276,7 +273,7 @@ export function useLiveInterview({
     setLive((prev) => {
       const muted = !prev.muted;
       sessionRef.current?.setMuted(muted);
-      return { ...prev, muted, awaitingReplySince: muted ? null : prev.awaitingReplySince };
+      return { ...prev, muted, awaitingReplySince: muted ? waitAfter(prev, "muted") : prev.awaitingReplySince };
     });
   }, []);
 
@@ -284,7 +281,6 @@ export function useLiveInterview({
     (mode: TurnMode) => {
       modeRef.current = mode;
       sessionRef.current?.setMode(mode);
-      pushHeldAtRef.current = null;
       patch({ mode, pushHeld: false });
     },
     [patch],
@@ -293,30 +289,22 @@ export function useLiveInterview({
   const pushToTalkStart = useCallback(() => {
     lastActivityRef.current = Date.now();
     sessionRef.current?.pushToTalkStart();
-    if (pushHeldAtRef.current === null && modeRef.current === "push") pushHeldAtRef.current = performance.now();
-    setLive((prev) => ({ ...prev, pushHeld: true, awaitingReplySince: null }));
+    setLive((prev) => ({ ...prev, pushHeld: true, awaitingReplySince: waitAfter(prev, "candidate-started") }));
   }, []);
 
   const pushToTalkEnd = useCallback(() => {
     sessionRef.current?.pushToTalkEnd();
-    const heldMs = pushHeldAtRef.current === null ? 0 : performance.now() - pushHeldAtRef.current;
-    pushHeldAtRef.current = null;
-    setLive((prev) => ({
-      ...prev,
-      pushHeld: false,
-      awaitingReplySince: waitAfter(prev, "push-released", prev.pushHeld && heldMs >= MIN_PUSH_TO_TALK_MS),
-    }));
-  }, []);
+    patch({ pushHeld: false });
+  }, [patch]);
 
   const stopReply = useCallback(() => {
     sessionRef.current?.stopReply();
-    setLive((prev) => ({ ...prev, awaitingReplySince: null }));
+    setLive((prev) => ({ ...prev, awaitingReplySince: waitAfter(prev, "reply-stopped") }));
   }, []);
   const sendText = useCallback(
     (text: string) => {
       lastActivityRef.current = Date.now();
       sessionRef.current?.sendText(text);
-      setLive((prev) => ({ ...prev, awaitingReplySince: waitAfter(prev, "typed-line") }));
     },
     [],
   );

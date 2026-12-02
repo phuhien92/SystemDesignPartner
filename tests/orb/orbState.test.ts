@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  AWAITING_REPLY_CAP_MS,
+  awaitingTimeoutMs,
   awaitingSinceAfter,
   awaitingSinceAtDeadline,
   orbState,
@@ -12,7 +12,7 @@ import {
 } from "../../src/shared/lib/orb/orbState.ts";
 
 const live: OrbInput = { status: "live", muted: false, interviewerSpeaking: false, candidateSpeaking: false, awaitingReply: false };
-const ctx: AwaitingContext = { live: true, muted: false, mode: "auto", pushAccepted: false };
+const ctx: AwaitingContext = { live: true, muted: false, replyStarted: false };
 
 test("a live session that is waiting shows listening, and thinking once a reply is awaited", () => {
   assert.equal(orbState(live), "listening");
@@ -29,34 +29,29 @@ test("speech and mute outrank thinking; idle and consent are off", () => {
   assert.equal(orbState({ ...waiting, status: "connecting" }), "connecting");
 });
 
-test("a wait starts on a hands-free stop, an accepted push release, a typed line and going live", () => {
-  assert.equal(awaitingSinceAfter(null, "candidate-stopped", 5000, ctx), 5000);
-  assert.equal(awaitingSinceAfter(null, "push-released", 5000, { ...ctx, mode: "push", pushAccepted: true }), 5000);
-  assert.equal(awaitingSinceAfter(null, "typed-line", 5000, ctx), 5000);
-  assert.equal(awaitingSinceAfter(null, "went-live", 5000, { ...ctx, live: false }), 5000);
+test("a wait starts when the provider reports a submitted turn, and when the session goes live", () => {
+  assert.equal(awaitingSinceAfter("turn-submitted", 5000, ctx), 5000);
+  assert.equal(awaitingSinceAfter("went-live", 5000, { ...ctx, live: false }), 5000);
 });
 
-test("no wait starts without a requested reply: short tap, push-mode voice stop, muted or ended session", () => {
-  const push = { ...ctx, mode: "push" as const };
-  assert.equal(awaitingSinceAfter(null, "push-released", 5000, { ...push, pushAccepted: false }), null);
-  assert.equal(awaitingSinceAfter(null, "candidate-stopped", 5000, push), null);
-  assert.equal(awaitingSinceAfter(7000, "candidate-stopped", 9000, { ...ctx, muted: true }), null);
-  assert.equal(awaitingSinceAfter(7000, "candidate-stopped", 9000, { ...ctx, live: false }), null);
-  assert.equal(awaitingSinceAfter(null, "typed-line", 5000, { ...ctx, live: false }), null);
+test("no wait starts for a turn reported while muted, not live, or after the reply has started", () => {
+  assert.equal(awaitingSinceAfter("turn-submitted", 5000, { ...ctx, muted: true }), null);
+  assert.equal(awaitingSinceAfter("turn-submitted", 5000, { ...ctx, live: false }), null);
+  assert.equal(awaitingSinceAfter("turn-submitted", 5000, { ...ctx, replyStarted: true }), null);
+  assert.equal(awaitingSinceAfter("went-live", 5000, { ...ctx, replyStarted: true }), null);
 });
 
-test("reply audio, new speech, mute, stop and end clear a pending wait", () => {
+test("reply audio, new speech, mute, stop and end each end the wait through the same transition the hook calls", () => {
   for (const e of ["interviewer-started", "candidate-started", "muted", "reply-stopped", "ended"] as const) {
-    assert.equal(awaitingSinceAfter(5000, e, 6000, ctx), null, e);
+    assert.equal(awaitingSinceAfter(e, 6000, ctx), null, e);
   }
 });
 
-test("a new wait gets its own ten seconds and the older timer cannot clear it", () => {
-  const first = awaitingSinceAfter(null, "typed-line", 1000, ctx);
-  const second = awaitingSinceAfter(first, "typed-line", 8000, ctx);
-  assert.equal(second, 8000);
-  // The first wait's timer fires at 1000 + 10000 with its own start; the newer wait survives it.
+test("the wait's timer runs for what is left of ten seconds, and an older timer cannot clear a newer wait", () => {
+  assert.equal(awaitingTimeoutMs(1000, 1000), 10000);
+  assert.equal(awaitingTimeoutMs(1000, 4000), 7000);
+  assert.equal(awaitingTimeoutMs(1000, 12000), 0);
+  const second = awaitingSinceAfter("turn-submitted", 8000, ctx);
   assert.equal(awaitingSinceAtDeadline(second, 1000), 8000);
-  assert.equal(1000 + AWAITING_REPLY_CAP_MS, 11000);
   assert.equal(awaitingSinceAtDeadline(second, 8000), null);
 });
