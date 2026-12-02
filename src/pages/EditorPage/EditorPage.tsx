@@ -2,13 +2,14 @@ import { Excalidraw, hashElementsVersion } from "@excalidraw/excalidraw";
 import logoUrl from "../../../docs/logo.svg";
 import { PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import {
+  CaptureStrip,
   FeedbackPage,
   InterviewBar,
   PracticeDashboard,
   StartPracticeDialog,
 } from "../../features/interviews";
 import { createTextElement } from "../../features/canvas";
-import { generateQuestion } from "../../features/questions";
+import { domains, generateQuestion } from "../../features/questions";
 import type { QuestionGenStatus } from "../../features/questions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useInterviewProcess } from "../../processes/interview";
@@ -85,6 +86,7 @@ export function EditorPage() {
     geminiApiKey: settings.geminiApiKey,
     audioModel: settings.audioModel,
     enableAudioRecording: settings.enableAudioRecording,
+    enableAudioTranscription: settings.enableAudioTranscription,
     chatbotStateRef,
     refreshRecordings,
     setSelectedRecording,
@@ -242,9 +244,15 @@ export function EditorPage() {
     recording.setJudgeReport(loadedReport ?? undefined);
   }
 
-  async function handleJudge() {
-    if (!recording.lastSession) return;
-    await recording.runJudgeEvaluation(recording.lastSession);
+  // An interview's feedback is written once, at End, and retried from its own page: the plain Judge never runs on it.
+  async function handleJudge(session = recording.lastSession) {
+    if (!session) return;
+    if (session.kind === "interview") {
+      setSelectedRecording(undefined);
+      await interview.openFeedback(session);
+      return;
+    }
+    await recording.runJudgeEvaluation(session);
   }
 
   async function handleConfirmGenerate(domain: string | null, context: string) {
@@ -299,10 +307,22 @@ export function EditorPage() {
 
   const showCanvas = canvas.activeCanvasId && canvas.initialData;
 
+  const liveVoiceOn = liveInterview.live.status === "connecting" || liveInterview.live.status === "live";
+  const captureStrip = (
+    <CaptureStrip
+      liveVoice={liveVoiceOn}
+      muted={liveInterview.live.muted}
+      dictating={chatbot.chatbotState.isListening}
+      onToggleMute={liveInterview.toggleMute}
+      onEndLiveVoice={liveInterview.end}
+      onStopDictation={() => void chatbot.handleStopListening()}
+    />
+  );
+
   function blockWhileInterviewing() {
     addToast({
       title: "Interview running",
-      message: "End the interview before switching or deleting canvases.",
+      message: "End the interview before switching, creating or deleting canvases.",
       variant: "error",
     });
   }
@@ -397,7 +417,7 @@ export function EditorPage() {
           activeCanvasId={canvas.activeCanvasId}
           isRecording={recording.isRecording}
           recordings={recordings}
-          onCreateCanvas={() => canvas.setNameDialog({ mode: "create" })}
+          onCreateCanvas={() => (interviewActive ? blockWhileInterviewing() : canvas.setNameDialog({ mode: "create" }))}
           onRenameCanvas={(c) => canvas.setNameDialog({ mode: "rename", canvas: c })}
           onDeleteCanvas={(c) => {
             if (interviewActive) return blockWhileInterviewing();
@@ -443,6 +463,7 @@ export function EditorPage() {
 
       {interview.screen === "dashboard" ? (
         <div className="practice-layer">
+          {captureStrip}
           <PracticeDashboard
             interviews={interview.interviews}
             listState={interview.listState}
@@ -458,6 +479,7 @@ export function EditorPage() {
 
       {interview.screen === "feedback" && interview.feedback ? (
         <div className="practice-layer">
+          {captureStrip}
           <FeedbackPage
             view={interview.feedback}
             onBack={() => interview.setScreen("dashboard")}
@@ -481,7 +503,8 @@ export function EditorPage() {
         speakBlockedReason={liveInterview.keyBlockedReason}
         canGenerate={Boolean(settings.openRouterApiKey) && settings.enableQuestionGen}
         starting={interview.starting}
-        onGenerate={() => generateQuestion(settings.openRouterApiKey, settings.fastModel, { domain: null, context: "" })}
+        domains={domains}
+        onGenerate={(domain, context) => generateQuestion(settings.openRouterApiKey, settings.fastModel, { domain, context })}
         onStart={(request) => void interview.startInterview(request).then(() => setStartOpen(false))}
       />
 
@@ -490,7 +513,7 @@ export function EditorPage() {
           title="Create Canvas"
           actionLabel="Create"
           onCancel={canvas.nameDialog.forced ? undefined : () => canvas.setNameDialog(undefined)}
-          onSubmit={(name) => void canvas.handleCreateCanvas(name)}
+          onSubmit={(name) => (interviewActive ? blockWhileInterviewing() : void canvas.handleCreateCanvas(name))}
         />
       ) : null}
 
@@ -534,7 +557,7 @@ export function EditorPage() {
           }}
           onJudge={(session) => {
             recording.setLastSession(session);
-            void handleJudge();
+            void handleJudge(session);
           }}
           onViewReport={() => recording.setShowJudgeReport(true)}
           onRetryTranscription={(session) => recording.retryTranscription(session)}

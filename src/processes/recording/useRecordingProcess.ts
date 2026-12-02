@@ -28,6 +28,7 @@ type RecordingProcessOptions = {
   geminiApiKey: string;
   audioModel: string;
   enableAudioRecording: boolean;
+  enableAudioTranscription: boolean;
   chatbotStateRef: React.MutableRefObject<ChatbotState>;
   refreshRecordings: (canvasId?: string) => Promise<unknown>;
   setSelectedRecording: (session: RecordingSession | undefined | ((prev: RecordingSession | undefined) => RecordingSession | undefined)) => void;
@@ -40,6 +41,7 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
     geminiApiKey,
     audioModel,
     enableAudioRecording,
+    enableAudioTranscription,
     chatbotStateRef,
     refreshRecordings,
     setSelectedRecording,
@@ -112,7 +114,8 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
   }, []);
 
   // An interview passes its transcript as extras so one save holds everything, and waits for audio transcription
-  // so the feedback sees the candidate's recorded words.
+  // so the feedback sees the candidate's recorded words. If the first save throws, the recorder still holds the
+  // interview, so calling stop again retries it; everything after the save is best effort and never loses the interview.
   const stopRecording = useCallback(
     async (scene: SceneState, options?: { extras?: Partial<RecordingSession>; awaitTranscription?: boolean }) => {
       const session = await recorderRef.current.stop(scene, options?.extras);
@@ -121,16 +124,22 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
       setDurationMs(0);
       setStartedAtMs(undefined);
       if (session) {
-        if (chatbotStateRef.current.messages.length > 0) {
+        if (!session.interview && chatbotStateRef.current.messages.length > 0) {
           session.chatHistory = chatbotStateRef.current.messages;
           await saveRecording(session.canvasId, session);
         }
         setLastSession(session);
         if (session.audioBlob) {
-          await saveAudioBlob(session.canvasId, session.sessionId, session.audioBlob);
+          try {
+            await saveAudioBlob(session.canvasId, session.sessionId, session.audioBlob);
+          } catch (err) {
+            if (!session.interview) throw err;
+            console.error("Saving the interview audio failed:", err);
+            session.audioBlob = undefined;
+          }
         }
         let transcribing: Promise<void> | undefined;
-        if (session.audioBlob && geminiApiKey) {
+        if (session.audioBlob && geminiApiKey && (!session.interview || enableAudioTranscription)) {
           transcribing = runTranscription(
             geminiApiKey,
             audioModel,
@@ -153,7 +162,10 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
               console.error("Transcription failed:", err);
             });
         }
-        await refreshRecordings(session.canvasId);
+        await refreshRecordings(session.canvasId).catch((err) => {
+          if (!session.interview) throw err;
+          console.error("Refreshing recordings failed:", err);
+        });
         if (options?.awaitTranscription && transcribing) {
           await transcribing;
           return loadRecording(session.canvasId, session.sessionId);
@@ -161,7 +173,7 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
       }
       return session;
     },
-    [chatbotStateRef, geminiApiKey, audioModel, refreshRecordings, setSelectedRecording],
+    [chatbotStateRef, geminiApiKey, audioModel, enableAudioTranscription, refreshRecordings, setSelectedRecording],
   );
 
   const runJudgeEvaluation = useCallback(

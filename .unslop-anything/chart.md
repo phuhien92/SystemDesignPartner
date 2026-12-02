@@ -5,9 +5,9 @@ Platforms: macOS, Linux, and Windows desktop. Not a phone app. The docs page is 
 Visits: on
 
 ## Top tasks
-1. Draw the architecture on the canvas. Starts on the editor.
+1. Draw the architecture on the canvas. The app opens to the practice dashboard; the editor is one click away.
 2. Record the session from the toolbar on the canvas.
-3. Practice with the interviewer: generate a question, then typed chat or speak.
+3. Practice with the interviewer from the dashboard: pick a question and level, then typed chat or speak; End writes feedback.
 
 ## Users and context
 One person at a desk, keyboard and mouse, for a long practice session. The canvas gets the space. Chrome stays quiet and dense.

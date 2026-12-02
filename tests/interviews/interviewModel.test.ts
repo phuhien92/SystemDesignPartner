@@ -1,11 +1,18 @@
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { listInterviewSummaries } from "../../electron/interviewIndex";
 import type { JudgeReport } from "../../src/entities/recording/model/types";
 import { activeElapsedMs } from "../../src/features/recorder/model/clock";
-import { hasHireCall, parseInterviewFeedback, RUBRIC_VERSION } from "../../src/features/interviews/model/feedback";
+import { runJudge } from "../../src/features/judge";
+import type { RecordingSession } from "../../src/entities/recording/model/types";
+import {
+  assertDisplayableFeedback,
+  hasHireCall,
+  parseInterviewFeedback,
+  RUBRIC_VERSION,
+} from "../../src/features/interviews/model/feedback";
 import { summarizeInterviews } from "../../src/features/interviews/model/summary";
 import { assembleTranscript } from "../../src/features/interviews/model/transcript";
 
@@ -62,7 +69,16 @@ const rawFeedback = {
   decision: "lean_no_hire",
   confidence: "high",
   summary: "You never reached an end-to-end flow.",
-  dimensions: [{ name: "Requirements & Scope", score: 3, observations: ["Asked about users at 1:35."] }],
+  dimensions: [
+    "Requirements & Scope",
+    "Problem Navigation",
+    "High-Level Architecture",
+    "Tradeoffs & Reasoning",
+    "Deep Dives",
+    "Scalability",
+    "Data & API Design",
+    "Communication",
+  ].map((name) => ({ name, score: 3, observations: [`Evidence for ${name} at 1:35.`] })),
   overallScore: 2.5,
   takeaways: [
     {
@@ -104,6 +120,23 @@ describe("feedback parsing", () => {
     expect(() => parseInterviewFeedback({ ...rawFeedback, decision: "maybe" }, context)).toThrow(/hire call/);
   });
 
+  it("refuses an answer with a missing score, a made-up confidence or fewer than eight dimensions", () => {
+    const [first, ...rest] = rawFeedback.dimensions;
+    expect(() => parseInterviewFeedback({ ...rawFeedback, dimensions: [{ ...first, score: undefined }, ...rest] }, context)).toThrow(/dimension 1/);
+    expect(() => parseInterviewFeedback({ ...rawFeedback, confidence: undefined }, context)).toThrow(/confidence/);
+    expect(() => parseInterviewFeedback({ ...rawFeedback, dimensions: rest }, context)).toThrow(/eight/);
+    expect(() => parseInterviewFeedback({ ...rawFeedback, takeaways: undefined }, context)).toThrow(/takeaways/);
+  });
+
+  it("checks a saved report before the page draws it, and lets a pre-interview report through", () => {
+    const saved = parseInterviewFeedback(rawFeedback, context);
+    expect(() => assertDisplayableFeedback(saved)).not.toThrow();
+    expect(() => assertDisplayableFeedback({ ...saved, dimensions: [] })).toThrow(/eight/);
+    expect(() => assertDisplayableFeedback({ ...saved, summary: "" })).toThrow(/summary/);
+    const old: JudgeReport = { sessionId: "old", model: "m", judgedAt: "t", dimensions: [], overallScore: 3, strengths: [], improvements: [] };
+    expect(() => assertDisplayableFeedback(old)).not.toThrow();
+  });
+
   it("tells an old judge report from a new one", () => {
     const old: JudgeReport = {
       sessionId: "old",
@@ -116,6 +149,43 @@ describe("feedback parsing", () => {
     };
     expect(hasHireCall(old)).toBe(false);
     expect(hasHireCall(parseInterviewFeedback(rawFeedback, context))).toBe(true);
+  });
+});
+
+describe("Judge routing", () => {
+  const session: RecordingSession = {
+    schemaVersion: "1.4",
+    app: "system-design-ai",
+    sessionId: "s1",
+    canvasId: "c1",
+    canvasName: "Design a store",
+    startedAt: "2026-12-01T18:00:00.000Z",
+    endedAt: "2026-12-01T18:40:00.000Z",
+    durationMs: 40 * minute,
+    eventCount: 0,
+    events: [],
+    finalScene: { elements: [] },
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  function answerWith(json: unknown) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(json) } }] }), { status: 200 })),
+    );
+  }
+
+  it("reads an interview answer as version 2 and a plain recording's answer as the old report", async () => {
+    answerWith(rawFeedback);
+    const fresh = await runJudge("k", "m", { ...session, kind: "interview", interview: { questionTitle: "t", question: "q", level: "Senior", mode: "typed" } }, () => undefined);
+    expect(fresh.decision).toBe("lean_no_hire");
+    expect(fresh.level).toBe("Senior");
+
+    answerWith({ dimensions: rawFeedback.dimensions, overallScore: 3, strengths: ["Clear"], improvements: ["Estimate load"] });
+    const plain = await runJudge("k", "m", session, () => undefined);
+    expect(plain.decision).toBeUndefined();
+    expect(plain.strengths).toEqual(["Clear"]);
   });
 });
 
@@ -186,5 +256,20 @@ describe("interview scan across canvases", () => {
   it("returns an empty list when nothing has been saved yet", async () => {
     root = path.join(os.tmpdir(), "sdp-interviews-missing");
     expect(await listInterviewSummaries(root)).toEqual([]);
+  });
+
+  it("says so when the history folder cannot be read, instead of listing nothing", async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), "sdp-interviews-"));
+    const notAFolder = path.join(root, "canvases");
+    await writeFile(notAFolder, "not a folder");
+    await expect(listInterviewSummaries(notAFolder)).rejects.toThrow(/could not be read/);
+  });
+
+  it("does not list a file whose name or canvas disagrees with the identity inside it", async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), "sdp-interviews-"));
+    await put("a", "copy.json", interview("i1", "2026-11-30T10:00:00.000Z", "Mid-level"));
+    await put("a", "i3.json", { ...interview("i3", "2026-11-30T10:00:00.000Z", "Mid-level"), canvasId: "other" });
+    await put("a", "i4.json", { ...interview("i4", "2026-11-30T10:00:00.000Z", "Mid-level"), canvasId: "a" });
+    expect((await listInterviewSummaries(root)).map((r) => r.sessionId)).toEqual(["i4"]);
   });
 });

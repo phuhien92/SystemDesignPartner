@@ -20,8 +20,10 @@ type StartPracticeDialogProps = {
   /** Why Speak cannot be chosen, if it cannot. */
   speakBlockedReason?: string;
   canGenerate: boolean;
+  /** The same domains the Generate Question dialog offers. */
+  domains: readonly string[];
   starting: boolean;
-  onGenerate: () => Promise<{ title: string; full: string }>;
+  onGenerate: (domain: string | null, context: string) => Promise<{ title: string; full: string }>;
   onStart: (request: { question: string; title: string; level: InterviewLevel; mode: InterviewMode }) => void;
 };
 
@@ -39,10 +41,13 @@ export function StartPracticeDialog({
   blockedReason,
   speakBlockedReason,
   canGenerate,
+  domains,
   starting,
   onGenerate,
   onStart,
 }: StartPracticeDialogProps) {
+  const [domain, setDomain] = useState("random");
+  const [hint, setHint] = useState("");
   const [question, setQuestion] = useState("");
   const [generatedTitle, setGeneratedTitle] = useState<string>();
   const [level, setLevel] = useState<InterviewLevel>("Mid-level");
@@ -54,7 +59,7 @@ export function StartPracticeDialog({
     setGenerating(true);
     setError(undefined);
     try {
-      const { title, full } = await onGenerate();
+      const { title, full } = await onGenerate(domain === "random" ? null : domain, hint.trim());
       setQuestion(full);
       setGeneratedTitle(title);
     } catch (e) {
@@ -98,6 +103,28 @@ export function StartPracticeDialog({
                 setQuestion(e.target.value);
                 setGeneratedTitle(undefined);
               }}
+            />
+          </label>
+          <label className="field-label">
+            Domain for a generated question
+            <select className="ui-select" value={domain} onChange={(e) => setDomain(e.target.value)} disabled={!canGenerate}>
+              <option value="random">Random</option>
+              {domains.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field-label">
+            Hint for a generated question
+            <textarea
+              className="ui-textarea"
+              rows={2}
+              placeholder="e.g. Focus on scalability, include real-time features..."
+              value={hint}
+              onChange={(e) => setHint(e.target.value)}
+              disabled={!canGenerate}
             />
           </label>
           <div className="practice-dialog-row">

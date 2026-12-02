@@ -74,11 +74,49 @@ export function hasHireCall(report: JudgeReport | null | undefined): report is J
   return Boolean(report?.decision);
 }
 
+const DIMENSION_COUNT = 8;
+
+function parseDimensions(value: unknown): JudgeReport["dimensions"] {
+  if (!Array.isArray(value) || value.length !== DIMENSION_COUNT) {
+    throw new Error(`Invalid feedback: expected eight scored dimensions.`);
+  }
+  return value.map((item, i) => {
+    if (!isRecord(item)) throw new Error(`Invalid feedback: dimension ${i + 1} is not an object.`);
+    const name = text(item.name);
+    const score = item.score;
+    if (name === "" || typeof score !== "number" || !Number.isFinite(score) || score < 1 || score > 5) {
+      throw new Error(`Invalid feedback: dimension ${i + 1} needs a name and a score from 1 to 5.`);
+    }
+    if (!Array.isArray(item.observations)) {
+      throw new Error(`Invalid feedback: dimension "${name}" has no observations.`);
+    }
+    const observations = item.observations.map(text).filter((o) => o !== "");
+    return { name, score, observations } as JudgeReport["dimensions"][number];
+  });
+}
+
+/**
+ * A report with a hire call must carry everything the feedback page draws. Called on the model's answer and on
+ * a saved file before it is shown; a report without a hire call is a pre-interview report and is not checked here.
+ */
+export function assertDisplayableFeedback(report: JudgeReport): void {
+  if (!hasHireCall(report)) return;
+  parseDimensions(report.dimensions);
+  if (!CONFIDENCES.some((c) => c === report.confidence)) throw new Error("Invalid feedback: no confidence.");
+  if (typeof report.summary !== "string" || report.summary.trim() === "") throw new Error("Invalid feedback: no summary.");
+  if (typeof report.overallScore !== "number" || !Number.isFinite(report.overallScore)) {
+    throw new Error("Invalid feedback: no overall score.");
+  }
+  if (![report.takeaways, report.doDifferently, report.keepDoing].every(Array.isArray)) {
+    throw new Error("Invalid feedback: takeaways, doDifferently or keepDoing is missing.");
+  }
+}
+
 type FeedbackContext = { sessionId: string; model: string; judgedAt: string; level: InterviewLevel };
 
 /** Builds a version 2 report from the model's JSON. strengths and improvements are derived so the old report dialog still reads the file. */
 export function parseInterviewFeedback(raw: unknown, context: FeedbackContext): JudgeReport {
-  if (!isRecord(raw) || !Array.isArray(raw.dimensions) || typeof raw.overallScore !== "number") {
+  if (!isRecord(raw) || typeof raw.overallScore !== "number" || !Number.isFinite(raw.overallScore)) {
     throw new Error("Invalid feedback: the model's answer is missing dimensions or overallScore.");
   }
   const decision = HIRE_DECISIONS.find((d) => d === raw.decision);
@@ -87,7 +125,13 @@ export function parseInterviewFeedback(raw: unknown, context: FeedbackContext): 
       "Invalid feedback: the model's answer has no hire call (no_hire, lean_no_hire, lean_hire or hire).",
     );
   }
-  const confidence = CONFIDENCES.find((c) => c === raw.confidence) ?? "medium";
+  const confidence = CONFIDENCES.find((c) => c === raw.confidence);
+  if (!confidence) throw new Error('Invalid feedback: confidence must be "low", "medium" or "high".');
+  const dimensions = parseDimensions(raw.dimensions);
+  if (text(raw.summary) === "") throw new Error("Invalid feedback: the model's answer has no summary.");
+  if (![raw.takeaways, raw.doDifferently, raw.keepDoing].every(Array.isArray)) {
+    throw new Error("Invalid feedback: takeaways, doDifferently or keepDoing is missing.");
+  }
   const takeaways = parseTakeaways(raw.takeaways);
   const doDifferently = parseChanges(raw.doDifferently);
   const keepDoing = parseTakeaways(raw.keepDoing);
@@ -95,7 +139,7 @@ export function parseInterviewFeedback(raw: unknown, context: FeedbackContext): 
     sessionId: context.sessionId,
     model: context.model,
     judgedAt: context.judgedAt,
-    dimensions: raw.dimensions as JudgeReport["dimensions"],
+    dimensions,
     overallScore: raw.overallScore,
     strengths: keepDoing.map((k) => `${k.title}: ${k.detail}`),
     improvements: doDifferently.map((c) => `${c.title}: ${c.whatHappened} Next time: ${c.example}`),

@@ -10,8 +10,12 @@ function formatElapsed(ms: number): string {
   return `${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
 }
 
+const CONVERSATION_ACTIONS: readonly string[] = ["speech", "candidate_question", "interviewer_response"];
+
 function buildEventTimeline(session: RecordingSession): string {
-  const events = session.events;
+  const events = session.interview
+    ? session.events.filter((e) => !CONVERSATION_ACTIONS.includes(e.action))
+    : session.events;
   const maxEvents = 200;
   const keep = 50;
 
@@ -84,7 +88,13 @@ const LEVEL_BAR: Record<InterviewLevel, string> = {
   Staff: "expects everything at Senior plus judgment across the whole system: what to leave out, how it evolves, operational and organizational cost, and ambiguity resolved without prompting",
 };
 
-const OLD_FORMAT = `Respond in valid JSON matching this schema:
+const OLD_FORMAT = `Then give:
+- Overall score (1-5), on the same anchors, reflecting the dimension scores
+- Strengths — list all notable strengths with specific evidence
+- Improvements — list all areas for improvement with concrete examples of what to say/do instead
+Be constructive. Write each improvement as one string in this form: "Dimension, mm:ss: what happened. Next time: the exact thing to say or draw."
+
+Respond in valid JSON matching this schema:
 {
   "dimensions": [
     { "name": string, "score": number, "observations": [string, string, ...] }
@@ -97,7 +107,9 @@ const OLD_FORMAT = `Respond in valid JSON matching this schema:
 function responseFormat(session: RecordingSession): string {
   const interview = session.interview;
   if (!interview) return OLD_FORMAT;
-  return `This is a practice interview for the ${interview.level} level. The level only sets the bar; the eight dimensions and their 1 to 5 anchors above do not change. The ${interview.level} bar ${LEVEL_BAR[interview.level]}.
+  return `Then give an overall score (1-5), on the same anchors, reflecting the dimension scores.
+
+This is a practice interview for the ${interview.level} level. The level only sets the bar; the eight dimensions and their 1 to 5 anchors above do not change. The ${interview.level} bar ${LEVEL_BAR[interview.level]}.
 Give a hire call for ${interview.level}: one of "no_hire", "lean_no_hire", "lean_hire", "hire", and your confidence ("low", "medium" or "high"). Base it on the evidence in the transcript, the timeline and the final scene, and say in the summary what decided it.
 Write times as "mm:ss" on the session clock shown in the transcript and timeline. Never invent a link, article or source.
 
@@ -163,12 +175,6 @@ For each dimension, provide:
 - Observations — each one captures a specific moment from the recording and explains its impact on this dimension
 
 Be evidence-based. Quote the candidate's actual actions. When something is missing, note that "at no point did the candidate address X" rather than assuming they thought about it.
-
-Then give:
-- Overall score (1-5), on the same anchors, reflecting the dimension scores
-- Strengths — list all notable strengths with specific evidence
-- Improvements — list all areas for improvement with concrete examples of what to say/do instead
-Be constructive. Write each improvement as one string in this form: "Dimension, mm:ss: what happened. Next time: the exact thing to say or draw."
 
 ${responseFormat(session)}`;
 

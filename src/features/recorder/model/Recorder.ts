@@ -228,6 +228,7 @@ export class Recorder {
   private activeSession?: ActiveSession;
   private previousSnapshot?: SceneSnapshot;
   private audioRecorder = new AudioRecorder();
+  private stoppedAudio?: Awaited<ReturnType<AudioRecorder["stop"]>>;
 
   get startedAtMs() {
     return this.activeSession?.startedAtMs;
@@ -253,6 +254,7 @@ export class Recorder {
     interview?: InterviewMeta,
   ) {
     const now = Date.now();
+    this.stoppedAudio = undefined;
     this.activeSession = {
       sessionId: makeId(),
       canvasId,
@@ -341,13 +343,12 @@ export class Recorder {
       return undefined;
     }
 
-    let audioBlob: Blob | undefined;
-    let audioChunks: AudioChunk[] | undefined;
-    if (this.audioRecorder.isRecording || this.audioRecorder.isPaused) {
-      const result = await this.audioRecorder.stop();
-      audioBlob = result.blob;
-      audioChunks = result.chunks;
+    // The audio recorder can only be stopped once, so a retry after a failed save reuses what it returned.
+    if (!this.stoppedAudio && (this.audioRecorder.isRecording || this.audioRecorder.isPaused)) {
+      this.stoppedAudio = await this.audioRecorder.stop();
     }
+    const audioBlob = this.stoppedAudio?.blob;
+    const audioChunks = this.stoppedAudio?.chunks;
 
     const endedAtMs = Date.now();
     const pausedMs = this.activeSession.pausedAtMs
@@ -385,11 +386,12 @@ export class Recorder {
       ...extras,
     };
 
-    this.activeSession = undefined;
-    this.previousSnapshot = snapshot(scene);
-
     const { audioBlob: _blob, audioChunks: _chunks, ...sessionForSave } = session;
+    // The active session is the only copy of the interview until this write succeeds; a failure leaves it for a retry.
     await saveRecording(session.canvasId, sessionForSave);
+    this.activeSession = undefined;
+    this.stoppedAudio = undefined;
+    this.previousSnapshot = snapshot(scene);
 
     if (audioBlob) {
       session.audioBlob = audioBlob;

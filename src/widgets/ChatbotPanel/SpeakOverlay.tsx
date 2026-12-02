@@ -20,7 +20,7 @@ const ORB_LABEL: Record<OrbState, string> = {
 type Props = { liveInterview: LiveInterviewApi; question: string; canvasEditedAtRef: MutableRefObject<number>; savesCaptions?: boolean };
 
 // The spoken interview: the interviewer is a flat ink orb with eyes at the bottom right of the
-// canvas, with a captions card beside it. Captions live only in memory.
+// canvas, with a captions card beside it. Captions live in memory; only a saved interview writes them (savesCaptions).
 export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef, savesCaptions = false }: Props) {
   const { live, startBlockedReason, provider } = liveInterview;
   const rootRef = useRef<HTMLDivElement>(null);

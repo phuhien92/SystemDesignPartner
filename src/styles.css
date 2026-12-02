@@ -3126,6 +3126,20 @@ button {
   top: 97px;
 }
 
+.capture-strip {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--practice-border);
+  background: var(--practice-surface);
+  font-size: 12px;
+}
+
 .practice-page {
   max-width: 880px;
   margin: 0 auto;

@@ -101,6 +101,12 @@ function mergeCaption(captions: LiveCaption[], effect: CaptionEffect, nowMs: num
   return captions.map((c, i) => (i === index ? { ...c, text, final: effect.final, endMs: nowMs } : c));
 }
 
+function interruptCaption(captions: LiveCaption[], itemId: string, nowMs: number): LiveCaption[] {
+  return captions.map((c) =>
+    c.id === itemId && c.role === "assistant" ? { ...c, final: true, interrupted: true, endMs: nowMs } : c,
+  );
+}
+
 // Live captions live in this hook's memory. They reach disk only when an interview ends, through
 // collectCaptions(); outside an interview nothing is written.
 export function useLiveInterview({
@@ -123,9 +129,10 @@ export function useLiveInterview({
   const warnedRef = useRef(false);
   const getElapsedMsRef = useRef(getElapsedMs);
   getElapsedMsRef.current = getElapsedMs;
-  // A Speak session ends at 30 minutes and a new one clears the captions; the interview keeps the earlier ones here.
-  const archiveRef = useRef<LiveCaption[]>([]);
-  const captionsRef = useRef<LiveCaption[]>([]);
+  // The interview's own caption log, fed straight from the provider callbacks so it does not depend on the overlay:
+  // a new Speak session (they end at 30 minutes), a settings change or a closed overlay never drops earlier captions.
+  const logRef = useRef<LiveCaption[]>([]);
+  const keepLogRef = useRef(false);
   const candidateMsRef = useRef(0);
   const interviewerMsRef = useRef(0);
   const speakingSinceRef = useRef<{ candidate: number | null; interviewer: number | null }>({
@@ -193,8 +200,7 @@ export function useLiveInterview({
   // Called from the consent button: this click is the only thing that opens the microphone.
   const confirmStart = useCallback(() => {
     if (startBlockedReason || sessionRef.current) return;
-    archiveRef.current = [...archiveRef.current, ...captionsRef.current];
-    captionsRef.current = [];
+    if (!keepLogRef.current) logRef.current = [];
     candidateMsRef.current = 0;
     interviewerMsRef.current = 0;
     speakingSinceRef.current = { candidate: null, interviewer: null };
@@ -206,16 +212,13 @@ export function useLiveInterview({
       onCaption: (effect) => {
         lastActivityRef.current = Date.now();
         const nowMs = getElapsedMsRef.current?.() ?? 0;
+        logRef.current = mergeCaption(logRef.current, effect, nowMs);
         setLive((prev) => ({ ...prev, captions: mergeCaption(prev.captions, effect, nowMs) }));
       },
       onCaptionInterrupted: (itemId) => {
         const nowMs = getElapsedMsRef.current?.() ?? 0;
-        setLive((prev) => ({
-          ...prev,
-          captions: prev.captions.map((c) =>
-            c.id === itemId && c.role === "assistant" ? { ...c, final: true, interrupted: true, endMs: nowMs } : c,
-          ),
-        }));
+        logRef.current = interruptCaption(logRef.current, itemId, nowMs);
+        setLive((prev) => ({ ...prev, captions: interruptCaption(prev.captions, itemId, nowMs) }));
       },
       onTurnSubmitted: () =>
         setLive((prev) => ({ ...prev, ...waitAfter(prev, "turn-submitted") })),
@@ -262,22 +265,25 @@ export function useLiveInterview({
     sessionRef.current?.end();
   }, []);
 
-  useEffect(() => {
-    captionsRef.current = live.captions;
-  }, [live.captions]);
+  // An interview starts a fresh log and keeps it until it ends; only the interview's own End reads and releases it.
+  const beginCaptionLog = useCallback(() => {
+    logRef.current = [];
+    keepLogRef.current = true;
+  }, []);
 
   // Every caption of the interview so far, earlier Speak sessions first.
-  const collectCaptions = useCallback(
-    () =>
-      [...archiveRef.current, ...captionsRef.current].map((c) => ({
-        role: c.role,
-        text: c.text,
-        startMs: c.startMs,
-        endMs: c.endMs,
-        ...(c.interrupted ? { interrupted: true } : {}),
-      })),
-    [],
-  );
+  const collectCaptions = useCallback(() => {
+    const captions = logRef.current.map((c) => ({
+      role: c.role,
+      text: c.text,
+      startMs: c.startMs,
+      endMs: c.endMs,
+      ...(c.interrupted ? { interrupted: true } : {}),
+    }));
+    logRef.current = [];
+    keepLogRef.current = false;
+    return captions;
+  }, []);
 
   // A session left open bills until it ends: warn near the cap, then end it, and end one nobody is using.
   useEffect(() => {
@@ -362,8 +368,7 @@ export function useLiveInterview({
   useEffect(() => {
     if (scopeRef.current === scope) return;
     scopeRef.current = scope;
-    archiveRef.current = [];
-    captionsRef.current = [];
+    if (!keepLogRef.current) logRef.current = [];
     sessionRef.current?.end();
     setLive((prev) => ({ ...idleState, mode: prev.mode }));
   }, [scope]);
@@ -375,6 +380,7 @@ export function useLiveInterview({
     chooseProvider: onProviderChange,
     refreshKey,
     keyBlockedReason,
+    beginCaptionLog,
     collectCaptions,
     startBlockedReason,
     requestStart,

@@ -43,6 +43,24 @@ describe("judge prompt", () => {
     expect(user.content.match(/Candidate: turn|Interviewer: turn/g)).toHaveLength(300);
   });
 
+  it("gives an interview one answer format and says each thing once", () => {
+    const [system, user] = buildJudgePrompt({
+      ...base,
+      kind: "interview",
+      interview: { questionTitle: "E-commerce", question: "Design an online store.", level: "Senior", mode: "typed" },
+      transcript: [{ role: "user", text: "Who are the users?", startMs: 5000, endMs: 5000, source: "text" }],
+      events: [
+        { seq: 1, elapsedMs: 5000, action: "candidate_question", summary: "[text] Who are the users?" },
+        { seq: 2, elapsedMs: 9000, action: "element_created", summary: "Created rectangle" },
+      ],
+    });
+    expect(system.content).not.toContain('"strengths"');
+    expect(system.content).not.toContain('"improvements"');
+    expect(system.content).not.toContain("Write each improvement as one string");
+    expect(user.content.match(/Who are the users\?/g)).toHaveLength(1);
+    expect(user.content).toContain("Created rectangle");
+  });
+
   it("leaves the prompt for a plain recording as it was: old schema, no level, no transcript section", () => {
     const [system, user] = buildJudgePrompt(base);
     expect(system.content).toContain('"improvements": [string, string, ...]');

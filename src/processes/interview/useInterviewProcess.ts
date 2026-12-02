@@ -5,6 +5,9 @@ import type { JudgeReport, RecordingSession } from "../../entities/recording";
 import { createCanvas, saveCanvas, serializeCanvas, createTextElement } from "../../features/canvas";
 import type { CanvasTheme } from "../../features/canvas";
 import { runJudge } from "../../features/judge";
+import type { ChatbotMessage } from "../../entities/chatbot";
+import { assertDisplayableFeedback } from "../../features/interviews/model/feedback";
+import type { TranscriptTurn } from "../../entities/interview";
 import { assembleTranscript, type SpeakCaption } from "../../features/interviews/model/transcript";
 import type { SceneState } from "../canvas/useCanvasProcess";
 
@@ -45,11 +48,14 @@ type Options = {
   };
   chat: {
     setQuestion: (full: string, short: string) => void;
-    clearMessages: () => void;
+    beginTurnLog: () => void;
+    collectTurns: () => ChatbotMessage[];
+    finishVoice: () => Promise<void>;
     openChat: () => void;
   };
   live: {
     end: () => void;
+    beginCaptionLog: () => void;
     collectCaptions: () => SpeakCaption[];
   };
   onError: (message: string) => void;
@@ -70,6 +76,16 @@ export function useInterviewProcess(options: Options) {
     status: "loading",
   });
   const [feedback, setFeedback] = useState<FeedbackView>();
+  // Results belong to the interview they were asked for: only the selected one may change what the page shows,
+  // and one interview never has two Judge calls running.
+  const selectedRef = useRef<string>();
+  const judging = useRef(new Map<string, Promise<void>>());
+  // Kept from the first End so a retry after a failed save still has the transcript.
+  const pendingTranscript = useRef<TranscriptTurn[]>();
+  const keyOf = (canvasId: string, sessionId: string) => `${canvasId}/${sessionId}`;
+  const show = useCallback((view: FeedbackView) => {
+    if (selectedRef.current === keyOf(view.canvasId, view.sessionId)) setFeedback(view);
+  }, []);
 
   const refreshInterviews = useCallback(async () => {
     setListState({ status: "loading" });
@@ -85,34 +101,46 @@ export function useInterviewProcess(options: Options) {
     if (screen === "dashboard") void refreshInterviews();
   }, [screen, refreshInterviews]);
 
-  const writeFeedback = useCallback(async (session: RecordingSession) => {
-    const { enableJudge, openRouterApiKey, smartModel } = optionsRef.current;
-    const base = { canvasId: session.canvasId, sessionId: session.sessionId, session };
-    if (!enableJudge) {
-      setFeedback({ ...base, status: "off" });
-      return;
-    }
-    if (!openRouterApiKey) {
-      setFeedback({
-        ...base,
-        status: "error",
-        error: "Feedback needs an OpenRouter API key. Add one in Settings, then try again.",
-      });
-      return;
-    }
-    setFeedback({ ...base, status: "writing" });
-    try {
-      const report = await runJudge(openRouterApiKey, smartModel, session, () => undefined);
-      await window.recordingAPI.saveJudge(session.canvasId, session.sessionId, report);
-      setFeedback({ ...base, status: "ready", report });
-    } catch (e) {
-      setFeedback({
-        ...base,
-        status: "error",
-        error: `${e instanceof Error ? e.message : "The Judge model did not answer."} Your interview is saved; try again.`,
-      });
-    }
-  }, []);
+  const writeFeedback = useCallback(
+    (session: RecordingSession): Promise<void> => {
+      const key = keyOf(session.canvasId, session.sessionId);
+      const running = judging.current.get(key);
+      if (running) return running;
+      const { enableJudge, openRouterApiKey, smartModel } = optionsRef.current;
+      const base = { canvasId: session.canvasId, sessionId: session.sessionId, session };
+      if (!enableJudge) {
+        show({ ...base, status: "off" });
+        return Promise.resolve();
+      }
+      if (!openRouterApiKey) {
+        show({
+          ...base,
+          status: "error",
+          error: "Feedback needs an OpenRouter API key. Add one in Settings, then try again.",
+        });
+        return Promise.resolve();
+      }
+      show({ ...base, status: "writing" });
+      const run = (async () => {
+        try {
+          const report = await runJudge(openRouterApiKey, smartModel, session, () => undefined);
+          await window.recordingAPI.saveJudge(session.canvasId, session.sessionId, report);
+          show({ ...base, status: "ready", report });
+        } catch (e) {
+          show({
+            ...base,
+            status: "error",
+            error: `${e instanceof Error ? e.message : "The Judge model did not answer."} Your interview is saved; try again.`,
+          });
+        } finally {
+          judging.current.delete(key);
+        }
+      })();
+      judging.current.set(key, run);
+      return run;
+    },
+    [show],
+  );
 
   const startInterview = useCallback(async (request: StartRequest) => {
     const o = optionsRef.current;
@@ -132,7 +160,9 @@ export function useInterviewProcess(options: Options) {
         serializeCanvas([questionElement], { theme: o.theme, viewBackgroundColor: o.theme === "dark" ? "#121212" : "#ffffff" }, {}),
       );
       await o.openCanvas(canvas.id);
-      o.chat.clearMessages();
+      o.chat.beginTurnLog();
+      o.live.beginCaptionLog();
+      pendingTranscript.current = undefined;
       o.chat.setQuestion(request.question, request.title);
       o.chat.openChat();
       await o.recording.startRecording(canvas.id, canvas.name, o.sceneRef.current, {
@@ -154,18 +184,30 @@ export function useInterviewProcess(options: Options) {
     if (!active || ending) return;
     setEnding(true);
     try {
-      o.live.end();
-      const transcript = assembleTranscript(o.chatbotStateRef.current.messages, o.live.collectCaptions());
-      const session = await o.recording.stopRecording(o.sceneRef.current, {
-        extras: { transcript },
-        awaitTranscription: true,
-      });
+      if (!pendingTranscript.current) {
+        o.live.end();
+        await o.chat.finishVoice();
+        pendingTranscript.current = assembleTranscript(o.chat.collectTurns(), o.live.collectCaptions());
+      }
+      let session: RecordingSession | undefined;
+      try {
+        session = await o.recording.stopRecording(o.sceneRef.current, {
+          extras: { transcript: pendingTranscript.current },
+          awaitTranscription: true,
+        });
+      } catch (e) {
+        // The recorder still holds the interview, so pressing End again retries the save.
+        o.onError(`The interview is not saved yet: ${e instanceof Error ? e.message : "the file could not be written"}. Press End to try again.`);
+        return;
+      }
       setActive(undefined);
       setSpeakRequested(false);
+      pendingTranscript.current = undefined;
       if (!session) {
         o.onError("The interview could not be saved.");
         return;
       }
+      selectedRef.current = keyOf(session.canvasId, session.sessionId);
       setScreen("feedback");
       await writeFeedback(session);
     } catch (e) {
@@ -177,6 +219,8 @@ export function useInterviewProcess(options: Options) {
 
   const openFeedback = useCallback(
     async (row: Pick<InterviewSummary, "canvasId" | "sessionId">) => {
+      const key = keyOf(row.canvasId, row.sessionId);
+      selectedRef.current = key;
       setScreen("feedback");
       setFeedback({ canvasId: row.canvasId, sessionId: row.sessionId, status: "writing" });
       try {
@@ -184,14 +228,17 @@ export function useInterviewProcess(options: Options) {
           window.recordingAPI.load(row.canvasId, row.sessionId),
           window.recordingAPI.loadJudge(row.canvasId, row.sessionId),
         ]);
-        setFeedback({
+        // A Judge call for this interview is still running: its result will replace this view when it lands.
+        if (judging.current.has(key)) return;
+        if (report) assertDisplayableFeedback(report);
+        show({
           canvasId: row.canvasId,
           sessionId: row.sessionId,
           session,
           ...(report ? { status: "ready" as const, report } : { status: "missing" as const }),
         });
       } catch (e) {
-        setFeedback({
+        show({
           canvasId: row.canvasId,
           sessionId: row.sessionId,
           status: "error",
@@ -199,7 +246,7 @@ export function useInterviewProcess(options: Options) {
         });
       }
     },
-    [],
+    [show],
   );
 
   const retryFeedback = useCallback(async () => {
@@ -216,7 +263,10 @@ export function useInterviewProcess(options: Options) {
 
   return {
     screen,
-    setScreen,
+    setScreen: (next: Screen) => {
+      if (next !== "feedback") selectedRef.current = undefined;
+      setScreen(next);
+    },
     active,
     starting,
     ending,

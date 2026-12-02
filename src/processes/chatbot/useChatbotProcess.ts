@@ -27,6 +27,11 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
   const { settings, chatbotStateRef, getElapsedMs, onRecordCustomEvent } = options;
   const [chatbotState, setChatbotState] = useState<ChatbotState>(defaultChatbotState);
   const voiceInputRef = useRef<VoiceInput>();
+  // A practice keeps its own copy of the typed turns so Clear chat does not drop them, and an answer that arrives
+  // after the practice ended or a new one began (a different epoch) is ignored instead of joining the wrong one.
+  const turnLogRef = useRef<ChatbotMessage[]>([]);
+  const epochRef = useRef(0);
+  const voiceSettledRef = useRef<Promise<void>>(Promise.resolve());
 
   const updateChatbotState = useCallback((updater: (prev: ChatbotState) => ChatbotState) => {
     setChatbotState((prev) => {
@@ -39,6 +44,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
   const handleSend = useCallback(
     async (question: string, source: "text" | "voice") => {
       const current = chatbotStateRef.current;
+      const epoch = epochRef.current;
       const userMsg: ChatbotMessage = {
         role: "user",
         text: question,
@@ -47,6 +53,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
         source,
       };
 
+      turnLogRef.current = [...turnLogRef.current, userMsg];
       updateChatbotState((prev) => ({
         ...prev,
         messages: [...prev.messages, userMsg],
@@ -75,6 +82,8 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
           source: "text",
         };
 
+        if (epoch !== epochRef.current) return;
+        turnLogRef.current = [...turnLogRef.current, assistantMsg];
         updateChatbotState((prev) => ({
           ...prev,
           messages: [...prev.messages, assistantMsg],
@@ -83,6 +92,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
 
         onRecordCustomEvent?.("interviewer_response", response);
       } catch (e) {
+        if (epoch !== epochRef.current) return;
         updateChatbotState((prev) => ({
           ...prev,
           isThinking: false,
@@ -110,12 +120,19 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
   const handleStopListening = useCallback(async () => {
     if (!voiceInputRef.current) return;
     updateChatbotState((prev) => ({ ...prev, isListening: false, isTranscribing: true }));
+    let settle: () => void = () => undefined;
+    voiceSettledRef.current = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
     try {
       const text = await voiceInputRef.current.stopAndTranscribe();
       if (text.trim()) {
         const { isThinking } = chatbotStateRef.current;
         if (!isThinking) {
-          await handleSend(text.trim(), "voice");
+          // handleSend records the candidate's turn before its first await, so the dictation is kept once it starts.
+          const sent = handleSend(text.trim(), "voice");
+          settle();
+          await sent;
         } else {
           updateChatbotState((prev) => ({ ...prev, voiceTranscript: "", error: "Still processing previous message" }));
         }
@@ -127,9 +144,32 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
         error: err instanceof Error ? err.message : "Voice transcription failed",
       }));
     } finally {
+      settle();
       updateChatbotState((prev) => ({ ...prev, isTranscribing: false, voiceTranscript: "" }));
     }
   }, [handleSend, updateChatbotState]);
+
+  // End stops the typed microphone and waits until what was dictated is in the log.
+  const finishVoice = useCallback(async () => {
+    if (chatbotStateRef.current.isListening) void handleStopListening();
+    await voiceSettledRef.current;
+  }, [chatbotStateRef, handleStopListening]);
+
+  // A practice starts with an empty log and ignores answers still on their way from before.
+  const beginTurnLog = useCallback(() => {
+    epochRef.current += 1;
+    turnLogRef.current = [];
+    updateChatbotState((prev) => ({ ...prev, messages: [], isThinking: false, error: undefined, errorKind: undefined }));
+  }, [updateChatbotState]);
+
+  // Ends the log: returns every typed turn of the practice and ignores any answer that arrives later.
+  const collectTurns = useCallback(() => {
+    epochRef.current += 1;
+    const turns = turnLogRef.current;
+    turnLogRef.current = [];
+    updateChatbotState((prev) => ({ ...prev, isThinking: false }));
+    return turns;
+  }, [updateChatbotState]);
 
   const clearMessages = useCallback(() => {
     updateChatbotState((prev) => ({ ...prev, messages: [], error: undefined, errorKind: undefined }));
@@ -156,6 +196,9 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
     openChat,
     setQuestion,
     clearMessages,
+    finishVoice,
+    beginTurnLog,
+    collectTurns,
     usingChatgptPlan: settings.typedInterviewProvider === "chatgpt-plan",
   };
 }
