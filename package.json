@@ -17,7 +17,7 @@
     "install:mac": "npm run pack:mac && sh scripts/install-mac.sh release/mac-arm64/SystemDesignPartner.app /Applications && rm -rf release/mac-arm64",
     "pack:win": "npm run icon && npm run build && electron-builder --win --dir",
     "dist:win": "npm run icon && npm run build && electron-builder --win",
-    "test": "node --test --experimental-strip-types \"tests/**/*.test.ts\"",
+    "test": "node --test --experimental-strip-types \"tests/geminiLive/*.test.ts\" \"tests/icon/*.test.ts\" \"tests/realtime/*.test.ts\" \"tests/live/*.test.ts\" && vitest run",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -40,7 +40,8 @@
     "electron-builder": "^26.15.3",
     "typescript": "^5.9.3",
     "vite": "^5.4.21",
-    "vite-plugin-electron": "^0.28.8"
+    "vite-plugin-electron": "^0.28.8",
+    "vitest": "^2.1.9"
   },
   "build": {
     "appId": "com.local.system-design-ai",

@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { ExcalidrawFile } from "../src/entities/canvas/model/types";
 import type { RecordingSession, JudgeReport } from "../src/entities/recording/model/types";
+import type { ChatgptPlanTurn } from "../src/entities/chatgpt-plan/model/types";
 import type { Settings } from "../src/entities/settings/model/types";
 
 contextBridge.exposeInMainWorld("canvasAPI", {
@@ -43,6 +44,17 @@ contextBridge.exposeInMainWorld("liveAPI", {
   clearKey: () => ipcRenderer.invoke("live:key-clear"),
   geminiToken: () => ipcRenderer.invoke("live:gemini-token"),
   signal: (offerSdp: string, model: string) => ipcRenderer.invoke("live:signal", { offerSdp, model }),
+});
+
+contextBridge.exposeInMainWorld("chatgptPlanAPI", {
+  status: () => ipcRenderer.invoke("chatgpt-plan:status"),
+  signIn: (differentAccount?: boolean) => ipcRenderer.invoke("chatgpt-plan:sign-in", differentAccount),
+  cancelSignIn: () => ipcRenderer.invoke("chatgpt-plan:cancel-sign-in"),
+  signOut: () => ipcRenderer.invoke("chatgpt-plan:sign-out"),
+  acknowledgeNotice: () => ipcRenderer.invoke("chatgpt-plan:acknowledge-notice"),
+  listModels: () => ipcRenderer.invoke("chatgpt-plan:list-models"),
+  chat: (turn: ChatgptPlanTurn) => ipcRenderer.invoke("chatgpt-plan:chat", turn),
+  openManageUsage: () => ipcRenderer.invoke("chatgpt-plan:open-manage-usage"),
 });
 
 contextBridge.exposeInMainWorld("recorderAPI", {

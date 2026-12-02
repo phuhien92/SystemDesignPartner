@@ -21,7 +21,7 @@ SystemDesignPartner is an Electron desktop app for practicing system design inte
 ### Two-Process Model
 
 - **Main process** (`electron/main.ts`) — handles all file I/O via IPC handlers. Stores data in `app.getPath("userData")/canvases/`. No database — just JSON files and a canvas index.
-- **Renderer process** (`src/`) — React app. Communicates with main via `window.canvasAPI`, `window.recordingAPI`, `window.settingsAPI`, `window.recorderAPI`, `window.liveAPI` (exposed in `electron/preload.ts`).
+- **Renderer process** (`src/`) — React app. Communicates with main via `window.canvasAPI`, `window.recordingAPI`, `window.settingsAPI`, `window.recorderAPI`, `window.liveAPI`, `window.chatgptPlanAPI` (exposed in `electron/preload.ts`). `electron/chatgptPlan/` holds the ChatGPT plan sign-in and Responses client; its tokens stay in the main process (`userData/chatgpt-plan.json`, owner-only).
 
 ### Key Modules
 
@@ -56,7 +56,7 @@ The `Recorder` class (`src/recorder/Recorder.ts`) captures canvas changes by dif
 
 ### AI Integration
 
-- **OpenRouter** (`src/openrouter/chatCompletion.ts`): Single `chatCompletion()` function with retry logic (3 retries, exponential backoff), 2-minute timeout. Used by judge, chatbot, and question gen.
+- **OpenRouter** (`src/openrouter/chatCompletion.ts`): Single `chatCompletion()` function with retry logic (3 retries, exponential backoff), 2-minute timeout. Used by judge, chatbot, and question gen. Typed chatbot replies use the main-process ChatGPT plan route instead when Settings selects it, with no fallback to OpenRouter.
 - **Gemini** (`src/gemini/client.ts`): `transcribeAudio()` converts audio blobs to base64, sends to Gemini with structured JSON output schema. Supports chunked transcription for long audio.
 
 ## Conventions
@@ -76,7 +76,7 @@ npm run dev          # Start dev server + Electron
 npm run build        # TypeScript compile + Vite build
 npm run dist:mac     # Build + package for macOS
 npm run dist:linux   # Build + package for Linux
-npm test             # Unit tests for pure modules (node --test, no Electron needed; needs python3 for the icon script tests and a POSIX sh for the Mac installer tests, skipped on Windows)
+npm test             # node --test for pure modules (no Electron needed; needs python3 for the icon script tests and a POSIX sh for the Mac installer tests, skipped on Windows), then Vitest for the ChatGPT plan flow against a fake OpenAI server
 ```
 
 ## Important Patterns

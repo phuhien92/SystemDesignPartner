@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultSettings, type Settings } from "../src/entities/settings/model/types";
 import type { ExcalidrawFile } from "../src/entities/canvas/model/types";
+import { registerChatgptPlanHandlers } from "./chatgptPlan/ipc";
 
 type CanvasMeta = {
   id: string;
@@ -402,6 +403,8 @@ app.whenReady().then(() => {
   ipcMain.handle("recording:load-judge", (_event, canvasId: string, sessionId: string) =>
     loadJudge(canvasId, sessionId),
   );
+
+  registerChatgptPlanHandlers();
 
   createWindow();
 

@@ -336,6 +336,8 @@ export function EditorPage() {
               onToggle={chatbot.toggleOpen}
               onClear={chatbot.clearMessages}
               liveInterview={liveInterview}
+              usingChatgptPlan={chatbot.usingChatgptPlan}
+              onManageUsage={() => void window.chatgptPlanAPI.openManageUsage()}
             />
           )}
         </section>

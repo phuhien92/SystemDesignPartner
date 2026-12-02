@@ -3017,3 +3017,67 @@ button {
   flex: 1;
   min-width: 0;
 }
+
+.settings-segmented {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  width: fit-content;
+}
+
+.settings-segment {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.settings-segment--on {
+  background: hsl(var(--accent));
+  color: hsl(var(--foreground));
+}
+
+.settings-field .ui-select {
+  height: 36px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.settings-plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.chatbot-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chatbot-plan-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 16px 8px;
+  font-size: 11px;
+  color: hsl(var(--muted-foreground));
+}
+
+.chatbot-plan-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
