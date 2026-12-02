@@ -2864,3 +2864,19 @@ button {
     transform: translateY(0) scale(1);
   }
 }
+
+.chatbot-fab-live {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  padding: 0 6px;
+  height: 18px;
+  border-radius: 999px;
+  background: #2f9e44;
+  color: white;
+  font-size: 10px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  border: 2px solid hsl(var(--background));
+}

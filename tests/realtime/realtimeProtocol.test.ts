@@ -1,15 +1,18 @@
 // Intent sources: SYST-5 live spoken practice (interrupt by speaking or Stop reply, mute,
-// press-to-talk, typing during the session, pause-tolerant turn detection).
+// press-to-talk, typing during the session, pause-tolerant turn detection, session limits)
+// and the review of the first build (one opening per session, no late text after an interruption).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  PcmBatcher,
-  PlaybackTimeline,
-  base64ToFloat32,
+  SESSION_CAP_MS,
+  SESSION_IDLE_MS,
+  SESSION_WARN_MS,
   buildSessionUpdate,
-  float32ToPcm16Base64,
+  buildTurnModeUpdate,
+  estimateAudioCostUsd,
   handleServerEvent,
   initialLiveState,
+  lifetimeAction,
   parseServerEvent,
   releasePushToTalk,
   shouldSendAudio,
@@ -18,51 +21,100 @@ import {
   type LiveState,
 } from "../../src/shared/lib/realtime/realtimeProtocol.ts";
 
-const speaking: LiveState = { ...initialLiveState("auto"), responseActive: true, audioSeenInResponse: true, assistantItemId: "item_7" };
+const speaking: LiveState = {
+  ...initialLiveState("auto"),
+  openingSent: true,
+  responseActive: true,
+  playing: true,
+  audioSeenInResponse: true,
+  captionItemId: "item_7",
+};
 
-test("candidate speech silences playback and tells the service how much was heard", () => {
-  const step = handleServerEvent(speaking, { type: "speech_started" }, 1234);
-  assert.deepEqual(step.effects, [{ kind: "stopPlayback" }]);
-  assert.deepEqual(step.send, [
-    { type: "conversation.item.truncate", item_id: "item_7", content_index: 0, audio_end_ms: 1234 },
-  ]);
-  assert.equal(step.state.assistantItemId, null);
+test("only the first session.updated asks for the opening; a mode switch's update does not", () => {
+  const first = handleServerEvent(initialLiveState("auto"), { type: "session_updated" });
+  assert.deepEqual(first.effects, [{ kind: "sendOpening" }]);
+  const again = handleServerEvent(first.state, { type: "session_updated" });
+  assert.deepEqual(again.effects, []);
 });
 
-test("speech while in press-to-talk mode does not interrupt", () => {
-  const step = handleServerEvent({ ...speaking, mode: "push" }, { type: "speech_started" }, 500);
-  assert.deepEqual(step.effects, []);
+test("candidate speech silences playback and marks the caption as cut off", () => {
+  const step = handleServerEvent(speaking, { type: "speech_started" });
+  assert.deepEqual(step.effects, [{ kind: "stopPlayback" }, { kind: "markInterrupted", itemId: "item_7" }]);
   assert.deepEqual(step.send, []);
-});
-
-test("Stop reply cancels the response, truncates, and silences playback", () => {
-  const step = stopReply(speaking, 800);
-  assert.deepEqual(step.send, [
-    { type: "response.cancel" },
-    { type: "conversation.item.truncate", item_id: "item_7", content_index: 0, audio_end_ms: 800 },
-  ]);
-  assert.deepEqual(step.effects, [{ kind: "stopPlayback" }]);
   assert.equal(step.state.responseActive, false);
 });
 
+test("text that arrives after an interruption is dropped", () => {
+  const cut = handleServerEvent(speaking, { type: "speech_started" }).state;
+  const late = handleServerEvent(cut, { type: "assistant_text_delta", itemId: "item_7", text: "more" });
+  assert.deepEqual(late.effects, []);
+  const done = handleServerEvent(cut, { type: "assistant_text_done", itemId: "item_7", text: "full" });
+  assert.deepEqual(done.effects, []);
+  const next = handleServerEvent(cut, { type: "assistant_text_delta", itemId: "item_8", text: "Hi" });
+  assert.equal(next.effects.length, 1);
+});
+
+test("speech while in press-to-talk mode does not interrupt", () => {
+  const step = handleServerEvent({ ...speaking, mode: "push" }, { type: "speech_started" });
+  assert.deepEqual(step.effects, []);
+});
+
+test("Stop reply cancels the response and flushes queued audio", () => {
+  const step = stopReply(speaking);
+  assert.deepEqual(step.send, [{ type: "response.cancel" }, { type: "output_audio_buffer.clear" }]);
+  assert.ok(step.effects.some((e) => e.kind === "stopPlayback"));
+  assert.equal(step.state.responseActive, false);
+  assert.equal(step.state.playing, false);
+});
+
+test("Stop reply after the response finished still flushes audio that is playing", () => {
+  const step = stopReply({ ...speaking, responseActive: false });
+  assert.deepEqual(step.send, [{ type: "output_audio_buffer.clear" }]);
+});
+
 test("Stop reply with nothing playing sends nothing", () => {
-  const step = stopReply(initialLiveState("auto"), 0);
+  const step = stopReply(initialLiveState("auto"));
   assert.deepEqual(step.send, []);
   assert.deepEqual(step.effects, []);
 });
 
-test("first audible chunk of each response reports once", () => {
-  let state = handleServerEvent(initialLiveState("auto"), { type: "response_created" }, 0).state;
-  const first = handleServerEvent(state, { type: "audio_delta", itemId: "a", base64: "AAA=" }, 0);
-  assert.deepEqual(first.effects.map((e) => e.kind), ["firstAudio", "playAudio"]);
-  const second = handleServerEvent(first.state, { type: "audio_delta", itemId: "a", base64: "AAA=" }, 0);
-  assert.deepEqual(second.effects.map((e) => e.kind), ["playAudio"]);
-  state = handleServerEvent(second.state, { type: "response_created" }, 0).state;
-  const next = handleServerEvent(state, { type: "audio_delta", itemId: "b", base64: "AAA=" }, 0);
-  assert.deepEqual(next.effects.map((e) => e.kind), ["firstAudio", "playAudio"]);
+test("first audible output of each response reports once", () => {
+  let state = handleServerEvent(initialLiveState("auto"), { type: "response_created" }).state;
+  const first = handleServerEvent(state, { type: "output_started" });
+  assert.deepEqual(first.effects.map((e) => e.kind), ["firstAudio", "playbackStarted"]);
+  const second = handleServerEvent(first.state, { type: "output_started" });
+  assert.deepEqual(second.effects.map((e) => e.kind), ["playbackStarted"]);
+  state = handleServerEvent(second.state, { type: "response_created" }).state;
+  const third = handleServerEvent(state, { type: "output_started" });
+  assert.deepEqual(third.effects.map((e) => e.kind), ["firstAudio", "playbackStarted"]);
 });
 
-test("muted audio never leaves; press-to-talk sends only while held", () => {
+test("a typed message interrupts, then asks for a spoken reply", () => {
+  const step = typedMessage(speaking, "What about caching?");
+  assert.deepEqual(step.send, [
+    { type: "response.cancel" },
+    { type: "output_audio_buffer.clear" },
+    {
+      type: "conversation.item.create",
+      item: { type: "message", role: "user", content: [{ type: "input_text", text: "What about caching?" }] },
+    },
+    { type: "response.create" },
+  ]);
+});
+
+test("a typed message with nothing playing does not cancel anything", () => {
+  const step = typedMessage(initialLiveState("auto"), "Hello");
+  assert.deepEqual(step.send.map((m) => m.type), ["conversation.item.create", "response.create"]);
+});
+
+test("press-to-talk release: a tap clears the buffer, a hold commits and asks for a reply", () => {
+  const push = initialLiveState("push");
+  assert.deepEqual(releasePushToTalk(push, 100), [{ type: "input_audio_buffer.clear" }]);
+  assert.deepEqual(releasePushToTalk(push, 1200), [{ type: "input_audio_buffer.commit" }, { type: "response.create" }]);
+  assert.deepEqual(releasePushToTalk(initialLiveState("auto"), 1200), []);
+});
+
+test("microphone audio flows only when not muted and hands-free or the talk key is held", () => {
   const auto = initialLiveState("auto");
   assert.equal(shouldSendAudio(auto, false), true);
   assert.equal(shouldSendAudio({ ...auto, muted: true }, false), false);
@@ -72,80 +124,35 @@ test("muted audio never leaves; press-to-talk sends only while held", () => {
   assert.equal(shouldSendAudio({ ...push, muted: true }, true), false);
 });
 
-test("releasing press-to-talk commits the turn and asks for a reply; auto mode does nothing", () => {
-  assert.deepEqual(releasePushToTalk(initialLiveState("push")), [
-    { type: "input_audio_buffer.commit" },
-    { type: "response.create" },
-  ]);
-  assert.deepEqual(releasePushToTalk(initialLiveState("auto")), []);
-});
-
-test("typing during a reply interrupts it, then sends the text and requests speech", () => {
-  const step = typedMessage(speaking, "What about caching?", 300);
-  assert.deepEqual(step.send, [
-    { type: "response.cancel" },
-    { type: "conversation.item.truncate", item_id: "item_7", content_index: 0, audio_end_ms: 300 },
-    {
-      type: "conversation.item.create",
-      item: { type: "message", role: "user", content: [{ type: "input_text", text: "What about caching?" }] },
-    },
-    { type: "response.create" },
-  ]);
-});
-
-test("service events parse from the documented wire shapes", () => {
-  assert.deepEqual(parseServerEvent('{"type":"response.output_audio.delta","item_id":"i1","delta":"AAA="}'), {
-    type: "audio_delta",
-    itemId: "i1",
-    base64: "AAA=",
+test("hands-free waits through thinking pauses; press-to-talk turns detection off", () => {
+  const auto = buildSessionUpdate("be an interviewer", "auto") as { session: { audio: { input: { turn_detection: unknown } } } };
+  assert.deepEqual(auto.session.audio.input.turn_detection, {
+    type: "semantic_vad",
+    eagerness: "low",
+    create_response: true,
+    interrupt_response: true,
   });
-  assert.deepEqual(
-    parseServerEvent('{"type":"conversation.item.input_audio_transcription.completed","item_id":"u1","transcript":"hello"}'),
-    { type: "user_transcript", itemId: "u1", text: "hello" },
-  );
-  assert.deepEqual(parseServerEvent('{"type":"error","error":{"message":"Invalid API key"}}'), {
-    type: "error",
-    message: "Invalid API key",
-  });
-  assert.equal(parseServerEvent('{"type":"rate_limits.updated"}'), null);
-  assert.equal(parseServerEvent("not json"), null);
-});
-
-test("hands-free sessions wait through pauses; press-to-talk turns detection off", () => {
-  const auto = buildSessionUpdate("be brief", "auto") as any;
-  assert.equal(auto.session.audio.input.turn_detection.type, "semantic_vad");
-  assert.equal(auto.session.audio.input.turn_detection.eagerness, "low");
-  assert.equal(auto.session.audio.input.turn_detection.interrupt_response, true);
-  assert.equal(auto.session.audio.input.format.rate, 24000);
-  const push = buildSessionUpdate("be brief", "push") as any;
+  const push = buildTurnModeUpdate("push") as { session: { audio: { input: { turn_detection: unknown } } } };
   assert.equal(push.session.audio.input.turn_detection, null);
 });
 
-test("playback timeline reports what the candidate actually heard", () => {
-  const timeline = new PlaybackTimeline();
-  assert.equal(timeline.playedMs(5), 0);
-  const first = timeline.schedule(10, 1);
-  assert.equal(first, 10.02);
-  assert.equal(timeline.schedule(10, 1), 11.02);
-  assert.equal(timeline.playedMs(10.52), 500);
-  assert.equal(timeline.playedMs(99), 2000);
-  timeline.reset();
-  assert.equal(timeline.playedMs(99), 0);
+test("service events parse; malformed input is ignored", () => {
+  assert.equal(parseServerEvent("not json"), null);
+  assert.deepEqual(parseServerEvent('{"type":"error","error":{"message":"bad"}}'), { type: "error", message: "bad" });
+  assert.deepEqual(parseServerEvent('{"type":"output_audio_buffer.cleared"}'), { type: "output_stopped" });
+  assert.deepEqual(
+    parseServerEvent('{"type":"response.output_audio_transcript.delta","item_id":"a","delta":"Hi"}'),
+    { type: "assistant_text_delta", itemId: "a", text: "Hi" },
+  );
 });
 
-test("PCM16 base64 round-trips within one quantization step", () => {
-  const samples = Float32Array.from([0, 0.5, -0.5, 1, -1, 0.123]);
-  const back = base64ToFloat32(float32ToPcm16Base64(samples));
-  assert.equal(back.length, samples.length);
-  samples.forEach((s, i) => assert.ok(Math.abs(back[i] - s) <= 1 / 32768 + 1e-6, `sample ${i}`));
-  // 0.5 as little-endian int16 is 0x3FFF
-  assert.equal(float32ToPcm16Base64(Float32Array.from([0.5])), Buffer.from([0xff, 0x3f]).toString("base64"));
+test("a session warns at 25 minutes, ends at 30 minutes or after 5 idle minutes", () => {
+  assert.equal(lifetimeAction(1000, 1000), "none");
+  assert.equal(lifetimeAction(SESSION_WARN_MS, 0), "warn");
+  assert.equal(lifetimeAction(SESSION_CAP_MS, 0), "end-cap");
+  assert.equal(lifetimeAction(60_000, SESSION_IDLE_MS), "end-idle");
 });
 
-test("microphone batcher emits 100 ms chunks and keeps the remainder", () => {
-  const batcher = new PcmBatcher(2400);
-  assert.equal(batcher.push(new Float32Array(2000)).length, 0);
-  const chunks = batcher.push(new Float32Array(2900));
-  assert.deepEqual(chunks.map((c) => c.length), [2400, 2400]);
-  assert.equal(batcher.push(new Float32Array(100)).length, 0);
+test("audio cost estimate: one minute each way is 3 cents", () => {
+  assert.equal(Math.round(estimateAudioCostUsd(60_000, 60_000) * 1000) / 1000, 0.03);
 });

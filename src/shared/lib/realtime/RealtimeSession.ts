@@ -1,11 +1,7 @@
 import {
-  PcmBatcher,
-  PlaybackTimeline,
-  REALTIME_SAMPLE_RATE,
-  base64ToFloat32,
+  PUSH_TO_TALK_TAIL_MS,
   buildSessionUpdate,
   buildTurnModeUpdate,
-  float32ToPcm16Base64,
   handleServerEvent,
   initialLiveState,
   parseServerEvent,
@@ -19,30 +15,11 @@ import {
   type TurnMode,
 } from "./realtimeProtocol";
 
-const REALTIME_URL = "wss://api.openai.com/v1/realtime";
-const CHUNK_SAMPLES = REALTIME_SAMPLE_RATE / 10;
-
-// Only a dev build may redirect the socket; a packaged app always talks to OpenAI.
-function realtimeEndpoint(model: string): string {
-  const override = import.meta.env.DEV ? (import.meta.env.VITE_OPENAI_REALTIME_URL as string | undefined) : undefined;
-  return `${override || REALTIME_URL}?model=${encodeURIComponent(model)}`;
-}
-
-const MIC_WORKLET = `
-class LiveMicProcessor extends AudioWorkletProcessor {
-  process(inputs) {
-    const channel = inputs[0] && inputs[0][0];
-    if (channel) this.port.postMessage(channel.slice());
-    return true;
-  }
-}
-registerProcessor("live-mic-processor", LiveMicProcessor);
-`;
-
 export type CaptionEffect = Extract<LiveEffect, { kind: "caption" }>;
 
 export type RealtimeCallbacks = {
   onCaption: (caption: CaptionEffect) => void;
+  onCaptionInterrupted: (itemId: string) => void;
   onInterviewerSpeaking: (speaking: boolean) => void;
   onCandidateSpeaking: (speaking: boolean) => void;
   onFirstAudio: (millisAfterTurnEnd: number) => void;
@@ -53,88 +30,90 @@ export type RealtimeCallbacks = {
 };
 
 export type RealtimeOptions = {
-  apiKey: string;
   model: string;
   instructions: string;
   openingInstruction: string;
   mode: TurnMode;
 };
 
+// Microphone and reply audio travel over WebRTC, which brings the browser's echo
+// cancellation to the reply audio too. The OpenAI key never reaches this window:
+// the main process exchanges the connection offer (window.liveAPI.signal).
 export class RealtimeSession {
-  private ws: WebSocket | null = null;
   private state: LiveState;
-  private playbackCtx: AudioContext | null = null;
-  private micCtx: AudioContext | null = null;
-  private micStream: MediaStream | null = null;
-  private micNodes: AudioNode[] = [];
-  private timeline = new PlaybackTimeline();
-  private sources = new Set<AudioBufferSourceNode>();
+  private pc: RTCPeerConnection | null = null;
+  private channel: RTCDataChannel | null = null;
+  private stream: MediaStream | null = null;
+  private replyAudio: HTMLAudioElement | null = null;
   private pushHeld = false;
+  private pushStartedAt = 0;
+  private pushReleaseTimer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
   private turnEndedAt: number | null = null;
   private resolveReady: (() => void) | null = null;
   private rejectReady: ((error: Error) => void) | null = null;
+  private readonly options: RealtimeOptions;
+  private readonly callbacks: RealtimeCallbacks;
 
-  constructor(
-    private readonly options: RealtimeOptions,
-    private readonly callbacks: RealtimeCallbacks,
-  ) {
+  constructor(options: RealtimeOptions, callbacks: RealtimeCallbacks) {
+    this.options = options;
+    this.callbacks = callbacks;
     this.state = initialLiveState(options.mode);
   }
 
-  // Resolves once the service accepted the session settings and the microphone is open.
+  // Resolves once the data channel is open and the opening has been requested.
   start(): Promise<void> {
-    // Created here, inside the click that granted consent, so playback is allowed to start.
-    this.playbackCtx = new AudioContext();
     return new Promise<void>((resolve, reject) => {
       this.resolveReady = resolve;
       this.rejectReady = reject;
-      const ws = new WebSocket(realtimeEndpoint(this.options.model), [
-        "realtime",
-        `openai-insecure-api-key.${this.options.apiKey}`,
-      ]);
-      this.ws = ws;
-      ws.onmessage = (event) => this.onMessage(String(event.data));
-      ws.onerror = () => this.fail("Could not reach OpenAI Realtime. Check the API key and your connection.");
-      ws.onclose = () => this.fail("The live connection closed.");
+      void this.connect();
     });
   }
 
   setMuted(muted: boolean): void {
     this.state = { ...this.state, muted };
-    this.micStream?.getAudioTracks().forEach((track) => {
-      track.enabled = !muted;
-    });
+    this.applyMicrophone();
   }
 
   setMode(mode: TurnMode): void {
     if (mode === this.state.mode) return;
-    this.state = { ...this.state, mode };
+    this.cancelPushRelease();
     this.pushHeld = false;
+    this.state = { ...this.state, mode };
+    this.applyMicrophone();
     this.send(buildTurnModeUpdate(mode));
   }
 
   pushToTalkStart(): void {
     if (this.state.mode !== "push" || this.pushHeld) return;
-    this.apply(stopReply(this.state, this.playedMs()));
+    this.cancelPushRelease();
+    this.apply(stopReply(this.state));
     this.send({ type: "input_audio_buffer.clear" });
     this.pushHeld = true;
+    this.pushStartedAt = performance.now();
+    this.applyMicrophone();
   }
 
   pushToTalkEnd(): void {
     if (!this.pushHeld) return;
+    const heldMs = performance.now() - this.pushStartedAt;
     this.pushHeld = false;
-    this.turnEndedAt = performance.now();
-    for (const message of releasePushToTalk(this.state)) this.send(message);
+    // Keep the microphone open briefly so the end of the answer is not clipped.
+    this.pushReleaseTimer = setTimeout(() => {
+      this.pushReleaseTimer = null;
+      this.applyMicrophone();
+      this.turnEndedAt = performance.now();
+      for (const message of releasePushToTalk(this.state, heldMs)) this.send(message);
+    }, PUSH_TO_TALK_TAIL_MS);
   }
 
   stopReply(): void {
-    this.apply(stopReply(this.state, this.playedMs()));
+    this.apply(stopReply(this.state));
   }
 
   sendText(text: string): void {
     this.turnEndedAt = performance.now();
-    this.apply(typedMessage(this.state, text, this.playedMs()));
+    this.apply(typedMessage(this.state, text));
     this.callbacks.onCaption({ kind: "caption", role: "user", itemId: `typed-${Date.now()}`, text, final: true });
   }
 
@@ -142,27 +121,83 @@ export class RealtimeSession {
     this.finish();
   }
 
-  private playedMs(): number {
-    return this.playbackCtx ? this.timeline.playedMs(this.playbackCtx.currentTime) : 0;
+  private cancelPushRelease(): void {
+    if (this.pushReleaseTimer) clearTimeout(this.pushReleaseTimer);
+    this.pushReleaseTimer = null;
+  }
+
+  private applyMicrophone(): void {
+    const open = this.pushReleaseTimer !== null || shouldSendAudio(this.state, this.pushHeld);
+    this.stream?.getAudioTracks().forEach((track) => {
+      track.enabled = open && !this.state.muted;
+    });
   }
 
   private send(message: Record<string, unknown>): void {
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(message));
+    if (this.channel?.readyState === "open") this.channel.send(JSON.stringify(message));
+  }
+
+  private async connect(): Promise<void> {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      });
+      if (this.closed) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      this.stream = stream;
+      this.applyMicrophone();
+
+      const pc = new RTCPeerConnection();
+      this.pc = pc;
+      const replyAudio = new Audio();
+      replyAudio.autoplay = true;
+      this.replyAudio = replyAudio;
+      pc.ontrack = (event) => {
+        replyAudio.srcObject = event.streams[0];
+      };
+      stream.getAudioTracks().forEach((track) => pc.addTrack(track, stream));
+
+      const channel = pc.createDataChannel("oai-events");
+      this.channel = channel;
+      channel.onopen = () => {
+        this.send(buildSessionUpdate(this.options.instructions, this.options.mode));
+      };
+      channel.onmessage = (event) => this.onMessage(String(event.data));
+      channel.onclose = () => this.fail("The live connection closed.");
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "failed" || pc.connectionState === "closed") {
+          this.fail("The live connection closed.");
+        }
+      };
+
+      await pc.setLocalDescription(await pc.createOffer());
+      const answer = await window.liveAPI.signal(pc.localDescription?.sdp ?? "", this.options.model);
+      if (this.closed) return;
+      if (!answer.ok) {
+        this.fail(answer.error);
+        return;
+      }
+      await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
+    } catch (err) {
+      this.fail(
+        err instanceof Error && err.name === "NotAllowedError"
+          ? "Microphone access was denied."
+          : "Could not start the live connection.",
+      );
+    }
   }
 
   private onMessage(raw: string): void {
     const event = parseServerEvent(raw);
     if (!event || this.closed) return;
-    if (event.type === "session_created") {
-      this.send(buildSessionUpdate(this.options.instructions, this.options.mode));
-      return;
-    }
     if (event.type === "speech_started") this.callbacks.onCandidateSpeaking(true);
     if (event.type === "speech_stopped") {
       this.turnEndedAt = performance.now();
       this.callbacks.onCandidateSpeaking(false);
     }
-    this.apply(handleServerEvent(this.state, event, this.playedMs()));
+    this.apply(handleServerEvent(this.state, event));
   }
 
   private apply(step: Step): void {
@@ -173,18 +208,31 @@ export class RealtimeSession {
 
   private runEffect(effect: LiveEffect): void {
     switch (effect.kind) {
-      case "ready":
-        void this.openMicrophone();
+      case "sendOpening":
+        this.turnEndedAt = performance.now();
+        this.send({ type: "response.create", response: { instructions: this.options.openingInstruction } });
+        this.resolveReady?.();
+        this.resolveReady = null;
+        this.rejectReady = null;
         break;
       case "stopPlayback":
-        this.stopPlayback();
+        // Audio already in the browser's buffer would otherwise play out after Stop.
+        if (this.replyAudio) this.replyAudio.muted = true;
+        this.callbacks.onInterviewerSpeaking(false);
         break;
-      case "playAudio":
-        this.play(effect.base64);
+      case "playbackStarted":
+        if (this.replyAudio) this.replyAudio.muted = false;
+        this.callbacks.onInterviewerSpeaking(true);
+        break;
+      case "playbackStopped":
+        this.callbacks.onInterviewerSpeaking(false);
         break;
       case "firstAudio":
         if (this.turnEndedAt !== null) this.callbacks.onFirstAudio(Math.round(performance.now() - this.turnEndedAt));
         this.turnEndedAt = null;
+        break;
+      case "markInterrupted":
+        this.callbacks.onCaptionInterrupted(effect.itemId);
         break;
       case "caption":
         this.callbacks.onCaption(effect);
@@ -196,83 +244,6 @@ export class RealtimeSession {
     }
   }
 
-  private play(base64: string): void {
-    const ctx = this.playbackCtx;
-    if (!ctx) return;
-    const samples = base64ToFloat32(base64);
-    if (samples.length === 0) return;
-    const buffer = ctx.createBuffer(1, samples.length, REALTIME_SAMPLE_RATE);
-    buffer.copyToChannel(samples, 0);
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.connect(ctx.destination);
-    source.onended = () => {
-      this.sources.delete(source);
-      if (this.sources.size === 0) this.callbacks.onInterviewerSpeaking(false);
-    };
-    if (this.sources.size === 0) this.callbacks.onInterviewerSpeaking(true);
-    this.sources.add(source);
-    source.start(this.timeline.schedule(ctx.currentTime, buffer.duration));
-  }
-
-  private stopPlayback(): void {
-    const stopping = [...this.sources];
-    this.sources.clear();
-    for (const source of stopping) {
-      source.onended = null;
-      try {
-        source.stop();
-      } catch {
-        // Already ended.
-      }
-    }
-    this.timeline.reset();
-    this.callbacks.onInterviewerSpeaking(false);
-  }
-
-  private async openMicrophone(): Promise<void> {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-      });
-      if (this.closed) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      this.micStream = stream;
-      const ctx = new AudioContext({ sampleRate: REALTIME_SAMPLE_RATE });
-      this.micCtx = ctx;
-      const url = URL.createObjectURL(new Blob([MIC_WORKLET], { type: "application/javascript" }));
-      try {
-        await ctx.audioWorklet.addModule(url);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-      if (this.closed) return;
-      const source = ctx.createMediaStreamSource(stream);
-      const node = new AudioWorkletNode(ctx, "live-mic-processor");
-      const batcher = new PcmBatcher(CHUNK_SAMPLES);
-      node.port.onmessage = (event: MessageEvent<Float32Array>) => {
-        for (const chunk of batcher.push(event.data)) {
-          if (shouldSendAudio(this.state, this.pushHeld)) {
-            this.send({ type: "input_audio_buffer.append", audio: float32ToPcm16Base64(chunk) });
-          }
-        }
-      };
-      source.connect(node);
-      this.micNodes = [source, node];
-      this.turnEndedAt = performance.now();
-      this.send({ type: "response.create", response: { instructions: this.options.openingInstruction } });
-      this.resolveReady?.();
-      this.resolveReady = null;
-      this.rejectReady = null;
-    } catch (err) {
-      this.fail(err instanceof Error && err.name === "NotAllowedError"
-        ? "Microphone access was denied."
-        : "Could not open the microphone.");
-    }
-  }
-
   private fail(message: string): void {
     this.finish(message);
   }
@@ -280,22 +251,28 @@ export class RealtimeSession {
   private finish(error?: string): void {
     if (this.closed) return;
     this.closed = true;
-    this.stopPlayback();
-    this.micNodes.forEach((node) => node.disconnect());
-    this.micNodes = [];
-    this.micStream?.getTracks().forEach((track) => track.stop());
-    this.micStream = null;
-    void this.micCtx?.close();
-    void this.playbackCtx?.close();
-    this.micCtx = null;
-    this.playbackCtx = null;
-    const ws = this.ws;
-    this.ws = null;
-    if (ws) {
-      ws.onclose = null;
-      ws.onerror = null;
-      ws.onmessage = null;
-      ws.close();
+    this.cancelPushRelease();
+    this.callbacks.onInterviewerSpeaking(false);
+    this.stream?.getTracks().forEach((track) => track.stop());
+    this.stream = null;
+    if (this.replyAudio) {
+      this.replyAudio.pause();
+      this.replyAudio.srcObject = null;
+      this.replyAudio = null;
+    }
+    const channel = this.channel;
+    this.channel = null;
+    if (channel) {
+      channel.onclose = null;
+      channel.onmessage = null;
+      channel.close();
+    }
+    const pc = this.pc;
+    this.pc = null;
+    if (pc) {
+      pc.onconnectionstatechange = null;
+      pc.ontrack = null;
+      pc.close();
     }
     if (error) this.rejectReady?.(new Error(error));
     this.resolveReady = null;

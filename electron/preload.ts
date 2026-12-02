@@ -37,6 +37,13 @@ contextBridge.exposeInMainWorld("settingsAPI", {
   save: (settings: Settings) => ipcRenderer.invoke("settings:save", settings),
 });
 
+contextBridge.exposeInMainWorld("liveAPI", {
+  keyStatus: () => ipcRenderer.invoke("live:key-status"),
+  saveKey: (key: string) => ipcRenderer.invoke("live:key-save", key),
+  clearKey: () => ipcRenderer.invoke("live:key-clear"),
+  signal: (offerSdp: string, model: string) => ipcRenderer.invoke("live:signal", { offerSdp, model }),
+});
+
 contextBridge.exposeInMainWorld("recorderAPI", {
   export: (defaultPath: string, json: string) =>
     ipcRenderer.invoke("recorder:export", defaultPath, json),

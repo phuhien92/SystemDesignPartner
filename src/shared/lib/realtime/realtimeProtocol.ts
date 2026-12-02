@@ -1,20 +1,30 @@
-// Pure protocol and audio helpers for the OpenAI Realtime live interview.
+// Pure protocol and policy helpers for the OpenAI Realtime live interview.
 // No imports on purpose: tests/realtime runs this file directly under Node.
+// Audio itself travels over WebRTC; only JSON events pass through here.
 
-export const REALTIME_SAMPLE_RATE = 24000;
 export const REALTIME_VOICE = "marin";
 export const CANDIDATE_TRANSCRIPTION_MODEL = "gpt-4o-mini-transcribe";
+export const DEFAULT_REALTIME_MODEL = "gpt-realtime-2.1-mini";
+
+// A tap shorter than this holds too little speech to commit.
+export const MIN_PUSH_TO_TALK_MS = 400;
+// Lets the last audio of a press-to-talk answer reach the service before it is committed.
+export const PUSH_TO_TALK_TAIL_MS = 250;
+
+export const SESSION_WARN_MS = 25 * 60 * 1000;
+export const SESSION_CAP_MS = 30 * 60 * 1000;
+export const SESSION_IDLE_MS = 5 * 60 * 1000;
 
 export type TurnMode = "auto" | "push";
 
 export type ServerEvent =
-  | { type: "session_created" }
   | { type: "session_updated" }
   | { type: "speech_started" }
   | { type: "speech_stopped" }
   | { type: "response_created" }
   | { type: "response_done" }
-  | { type: "audio_delta"; itemId: string; base64: string }
+  | { type: "output_started" }
+  | { type: "output_stopped" }
   | { type: "assistant_text_delta"; itemId: string; text: string }
   | { type: "assistant_text_done"; itemId: string; text: string }
   | { type: "user_transcript"; itemId: string; text: string }
@@ -26,8 +36,6 @@ function str(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-// The GA event names are primary; the beta names (response.audio.*) are accepted
-// because some deployments still emit them.
 export function parseServerEvent(raw: string): ServerEvent | null {
   let data: Raw;
   try {
@@ -36,8 +44,6 @@ export function parseServerEvent(raw: string): ServerEvent | null {
     return null;
   }
   switch (data.type) {
-    case "session.created":
-      return { type: "session_created" };
     case "session.updated":
       return { type: "session_updated" };
     case "input_audio_buffer.speech_started":
@@ -48,9 +54,11 @@ export function parseServerEvent(raw: string): ServerEvent | null {
       return { type: "response_created" };
     case "response.done":
       return { type: "response_done" };
-    case "response.output_audio.delta":
-    case "response.audio.delta":
-      return { type: "audio_delta", itemId: str(data.item_id), base64: str(data.delta) };
+    case "output_audio_buffer.started":
+      return { type: "output_started" };
+    case "output_audio_buffer.stopped":
+    case "output_audio_buffer.cleared":
+      return { type: "output_stopped" };
     case "response.output_audio_transcript.delta":
     case "response.audio_transcript.delta":
       return { type: "assistant_text_delta", itemId: str(data.item_id), text: str(data.delta) };
@@ -84,14 +92,10 @@ export function buildSessionUpdate(instructions: string, mode: TurnMode): Raw {
       instructions,
       audio: {
         input: {
-          format: { type: "audio/pcm", rate: REALTIME_SAMPLE_RATE },
           transcription: { model: CANDIDATE_TRANSCRIPTION_MODEL },
           turn_detection: turnDetection(mode),
         },
-        output: {
-          format: { type: "audio/pcm", rate: REALTIME_SAMPLE_RATE },
-          voice: REALTIME_VOICE,
-        },
+        output: { voice: REALTIME_VOICE },
       },
     },
   };
@@ -108,88 +112,95 @@ export type LiveState = {
   mode: TurnMode;
   muted: boolean;
   responseActive: boolean;
+  playing: boolean;
   audioSeenInResponse: boolean;
-  assistantItemId: string | null;
+  // Set by the first session.updated only: later ones come from mode switches.
+  openingSent: boolean;
+  // The interviewer caption currently streaming in.
+  captionItemId: string | null;
+  // Captions of replies cut short; later text for them was never heard.
+  interruptedItems: string[];
 };
 
 export type LiveEffect =
   | { kind: "stopPlayback" }
-  | { kind: "playAudio"; base64: string }
+  | { kind: "playbackStarted" }
+  | { kind: "playbackStopped" }
   | { kind: "firstAudio" }
+  | { kind: "markInterrupted"; itemId: string }
   | { kind: "caption"; role: "user" | "assistant"; itemId: string; text: string; final: boolean }
-  | { kind: "ready" }
+  | { kind: "sendOpening" }
   | { kind: "error"; message: string };
 
 export type Step = { state: LiveState; send: Raw[]; effects: LiveEffect[] };
 
 export function initialLiveState(mode: TurnMode): LiveState {
-  return { mode, muted: false, responseActive: false, audioSeenInResponse: false, assistantItemId: null };
-}
-
-function truncateMessage(itemId: string, playedMs: number): Raw {
   return {
-    type: "conversation.item.truncate",
-    item_id: itemId,
-    content_index: 0,
-    audio_end_ms: Math.max(0, Math.floor(playedMs)),
+    mode,
+    muted: false,
+    responseActive: false,
+    playing: false,
+    audioSeenInResponse: false,
+    openingSent: false,
+    captionItemId: null,
+    interruptedItems: [],
   };
 }
 
-// Stop what the interviewer is saying: silence local playback, cancel an
-// in-flight response, and tell the service how much the candidate actually heard.
-export function stopReply(state: LiveState, playedMs: number): Step {
+function interrupt(state: LiveState, send: Raw[]): Step {
+  const active = state.responseActive || state.playing;
+  const effects: LiveEffect[] = [];
+  const interrupted = [...state.interruptedItems];
+  if (active) effects.push({ kind: "stopPlayback" });
+  if (state.captionItemId && !interrupted.includes(state.captionItemId)) {
+    interrupted.push(state.captionItemId);
+    effects.push({ kind: "markInterrupted", itemId: state.captionItemId });
+  }
+  return {
+    state: { ...state, responseActive: false, playing: false, captionItemId: null, interruptedItems: interrupted },
+    send,
+    effects,
+  };
+}
+
+// Stop what the interviewer is saying: cancel an in-flight response and flush
+// the audio the service already queued. The service tracks what was heard.
+export function stopReply(state: LiveState): Step {
   const send: Raw[] = [];
   if (state.responseActive) send.push({ type: "response.cancel" });
-  if (state.assistantItemId) send.push(truncateMessage(state.assistantItemId, playedMs));
-  const active = state.responseActive || state.assistantItemId !== null;
-  return {
-    state: { ...state, responseActive: false, assistantItemId: null },
-    send,
-    effects: active ? [{ kind: "stopPlayback" }] : [],
-  };
+  if (state.responseActive || state.playing) send.push({ type: "output_audio_buffer.clear" });
+  return interrupt(state, send);
 }
 
-export function handleServerEvent(state: LiveState, event: ServerEvent, playedMs: number): Step {
+export function handleServerEvent(state: LiveState, event: ServerEvent): Step {
   switch (event.type) {
     case "session_updated":
-      return { state, send: [], effects: [{ kind: "ready" }] };
-    case "speech_started": {
-      // The service cancels its own response on candidate speech; we only silence
-      // local playback and record what was heard.
-      if (state.mode !== "auto") return { state, send: [], effects: [] };
-      const send = state.assistantItemId ? [truncateMessage(state.assistantItemId, playedMs)] : [];
-      return {
-        state: { ...state, responseActive: false, assistantItemId: null },
-        send,
-        effects: [{ kind: "stopPlayback" }],
-      };
-    }
+      if (state.openingSent) return { state, send: [], effects: [] };
+      return { state: { ...state, openingSent: true }, send: [], effects: [{ kind: "sendOpening" }] };
+    case "speech_started":
+      // The service cancels its own reply on candidate speech; mirror that locally.
+      return state.mode === "auto" ? interrupt(state, []) : { state, send: [], effects: [] };
     case "response_created":
       return { state: { ...state, responseActive: true, audioSeenInResponse: false }, send: [], effects: [] };
     case "response_done":
       return { state: { ...state, responseActive: false }, send: [], effects: [] };
-    case "audio_delta": {
-      const effects: LiveEffect[] = [];
-      if (!state.audioSeenInResponse) effects.push({ kind: "firstAudio" });
-      effects.push({ kind: "playAudio", base64: event.base64 });
+    case "output_started": {
+      const effects: LiveEffect[] = [{ kind: "playbackStarted" }];
+      if (!state.audioSeenInResponse) effects.unshift({ kind: "firstAudio" });
+      return { state: { ...state, playing: true, audioSeenInResponse: true }, send: [], effects };
+    }
+    case "output_stopped":
+      return { state: { ...state, playing: false }, send: [], effects: [{ kind: "playbackStopped" }] };
+    case "assistant_text_delta":
+    case "assistant_text_done": {
+      if (state.interruptedItems.includes(event.itemId)) return { state, send: [], effects: [] };
+      const final = event.type === "assistant_text_done";
       return {
-        state: { ...state, audioSeenInResponse: true, assistantItemId: event.itemId || state.assistantItemId },
+        state: { ...state, captionItemId: final ? null : event.itemId },
         send: [],
-        effects,
+        effects: [{ kind: "caption", role: "assistant", itemId: event.itemId, text: event.text, final }],
       };
     }
-    case "assistant_text_delta":
-      return {
-        state,
-        send: [],
-        effects: [{ kind: "caption", role: "assistant", itemId: event.itemId, text: event.text, final: false }],
-      };
-    case "assistant_text_done":
-      return {
-        state,
-        send: [],
-        effects: [{ kind: "caption", role: "assistant", itemId: event.itemId, text: event.text, final: true }],
-      };
     case "user_transcript":
       return {
         state,
@@ -204,8 +215,8 @@ export function handleServerEvent(state: LiveState, event: ServerEvent, playedMs
 }
 
 // A typed message interrupts the interviewer, then asks for a spoken reply.
-export function typedMessage(state: LiveState, text: string, playedMs: number): Step {
-  const stopped = stopReply(state, playedMs);
+export function typedMessage(state: LiveState, text: string): Step {
+  const stopped = stopReply(state);
   return {
     state: stopped.state,
     send: [
@@ -220,76 +231,34 @@ export function typedMessage(state: LiveState, text: string, playedMs: number): 
   };
 }
 
-// Releasing press-to-talk ends the candidate's turn explicitly.
-export function releasePushToTalk(state: LiveState): Raw[] {
+// Releasing press-to-talk ends the candidate's turn. A tap too short to hold
+// speech discards the buffer instead of committing nothing.
+export function releasePushToTalk(state: LiveState, heldMs: number): Raw[] {
   if (state.mode !== "push") return [];
+  if (heldMs < MIN_PUSH_TO_TALK_MS) return [{ type: "input_audio_buffer.clear" }];
   return [{ type: "input_audio_buffer.commit" }, { type: "response.create" }];
 }
 
+// Whether the microphone track may carry audio right now.
 export function shouldSendAudio(state: LiveState, pushHeld: boolean): boolean {
   return !state.muted && (state.mode === "auto" || pushHeld);
 }
 
-export class PlaybackTimeline {
-  private startedAt: number | null = null;
-  private endAt = 0;
+export type LifetimeAction = "none" | "warn" | "end-cap" | "end-idle";
 
-  // Returns when (in AudioContext seconds) the chunk should start.
-  schedule(now: number, durationSec: number): number {
-    const start = Math.max(now + 0.02, this.endAt);
-    if (this.startedAt === null) this.startedAt = start;
-    this.endAt = start + durationSec;
-    return start;
-  }
-
-  playedMs(now: number): number {
-    if (this.startedAt === null) return 0;
-    const heard = Math.min(now, this.endAt) - this.startedAt;
-    return Math.max(0, Math.round(heard * 1000));
-  }
-
-  reset(): void {
-    this.startedAt = null;
-    this.endAt = 0;
-  }
+export function lifetimeAction(elapsedMs: number, idleMs: number): LifetimeAction {
+  if (elapsedMs >= SESSION_CAP_MS) return "end-cap";
+  if (idleMs >= SESSION_IDLE_MS) return "end-idle";
+  if (elapsedMs >= SESSION_WARN_MS) return "warn";
+  return "none";
 }
 
-export function base64ToFloat32(base64: string): Float32Array<ArrayBuffer> {
-  const binary = atob(base64);
-  const view = new DataView(new ArrayBuffer(binary.length - (binary.length % 2)));
-  for (let i = 0; i < view.byteLength; i++) view.setUint8(i, binary.charCodeAt(i));
-  const out = new Float32Array(view.byteLength / 2);
-  for (let i = 0; i < out.length; i++) out[i] = view.getInt16(i * 2, true) / 0x8000;
-  return out;
-}
+// Rough audio-only estimate from published per-token rates for the mini model
+// (about 600 input and 1200 output audio tokens a minute). Conversation history
+// and text are billed on top, so this understates the real charge.
+const INPUT_USD_PER_MINUTE = 0.006;
+const OUTPUT_USD_PER_MINUTE = 0.024;
 
-export function float32ToPcm16Base64(samples: Float32Array): string {
-  const view = new DataView(new ArrayBuffer(samples.length * 2));
-  for (let i = 0; i < samples.length; i++) {
-    const s = Math.max(-1, Math.min(1, samples[i]));
-    view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-  }
-  let binary = "";
-  for (let i = 0; i < view.byteLength; i++) binary += String.fromCharCode(view.getUint8(i));
-  return btoa(binary);
-}
-
-// Microphone worklets deliver 128-sample frames; batching keeps the socket to ~10 messages a second.
-export class PcmBatcher {
-  private pending: number[] = [];
-  private readonly chunkSize: number;
-
-  // Explicit field, not a parameter property: Node's type stripping rejects those.
-  constructor(chunkSize: number) {
-    this.chunkSize = chunkSize;
-  }
-
-  push(samples: Float32Array): Float32Array[] {
-    for (let i = 0; i < samples.length; i++) this.pending.push(samples[i]);
-    const chunks: Float32Array[] = [];
-    while (this.pending.length >= this.chunkSize) {
-      chunks.push(Float32Array.from(this.pending.splice(0, this.chunkSize)));
-    }
-    return chunks;
-  }
+export function estimateAudioCostUsd(candidateMs: number, interviewerMs: number): number {
+  return (candidateMs / 60000) * INPUT_USD_PER_MINUTE + (interviewerMs / 60000) * OUTPUT_USD_PER_MINUTE;
 }

@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "../../../shared/components/ui/dialog";
 import { Input } from "../../../shared/components/ui/input";
+import { OpenAiKeyField } from "./OpenAiKeyField";
 import type { Settings, SettingsValidationError } from "../model/types";
 import { validateSettings } from "../model/types";
 
@@ -104,18 +105,7 @@ export function SettingsDialog({
             )}
             <span className="settings-field-hint">Used for audio transcription via Google AI</span>
           </label>
-          <label className="settings-field">
-            OpenAI API Key
-            <Input
-              type="password"
-              placeholder="sk-..."
-              value={form.openAiApiKey}
-              onChange={(e) => patch("openAiApiKey", e.target.value)}
-            />
-            <span className="settings-field-hint">
-              Optional. Only for live spoken interviews, billed by OpenAI per audio minute, separate from OpenRouter
-            </span>
-          </label>
+          <OpenAiKeyField />
         </section>
 
         <section className="settings-section">

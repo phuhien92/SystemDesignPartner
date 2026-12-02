@@ -75,8 +75,8 @@ function LiveControls({ liveInterview }: { liveInterview: LiveInterviewApi }) {
       <div className="chatbot-live chatbot-live--consent" role="group" aria-label="Live interview consent">
         <p>
           The interviewer is an AI voice. While the session runs, your microphone audio is sent to OpenAI, which
-          replies in speech. OpenAI bills this to your API key by audio minute, separately from OpenRouter.
-          Audio and captions are not saved or recorded.
+          replies in speech. OpenAI bills this to your API key by usage (audio and text tokens), separately from
+          OpenRouter. Audio and captions are not saved or recorded.
         </p>
         <div className="chatbot-live-row">
           <Button type="button" size="sm" onClick={liveInterview.confirmStart}>
@@ -96,6 +96,7 @@ function LiveControls({ liveInterview }: { liveInterview: LiveInterviewApi }) {
         <span className={`chatbot-live-status ${live.interviewerSpeaking ? "chatbot-live-status--speaking" : ""}`} role="status">
           {liveStatusLabel(live)}
         </span>
+        <span className="chatbot-live-hint">Audio so far ≈ ${live.estimatedCostUsd.toFixed(2)}, estimate</span>
       </div>
       <div className="chatbot-live-row">
         <Button type="button" variant="outline" size="sm" onClick={liveInterview.toggleMute} aria-pressed={live.muted} disabled={live.status !== "live"}>
@@ -171,12 +172,18 @@ export function ChatbotPanel({
     setInput("");
   }
 
+  const panelRef = useRef<HTMLDivElement>(null);
   const holdToTalk = live.status === "live" && live.mode === "push";
   const { pushToTalkStart, pushToTalkEnd } = liveInterview;
   useEffect(() => {
     if (!holdToTalk) return;
+    // Only while focus is inside this panel: Space also pans the canvas and types in other fields.
     const isSpace = (e: KeyboardEvent) =>
-      e.code === "Space" && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLButtonElement);
+      e.code === "Space" &&
+      e.target instanceof Node &&
+      !!panelRef.current?.contains(e.target) &&
+      !(e.target instanceof HTMLInputElement) &&
+      !(e.target instanceof HTMLButtonElement);
     const down = (e: KeyboardEvent) => {
       if (!isSpace(e)) return;
       e.preventDefault();
@@ -202,8 +209,14 @@ export function ChatbotPanel({
 
   if (!state.isOpen) {
     return (
-      <button type="button" className="chatbot-fab" onClick={onToggle} aria-label="Open interviewer chat">
+      <button
+        type="button"
+        className="chatbot-fab"
+        onClick={onToggle}
+        aria-label={liveActive ? "Open interviewer chat, live interview running" : "Open interviewer chat"}
+      >
         <MessageCircle size={22} />
+        {liveActive && <span className="chatbot-fab-live" role="status">Live</span>}
         {state.messages.length > 0 && (
           <span className="chatbot-fab-badge">{state.messages.length}</span>
         )}
@@ -214,7 +227,7 @@ export function ChatbotPanel({
   const hasMessages = state.messages.length > 0 || live.captions.length > 0 || state.isThinking || ((state.isListening || state.isTranscribing) && !!state.voiceTranscript);
 
   return (
-    <div className="chatbot-panel" role="dialog" aria-label="Interviewer chat">
+    <div className="chatbot-panel" role="dialog" aria-label="Interviewer chat" ref={panelRef}>
       <div className="chatbot-header">
         <div className="chatbot-header-title">Interviewer Chat</div>
         <div className="chatbot-header-actions">
@@ -277,7 +290,7 @@ export function ChatbotPanel({
                 className={`chatbot-message ${caption.role === "user" ? "chatbot-message--user" : "chatbot-message--assistant"} ${caption.final ? "" : "chatbot-message--live"}`}
               >
                 <span className="chatbot-message-label">{caption.role === "user" ? "You" : "Interviewer"}</span>
-                <span>{caption.text}</span>
+                <span>{caption.text}{caption.interrupted ? " …" : ""}</span>
               </div>
             ))}
           </div>
