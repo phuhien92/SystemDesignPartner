@@ -118,8 +118,11 @@ describe.each<Provider>(["openai", "gemini"])("orb timing through the %s adapter
       await h.serverGemini({ voiceActivity: { type: "ACTIVITY_START" } });
       await h.serverGemini({ serverContent: { interrupted: true } });
     }
-    expect(h.cutInAt()).toBe(Date.now());
+    const stampedAt = Date.now();
+    expect(h.cutInAt()).toBe(stampedAt);
+    await h.advance(3000);
     await say.candidateStops();
+    expect(h.cutInAt()).toBe(stampedAt);
     expect(waiting()).toBe(Date.now());
     // Gemini's interruption notice already ends the old audio; OpenAI's cut-off audio can still start
     // before the next response is created.
@@ -127,6 +130,51 @@ describe.each<Provider>(["openai", "gemini"])("orb timing through the %s adapter
       await say.staleReplyAudio();
       expect(waiting()).toBe(Date.now());
     }
+  });
+
+  test("pressing to talk over the interviewer's audio enlarges the eyes, and releasing a held press waits for the reply", async () => {
+    const { h, say } = await open();
+    await h.step(() => h.hook().setMode("push"));
+    await say.replyAudio();
+    await h.advance(1000);
+    await h.step(() => h.hook().pushToTalkStart());
+    const stampedAt = Date.now();
+    expect(h.cutInAt()).toBe(stampedAt);
+    expect(waiting()).toBeNull();
+    await h.advance(2000);
+    await h.step(() => h.hook().pushToTalkEnd());
+    expect(waiting()).toBeNull();
+    await h.advance(250);
+    expect(waiting()).toBe(Date.now());
+    expect(h.orb()).toBe("thinking");
+    expect(h.cutInAt()).toBe(stampedAt);
+  });
+
+  test("a short tap on push to talk submits no turn, so the orb never thinks", async () => {
+    const { h, say } = await open();
+    await h.step(() => h.hook().setMode("push"));
+    await say.replyAudio();
+    await say.replyEnds();
+    await h.step(() => h.hook().pushToTalkStart());
+    await h.advance(100);
+    await h.step(() => h.hook().pushToTalkEnd());
+    await h.advance(250);
+    expect(waiting()).toBeNull();
+    expect(h.orb()).toBe("listening");
+    expect(h.cutInAt()).toBe(0);
+  });
+
+  test("a press released after leaving push mode is not a submitted turn", async () => {
+    const { h, say } = await open();
+    await h.step(() => h.hook().setMode("push"));
+    await say.replyAudio();
+    await say.replyEnds();
+    await h.step(() => h.hook().pushToTalkStart());
+    await h.advance(1000);
+    await h.step(() => h.hook().pushToTalkEnd());
+    await h.step(() => h.hook().setMode("auto"));
+    await h.advance(250);
+    expect(waiting()).toBeNull();
   });
 
   test("a reply that ends in silence, with no cut-in, never moves the startle", async () => {
@@ -153,6 +201,58 @@ describe.each<Provider>(["openai", "gemini"])("orb timing through the %s adapter
     expect(waiting()).not.toBeNull();
     await h.step(() => h.hook().end());
     expect(h.hook().live.status).toBe("idle");
+    expect(waiting()).toBeNull();
+  });
+});
+
+describe("orb timing through the gemini adapter only", () => {
+  async function open() {
+    h = await startHarness("gemini");
+    await goLive(h, "gemini");
+    await h.step();
+    return h;
+  }
+
+  test("later audio packets of the same reply do not re-render the editor", async () => {
+    const h = await open();
+    await h.serverGemini(geminiAudio);
+    // React may render once more before it bails out of an update that changes nothing; later packets must not.
+    await h.serverGemini(geminiAudio);
+    const before = h.renders();
+    await h.serverGemini(geminiAudio);
+    await h.serverGemini(geminiAudio);
+    await h.serverGemini(geminiAudio);
+    expect(h.renders()).toBe(before);
+  });
+
+  test("a line typed after the end of the turn, while its audio still plays, is answered by the next audio and can be cut in on", async () => {
+    const h = await open();
+    await h.serverGemini(geminiAudio);
+    // Gemini sends the whole reply faster than it plays, so this arrives while audio is still playing.
+    await h.serverGemini({ serverContent: { turnComplete: true } });
+    expect(h.hook().live.interviewerSpeaking).toBe(true);
+    await h.step(() => h.hook().sendText("a typed question"));
+    expect(waiting()).toBe(Date.now());
+    await h.advance(1500);
+    await h.serverGemini(geminiAudio);
+    expect(waiting()).toBeNull();
+    await h.advance(1000);
+    await h.serverGemini({ voiceActivity: { type: "ACTIVITY_START" } });
+    await h.serverGemini({ serverContent: { interrupted: true } });
+    expect(h.cutInAt()).toBe(Date.now());
+  });
+
+  test("a line typed while the service's turn is still open ignores audio sent before its interruption notice", async () => {
+    const h = await open();
+    await h.serverGemini(geminiAudio);
+    await h.step(() => h.hook().sendText("first"));
+    await h.step(() => h.hook().sendText("second"));
+    const typedAt = Date.now();
+    await h.serverGemini(geminiAudio);
+    expect(waiting()).toBe(typedAt);
+    await h.serverGemini({ serverContent: { interrupted: true } });
+    expect(h.cutInAt()).toBe(0);
+    await h.serverGemini(geminiAudio);
     expect(waiting()).toBeNull();
   });
 });

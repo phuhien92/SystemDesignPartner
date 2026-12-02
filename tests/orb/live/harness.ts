@@ -69,9 +69,6 @@ export type Harness = {
   // What the service sends.
   serverOpenai: (event: Record<string, unknown>) => Promise<void>;
   serverGemini: (message: Record<string, unknown>) => Promise<void>;
-  // What the session has sent the service.
-  sentOpenai: () => Record<string, unknown>[];
-  sentGemini: () => Record<string, unknown>[];
   endPlayback: () => Promise<void>;
   teardown: () => Promise<void>;
 };
@@ -197,8 +194,6 @@ export async function startHarness(provider: "openai" | "gemini"): Promise<Harne
     advance,
     serverOpenai: (event) => step(() => net.channel?.onmessage?.({ data: JSON.stringify(event) })),
     serverGemini: (message) => step(() => net.socket?.onmessage?.({ data: JSON.stringify(message) })),
-    sentOpenai: () => net.channel?.sent ?? [],
-    sentGemini: () => net.socket?.sent ?? [],
     endPlayback: () =>
       step(() => {
         for (const source of net.sources) source.onended?.();

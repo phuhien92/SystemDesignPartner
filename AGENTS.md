@@ -49,7 +49,7 @@ npm run dev          # Dev server + Electron
 npm run build        # TS compile + Vite production build
 npm run dist:mac     # Package macOS .dmg
 npm run dist:linux   # Package Linux .AppImage
-npm test             # node --test for pure modules (no Electron needed; needs python3 for the icon script tests and a POSIX sh for the Mac installer tests, skipped on Windows), then Vitest for the ChatGPT plan flow against a fake OpenAI server
+npm test             # node --test for pure modules (no Electron needed; needs python3 for the icon script tests and a POSIX sh for the Mac installer tests, skipped on Windows), then Vitest for the ChatGPT plan flow against a fake OpenAI server and for the Speak orb timing through the real live-interview hook and both voice adapters against fake transports
 ```
 
 ## How to Add Things
