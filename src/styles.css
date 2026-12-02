@@ -2853,7 +2853,7 @@ button {
 
 .chatbot-speak-switch {
   position: absolute;
-  top: 12px;
+  top: 64px;
   right: 12px;
   z-index: 30;
   display: flex;
@@ -2977,4 +2977,13 @@ button {
   margin-top: 2px;
   color: #f0b429;
   font-size: 11px;
+}
+
+.speak-typed-row {
+  flex-wrap: nowrap;
+}
+
+.speak-typed-row input {
+  flex: 1;
+  min-width: 0;
 }
