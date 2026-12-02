@@ -75,13 +75,11 @@ export class VoiceInput {
       this.liveTranscript = "";
       this.audioBuffer = [];
       let settled = false;
-      let abandoned = false;
       const capture = new PcmCapture();
       // A start that never finishes (socket closed or stalled before setup) must not hold End or leave the microphone open.
       const abandon = (error: Error) => {
         if (settled) return;
         settled = true;
-        abandoned = true;
         clearTimeout(deadline);
         capture.stop();
         this.pcmCapture = null;
@@ -101,13 +99,7 @@ export class VoiceInput {
             this.audioBuffer.push(base64);
           }
         }
-      }).then(
-        () => {
-          // The microphone opened after the start was given up on: release it.
-          if (abandoned) capture.stop();
-        },
-        (err) => abandon(err instanceof Error ? err : new Error(String(err))),
-      );
+      }).catch((err) => abandon(err instanceof Error ? err : new Error(String(err))));
 
       const isTranscribe = this.model.includes("transcribe");
       this.liveClient = new GeminiLiveClient(
