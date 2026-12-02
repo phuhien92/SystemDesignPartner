@@ -104,6 +104,18 @@ export function SettingsDialog({
             )}
             <span className="settings-field-hint">Used for audio transcription via Google AI</span>
           </label>
+          <label className="settings-field">
+            OpenAI API Key
+            <Input
+              type="password"
+              placeholder="sk-..."
+              value={form.openAiApiKey}
+              onChange={(e) => patch("openAiApiKey", e.target.value)}
+            />
+            <span className="settings-field-hint">
+              Optional. Only for live spoken interviews, billed by OpenAI per audio minute, separate from OpenRouter
+            </span>
+          </label>
         </section>
 
         <section className="settings-section">
@@ -126,6 +138,14 @@ export function SettingsDialog({
               onChange={(e) => patch("smartModel", e.target.value)}
             />
             <span className="settings-field-hint">Used for judge evaluation</span>
+          </label>
+          <label className="settings-field">
+            Live voice model
+            <Input
+              value={form.realtimeModel}
+              onChange={(e) => patch("realtimeModel", e.target.value)}
+            />
+            <span className="settings-field-hint">OpenAI Realtime model for live spoken interviews</span>
           </label>
           <label className="settings-field">
             Fast model (quick tasks)

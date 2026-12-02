@@ -25,7 +25,7 @@ import { useToast } from "../../app/providers/ToastProvider";
 import type { ChatbotState } from "../../entities/chatbot";
 import { useRecordingProcess } from "../../processes/recording";
 import { useCanvasProcess } from "../../processes/canvas";
-import { useChatbotProcess } from "../../processes/chatbot";
+import { useChatbotProcess, useLiveInterview } from "../../processes/chatbot";
 import type { ExcalidrawElementData } from "../../shared/types";
 
 type ExcalidrawApi = {
@@ -97,6 +97,12 @@ export function EditorPage() {
         recording.recordCustomEvent(action, summary);
       }
     },
+  });
+
+  const liveInterview = useLiveInterview({
+    apiKey: settings.openAiApiKey,
+    model: settings.realtimeModel,
+    question: chatbot.chatbotState.interviewQuestionFull || chatbot.chatbotState.interviewQuestion,
   });
 
   useEffect(() => {
@@ -318,6 +324,7 @@ export function EditorPage() {
               onStopListening={() => void chatbot.handleStopListening()}
               onToggle={chatbot.toggleOpen}
               onClear={chatbot.clearMessages}
+              liveInterview={liveInterview}
             />
           )}
         </section>

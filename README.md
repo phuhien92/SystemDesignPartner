@@ -76,6 +76,8 @@ A simulated interviewer that sits alongside your canvas in a chat panel. It beha
 
 Supports both **text and voice input**. Use the microphone button to speak your question — it's transcribed in real time and sent to the interviewer. Voice input supports two modes: fast **Gemini Live** (WebSocket streaming for low-latency real-time transcription) and fallback **REST** transcription. The full conversation is saved as part of your recording session.
 
+**Live spoken interview (optional).** With an OpenAI API key, press **Start live interview** in the chat panel to talk with an AI voice interviewer, as in a real interview. After you consent to microphone use, the interviewer opens with the question, listens hands-free, and asks one follow-up at a time. Interrupt by speaking or press **Stop reply**; use **Mute**, **Press to talk** (hold the button or Space), or type during the session. Live audio and captions are never saved: they are not part of the recording, chat history, or judge input. OpenAI bills live voice to your key by audio minute, separately from OpenRouter, and typed interviews keep using OpenRouter.
+
 <p align="center">
   <img src="./media/chatbot.gif" alt="Interviewer Chatbot" />
   <br/><sub>AI interviewer chat with voice input — ask clarifying questions just like a real interview</sub>
@@ -217,6 +219,7 @@ All settings are accessible from the **Settings** dialog (⚙️):
 |---|---|
 | OpenRouter API Key | Judge evaluation, question generation, interviewer chatbot |
 | Gemini API Key | Audio transcription (speech → text) |
+| OpenAI API Key | Optional. Live spoken interviews (OpenAI Realtime, billed separately by OpenAI) |
 
 ### Models
 | Model Slot | Default | Purpose |
@@ -224,6 +227,7 @@ All settings are accessible from the **Settings** dialog (⚙️):
 | Audio Model | `gemini-3.1-flash-live-preview` | Audio → text transcription via Google AI |
 | Smart Model | `nvidia/nemotron-3-ultra-550b-a55b:free` | Judge evaluation (needs strong reasoning) |
 | Fast Model | `google/gemini-3.1-flash-lite` | Question gen & chatbot (speed matters) |
+| Live Voice Model | `gpt-realtime` | Live spoken interviews via OpenAI Realtime |
 
 > 💡 You can swap in **any model** available on OpenRouter — including free open-source models like Llama and Gemma. Browse models at [openrouter.ai/models](https://openrouter.ai/models).
 

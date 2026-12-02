@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, MessageCircle, Mic, SendHorizontal, Square, X, MessageCircleX } from "lucide-react";
+import { Headphones, Loader2, MessageCircle, Mic, MicOff, PhoneOff, SendHorizontal, Square, X, MessageCircleX } from "lucide-react";
 import type { ChatbotMessage, ChatbotState } from "../../entities/chatbot";
 import { Button } from "../../shared/components/ui/button";
 import { Input } from "../../shared/components/ui/input";
 import { ScrollArea } from "../../shared/components/ui/scroll-area";
+import type { LiveInterviewApi } from "../../processes/chatbot/useLiveInterview";
 
 type ChatbotPanelProps = {
   state: ChatbotState;
@@ -12,6 +13,7 @@ type ChatbotPanelProps = {
   onStopListening: () => void;
   onToggle: () => void;
   onClear: () => void;
+  liveInterview: LiveInterviewApi;
 };
 
 function MessageBubble({ message }: { message: ChatbotMessage }) {
@@ -43,6 +45,106 @@ function TypingIndicator() {
   );
 }
 
+function liveStatusLabel(live: LiveInterviewApi["live"]): string {
+  if (live.status === "connecting") return "Connecting…";
+  if (live.muted) return "Muted";
+  if (live.interviewerSpeaking) return "Interviewer speaking";
+  if (live.candidateSpeaking) return "You are speaking";
+  return live.mode === "push" ? "Hold Space or the button to talk" : "Listening";
+}
+
+function LiveControls({ liveInterview }: { liveInterview: LiveInterviewApi }) {
+  const { live, startBlockedReason } = liveInterview;
+
+  if (live.status === "idle") {
+    return (
+      <div className="chatbot-live">
+        <Button type="button" variant="outline" size="sm" onClick={liveInterview.requestStart} disabled={!!startBlockedReason}>
+          <Headphones size={14} /> Start live interview
+        </Button>
+        {startBlockedReason && (
+          <span className="chatbot-live-hint">{startBlockedReason}</span>
+        )}
+        {live.error && <span className="chatbot-live-error" role="alert">{live.error}</span>}
+      </div>
+    );
+  }
+
+  if (live.status === "consent") {
+    return (
+      <div className="chatbot-live chatbot-live--consent" role="group" aria-label="Live interview consent">
+        <p>
+          The interviewer is an AI voice. While the session runs, your microphone audio is sent to OpenAI, which
+          replies in speech. OpenAI bills this to your API key by audio minute, separately from OpenRouter.
+          Audio and captions are not saved or recorded.
+        </p>
+        <div className="chatbot-live-row">
+          <Button type="button" size="sm" onClick={liveInterview.confirmStart}>
+            <Mic size={14} /> Allow microphone and start
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={liveInterview.cancelConsent}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="chatbot-live">
+      <div className="chatbot-live-row">
+        <span className={`chatbot-live-status ${live.interviewerSpeaking ? "chatbot-live-status--speaking" : ""}`} role="status">
+          {liveStatusLabel(live)}
+        </span>
+      </div>
+      <div className="chatbot-live-row">
+        <Button type="button" variant="outline" size="sm" onClick={liveInterview.toggleMute} aria-pressed={live.muted} disabled={live.status !== "live"}>
+          {live.muted ? <MicOff size={14} /> : <Mic size={14} />} {live.muted ? "Unmute" : "Mute"}
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={liveInterview.stopReply} disabled={live.status !== "live"}>
+          <Square size={14} /> Stop reply
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={liveInterview.end}>
+          <PhoneOff size={14} /> End
+        </Button>
+      </div>
+      <div className="chatbot-live-row">
+        <Button
+          type="button"
+          variant={live.mode === "auto" ? "secondary" : "ghost"}
+          size="sm"
+          aria-pressed={live.mode === "auto"}
+          onClick={() => liveInterview.setMode("auto")}
+        >
+          Hands-free
+        </Button>
+        <Button
+          type="button"
+          variant={live.mode === "push" ? "secondary" : "ghost"}
+          size="sm"
+          aria-pressed={live.mode === "push"}
+          onClick={() => liveInterview.setMode("push")}
+        >
+          Press to talk
+        </Button>
+        {live.mode === "push" && (
+          <Button
+            type="button"
+            size="sm"
+            className={live.pushHeld ? "chatbot-live-hold--held" : ""}
+            onPointerDown={liveInterview.pushToTalkStart}
+            onPointerUp={liveInterview.pushToTalkEnd}
+            onPointerLeave={() => live.pushHeld && liveInterview.pushToTalkEnd()}
+          >
+            Hold to talk
+          </Button>
+        )}
+      </div>
+      {live.notice && <span className="chatbot-live-error" role="alert">{live.notice}</span>}
+    </div>
+  );
+}
+
 export function ChatbotPanel({
   state,
   onSend,
@@ -50,20 +152,46 @@ export function ChatbotPanel({
   onStopListening,
   onToggle,
   onClear,
+  liveInterview,
 }: ChatbotPanelProps) {
+  const { live } = liveInterview;
+  const liveActive = live.status === "live" || live.status === "connecting";
   const [input, setInput] = useState("");
   const scrollEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [state.messages.length, state.isThinking]);
+  }, [state.messages.length, state.isThinking, live.captions]);
 
   function handleSend() {
     const trimmed = input.trim();
     if (!trimmed) return;
-    onSend(trimmed);
+    if (live.status === "live") liveInterview.sendText(trimmed);
+    else onSend(trimmed);
     setInput("");
   }
+
+  const holdToTalk = live.status === "live" && live.mode === "push";
+  const { pushToTalkStart, pushToTalkEnd } = liveInterview;
+  useEffect(() => {
+    if (!holdToTalk) return;
+    const isSpace = (e: KeyboardEvent) =>
+      e.code === "Space" && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLButtonElement);
+    const down = (e: KeyboardEvent) => {
+      if (!isSpace(e)) return;
+      e.preventDefault();
+      if (!e.repeat) pushToTalkStart();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (isSpace(e)) pushToTalkEnd();
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, [holdToTalk, pushToTalkStart, pushToTalkEnd]);
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -83,7 +211,7 @@ export function ChatbotPanel({
     );
   }
 
-  const hasMessages = state.messages.length > 0 || state.isThinking || ((state.isListening || state.isTranscribing) && !!state.voiceTranscript);
+  const hasMessages = state.messages.length > 0 || live.captions.length > 0 || state.isThinking || ((state.isListening || state.isTranscribing) && !!state.voiceTranscript);
 
   return (
     <div className="chatbot-panel" role="dialog" aria-label="Interviewer chat">
@@ -114,6 +242,8 @@ export function ChatbotPanel({
         )}
       </div>
 
+      <LiveControls liveInterview={liveInterview} />
+
       <ScrollArea className="chatbot-messages">
         {!hasMessages && (
           <div className="chatbot-empty-state">
@@ -138,6 +268,20 @@ export function ChatbotPanel({
           </div>
         )}
         {state.isThinking && <TypingIndicator />}
+        {live.captions.length > 0 && (
+          <div className="chatbot-live-captions" aria-label="Live captions">
+            <span className="chatbot-live-captions-label">Live captions · not saved</span>
+            {live.captions.map((caption) => (
+              <div
+                key={`${caption.role}-${caption.id}`}
+                className={`chatbot-message ${caption.role === "user" ? "chatbot-message--user" : "chatbot-message--assistant"} ${caption.final ? "" : "chatbot-message--live"}`}
+              >
+                <span className="chatbot-message-label">{caption.role === "user" ? "You" : "Interviewer"}</span>
+                <span>{caption.text}</span>
+              </div>
+            ))}
+          </div>
+        )}
         <div ref={scrollEndRef} />
       </ScrollArea>
 
@@ -151,7 +295,7 @@ export function ChatbotPanel({
           className={`chatbot-mic-button ${state.isListening ? "chatbot-mic-button--listening" : ""} ${state.isTranscribing ? "chatbot-mic-button--transcribing" : ""}`}
           aria-label={state.isListening ? "Stop listening" : state.isTranscribing ? "Transcribing..." : "Start voice input"}
           onClick={state.isListening ? onStopListening : onStartListening}
-          disabled={state.isTranscribing}
+          disabled={state.isTranscribing || liveActive}
         >
           {state.isListening ? <Square size={14} /> : state.isTranscribing ? <Loader2 size={16} className="chatbot-spinner" /> : <Mic size={16} />}
         </Button>
@@ -161,7 +305,7 @@ export function ChatbotPanel({
           onKeyDown={handleKeyDown}
           placeholder="Type a question..."
           className="chatbot-text-input"
-          disabled={state.isThinking}
+          disabled={state.isThinking && live.status !== "live"}
         />
         <Button
           type="button"
@@ -169,7 +313,7 @@ export function ChatbotPanel({
           size="icon"
           className="chatbot-send-button"
           aria-label="Send"
-          disabled={!input.trim() || state.isThinking}
+          disabled={!input.trim() || (state.isThinking && live.status !== "live")}
           onClick={handleSend}
         >
           <SendHorizontal size={16} />

@@ -1,6 +1,8 @@
 export type Settings = {
   openRouterApiKey: string;
   geminiApiKey: string;
+  openAiApiKey: string;
+  realtimeModel: string;
   audioModel: string;
   smartModel: string;
   fastModel: string;
@@ -14,6 +16,8 @@ export type Settings = {
 export const defaultSettings: Settings = {
   openRouterApiKey: "",
   geminiApiKey: "",
+  openAiApiKey: "",
+  realtimeModel: "gpt-realtime",
   audioModel: "gemini-3.5-transcribe-live",
   smartModel: "nvidia/nemotron-3-ultra-550b-a55b:free",
   fastModel: "google/gemini-3.1-flash-lite",
