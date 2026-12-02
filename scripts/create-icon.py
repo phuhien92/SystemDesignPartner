@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
 """
-Create the app icon from hand-authored drawing primitives.
-
-The icon follows the app UI instead of the previous glossy/liquid material:
-dark shadcn-style surfaces, a single clear recording accent, and a minimal
-canvas glyph that stays legible at small sizes.
+Create the desktop app icon: the linked-nodes SystemDesignPartner mark.
 """
 
 from __future__ import annotations
@@ -25,36 +21,26 @@ pixels = bytearray(W * H * 4)
 Color = tuple[int, int, int, int]
 Point = tuple[float, float]
 
-BACKGROUND: Color = (18, 18, 19, 255)
-CARD: Color = (32, 32, 36, 255)
-CARD_DARK: Color = (24, 24, 27, 255)
-BORDER: Color = (69, 69, 78, 255)
-BORDER_SOFT: Color = (69, 69, 78, 128)
-FOREGROUND: Color = (232, 232, 236, 255)
-MUTED: Color = (190, 190, 200, 255)
-ACCENT: Color = (113, 106, 221, 255)
-RECORDING: Color = (250, 82, 82, 255)
+# The mark is drawn on a 32-unit master (docs/logo.svg) centered in a 40-unit
+# frame so the desktop icon keeps transparent padding on every platform.
+UNIT = SIZE / 40
+PAD = 4
+
+
+def px(v: float) -> float:
+    return (v + PAD) * UNIT
+
+
+FRAME: Color = (142, 124, 222, 255)
+TILE: Color = (46, 32, 94, 255)
+LINK: Color = (229, 220, 255, 255)
+NODE_A: Color = (255, 255, 255, 255)
+NODE_B: Color = (199, 182, 255, 255)
+NONE: Color = (0, 0, 0, 0)
 
 
 def clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
     return max(low, min(high, value))
-
-
-def mix(a: int, b: int, t: float) -> int:
-    return round(a + (b - a) * clamp(t))
-
-
-def mix_color(a: Color, b: Color, t: float) -> Color:
-    return (
-        mix(a[0], b[0], t),
-        mix(a[1], b[1], t),
-        mix(a[2], b[2], t),
-        mix(a[3], b[3], t),
-    )
-
-
-def with_alpha(color: Color, alpha: int) -> Color:
-    return (color[0], color[1], color[2], alpha)
 
 
 def blend_pixel(x: int, y: int, color: Color) -> None:
@@ -113,36 +99,6 @@ def fill_sdf(
             blend_pixel(xx, yy, (r, g, b, round(a * coverage)))
 
 
-def superellipse_value(x: float, y: float, cx: float, cy: float, rx: float, ry: float, n: float = 5.0) -> float:
-    return abs((x - cx) / rx) ** n + abs((y - cy) / ry) ** n
-
-
-def fill_superellipse(
-    cx: float,
-    cy: float,
-    rx: float,
-    ry: float,
-    color_at: Callable[[float, float], Color],
-    n: float = 5.0,
-) -> None:
-    def distance_at(x: float, y: float) -> float:
-        value = superellipse_value(x, y, cx, cy, rx, ry, n)
-        return (value - 1) * min(rx, ry) / n
-
-    fill_sdf(cx - rx - 2, cy - ry - 2, cx + rx + 2, cy + ry + 2, distance_at, color_at)
-
-
-def stroke_superellipse(cx: float, cy: float, rx: float, ry: float, width: float, color: Color, n: float = 5.0) -> None:
-    def distance_at(x: float, y: float) -> float:
-        outer = superellipse_value(x, y, cx, cy, rx, ry, n)
-        inner = superellipse_value(x, y, cx, cy, rx - width, ry - width, n)
-        outer_distance = (outer - 1) * min(rx, ry) / n
-        inner_distance = (1 - inner) * min(rx - width, ry - width) / n
-        return max(outer_distance, inner_distance)
-
-    fill_sdf(cx - rx - 2, cy - ry - 2, cx + rx + 2, cy + ry + 2, distance_at, lambda _x, _y: color)
-
-
 def rounded_rect_sdf(x: float, y: float, cx: float, cy: float, w: float, h: float, r: float) -> float:
     qx = abs(x - cx) - (w / 2 - r)
     qy = abs(y - cy) - (h / 2 - r)
@@ -184,27 +140,6 @@ def rounded_rect(
     )
 
 
-def fill_circle(cx: float, cy: float, radius: float, color: Color) -> None:
-    def distance_at(x: float, y: float) -> float:
-        return math.hypot(x - cx, y - cy) - radius
-
-    fill_sdf(cx - radius - 2, cy - radius - 2, cx + radius + 2, cy + radius + 2, distance_at, lambda _x, _y: color)
-
-
-def stroke_circle(cx: float, cy: float, radius: float, width: float, color: Color) -> None:
-    def distance_at(x: float, y: float) -> float:
-        return abs(math.hypot(x - cx, y - cy) - radius) - width / 2
-
-    fill_sdf(
-        cx - radius - width,
-        cy - radius - width,
-        cx + radius + width,
-        cy + radius + width,
-        distance_at,
-        lambda _x, _y: color,
-    )
-
-
 def distance_to_segment(px: float, py: float, a: Point, b: Point) -> float:
     ax, ay = a
     bx, by = b
@@ -227,67 +162,6 @@ def draw_line(points: Iterable[Point], radius: float, color: Color) -> None:
             return distance_to_segment(x, y, a, b) - radius
 
         fill_sdf(x0, y0, x1, y1, distance_at, lambda _x, _y: color)
-
-
-def point_in_polygon(x: float, y: float, pts: list[Point]) -> bool:
-    inside = False
-    j = len(pts) - 1
-    for i, point in enumerate(pts):
-        xi, yi = point
-        xj, yj = pts[j]
-        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
-            inside = not inside
-        j = i
-    return inside
-
-
-def polygon(pts: list[Point], fill: Color, stroke: Color, stroke_width: float) -> None:
-    min_x = min(p[0] for p in pts) - stroke_width - 3
-    max_x = max(p[0] for p in pts) + stroke_width + 3
-    min_y = min(p[1] for p in pts) - stroke_width - 3
-    max_y = max(p[1] for p in pts) + stroke_width + 3
-    bx0, by0, bx1, by1 = logical_bounds(min_x, min_y, max_x, max_y)
-
-    for yy in range(by0, by1):
-        y = yy / SCALE
-        for xx in range(bx0, bx1):
-            x = xx / SCALE
-            inside = point_in_polygon(x, y, pts)
-            dist = min(distance_to_segment(x, y, pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts)))
-
-            if inside and fill[3] > 0:
-                blend_pixel(xx, yy, fill)
-            if stroke[3] > 0 and dist <= stroke_width:
-                edge = clamp(stroke_width - dist + 0.5)
-                blend_pixel(xx, yy, (stroke[0], stroke[1], stroke[2], round(stroke[3] * edge)))
-
-
-def draw_base() -> None:
-    fill_superellipse(512, 546, 400, 374, lambda _x, _y: (0, 0, 0, 82), 5.0)
-
-    def tile_color(_x: float, y: float) -> Color:
-        vertical = clamp((y - 120) / 780)
-        return mix_color(CARD, CARD_DARK, vertical)
-
-    fill_superellipse(512, 512, 392, 392, tile_color, 5.0)
-    stroke_superellipse(512, 512, 392, 392, 7, BORDER, 5.0)
-    stroke_superellipse(512, 512, 366, 366, 2.5, with_alpha(FOREGROUND, 24), 5.0)
-
-
-def draw_canvas_card() -> None:
-    rounded_rect(512, 512, 520, 520, 92, with_alpha(BACKGROUND, 196), with_alpha(BORDER, 118), 6)
-
-
-def draw_flow_mark() -> None:
-    polygon([(512, 330), (694, 512), (512, 694), (330, 512)], CARD_DARK, FOREGROUND, 18)
-    polygon([(512, 430), (594, 512), (512, 594), (430, 512)], with_alpha(FOREGROUND, 0), with_alpha(ACCENT, 190), 8)
-
-
-def draw_recording_dot() -> None:
-    fill_circle(670, 354, 54, with_alpha(RECORDING, 34))
-    stroke_circle(670, 354, 49, 10, with_alpha(BACKGROUND, 230))
-    fill_circle(670, 354, 36, RECORDING)
-    stroke_circle(670, 354, 36, 3, with_alpha(FOREGROUND, 104))
 
 
 def png_chunk(name: bytes, data: bytes) -> bytes:
@@ -335,12 +209,20 @@ def write_png(path: str, width: int, height: int, rgba: bytearray) -> None:
         file.write(png_chunk(b"IEND", b""))
 
 
+def draw_mark() -> None:
+    rounded_rect(px(16), px(16), 32 * UNIT, 32 * UNIT, 9 * UNIT, TILE, FRAME, 2 * UNIT)
+
+    corner = [(18 + 4 * math.sin(t * math.pi / 2 / 12), 15 - 4 * math.cos(t * math.pi / 2 / 12)) for t in range(13)]
+    path = [(13, 11), (18, 11), *corner, (22, 18)]
+    draw_line([(px(x), px(y)) for x, y in path], 1.5 * UNIT, LINK)
+
+    rounded_rect(px(10), px(11), 8 * UNIT, 8 * UNIT, 2 * UNIT, NODE_A, NONE, 0)
+    rounded_rect(px(22), px(21), 8 * UNIT, 8 * UNIT, 2 * UNIT, NODE_B, NONE, 0)
+
+
 def main() -> None:
     os.makedirs("build", exist_ok=True)
-    draw_base()
-    draw_canvas_card()
-    draw_flow_mark()
-    draw_recording_dot()
+    draw_mark()
 
     icon = downsample_2x()
     write_png("build/icon.png", SIZE, SIZE, icon)

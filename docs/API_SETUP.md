@@ -1,6 +1,6 @@
 # API Setup
 
-SystemDesign.ai needs two API keys. Both can be used for free.
+SystemDesignPartner needs two API keys. Both can be used for free.
 
 ---
 

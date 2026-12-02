@@ -246,9 +246,15 @@ export function EditorPage() {
             >
               <Settings aria-hidden="true" size={16} />
             </Button>
+            <svg className="brand-mark" aria-hidden="true" width="24" height="24" viewBox="0 0 32 32">
+              <rect x="1" y="1" width="30" height="30" rx="8" fill="#2e205e" stroke="#8e7cde" strokeWidth="2" />
+              <path d="M13 11h5a4 4 0 0 1 4 4v3" fill="none" stroke="#e5dcff" strokeWidth="3" strokeLinecap="round" />
+              <rect x="6" y="7" width="8" height="8" rx="2" fill="#fff" />
+              <rect x="18" y="17" width="8" height="8" rx="2" fill="#c7b6ff" />
+            </svg>
             <div>
               <div className="title-line">
-                <h1>SystemDesign.ai</h1>
+                <h1>SystemDesignPartner</h1>
               </div>
               <p>{canvas.activeCanvas?.name ?? "No canvas selected"}</p>
             </div>
