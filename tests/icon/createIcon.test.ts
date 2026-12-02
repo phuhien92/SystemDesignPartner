@@ -3,7 +3,7 @@
 // The installer must never leave the Mac without a working app when its copy fails.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -152,7 +152,10 @@ test("the icon maker refuses inherited colour interpolation on the root", (t) =>
   assert.ok(r.stderr.includes("color-interpolation"), r.stderr.slice(-300));
 });
 
-function install(t: TestContext, newApp: "good" | "missing") {
+// The installer is a POSIX shell script for macOS; native Windows has no sh to run it.
+const posix = { skip: process.platform === "win32" && "needs a POSIX shell" };
+
+function install(t: TestContext, newApp: "good" | "missing", failFinalMove = false) {
   const dir = scratch(t);
   const apps = join(dir, "Applications");
   for (const name of ["SystemDesign.ai.app", "SystemDesignPartner.app"]) {
@@ -164,21 +167,41 @@ function install(t: TestContext, newApp: "good" | "missing") {
     mkdirSync(src, { recursive: true });
     writeFileSync(join(src, "version"), "new");
   }
-  const result = spawnSync("sh", [INSTALL, src, apps], { encoding: "utf8" });
+  // A stand-in mv that refuses only the final move of the new bundle into place.
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, "mv"),
+    `#!/bin/sh\ncase "$1" in */new.app) exit 1 ;; esac\nexec /bin/mv "$@"\n`,
+    { mode: 0o755 },
+  );
+  const env = failFinalMove ? { ...process.env, PATH: `${bin}:${process.env.PATH}` } : process.env;
+  const result = spawnSync("sh", [INSTALL, src, apps], { encoding: "utf8", env });
   return { ...result, apps };
 }
 
-test("installing replaces the current app and removes the legacy SystemDesign.ai app", (t) => {
+const leftovers = (apps: string) => readdirSync(apps).filter((name) => name.startsWith("."));
+
+test("installing replaces the current app and removes the legacy SystemDesign.ai app", posix, (t) => {
   const r = install(t, "good");
   assert.equal(r.status, 0, r.stderr);
   assert.equal(readFileSync(join(r.apps, "SystemDesignPartner.app", "version"), "utf8"), "new");
   assert.equal(existsSync(join(r.apps, "SystemDesign.ai.app")), false);
-  assert.equal(existsSync(join(r.apps, ".SystemDesignPartner.app.installing")), false);
+  assert.deepEqual(leftovers(r.apps), []);
 });
 
-test("a failed copy leaves both installed apps in place", (t) => {
+test("a failed copy leaves both installed apps in place", posix, (t) => {
   const r = install(t, "missing");
   assert.notEqual(r.status, 0);
   assert.equal(readFileSync(join(r.apps, "SystemDesignPartner.app", "version"), "utf8"), "old");
   assert.equal(readFileSync(join(r.apps, "SystemDesign.ai.app", "version"), "utf8"), "old");
+  assert.deepEqual(leftovers(r.apps), []);
+});
+
+test("a failed final move puts the current app back and keeps the legacy app", posix, (t) => {
+  const r = install(t, "good", true);
+  assert.notEqual(r.status, 0);
+  assert.equal(readFileSync(join(r.apps, "SystemDesignPartner.app", "version"), "utf8"), "old");
+  assert.equal(readFileSync(join(r.apps, "SystemDesign.ai.app", "version"), "utf8"), "old");
+  assert.deepEqual(leftovers(r.apps), []);
 });

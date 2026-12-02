@@ -360,7 +360,8 @@ def parse_paint(value: str, gradients: dict[str, Callable[[float, float], Color]
     return lambda _x, _y: color
 
 
-# Any other root attribute (fill, color-interpolation, transform, style...) would be inherited by every shape.
+# Root attributes this reader does not model (fill, color-interpolation, transform, style...) can change how
+# the whole graphic renders, by inheritance or, for transform, by acting on all of it.
 ROOT_ATTRS = {"viewBox", "width", "height", "role", "aria-label"}
 
 SUPPORTED_ATTRS = {

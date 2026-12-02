@@ -48,7 +48,7 @@ npm run dev          # Dev server + Electron
 npm run build        # TS compile + Vite production build
 npm run dist:mac     # Package macOS .dmg
 npm run dist:linux   # Package Linux .AppImage
-npm test             # Unit tests for pure modules (node --test, no Electron needed; needs python3 for the icon script tests)
+npm test             # Unit tests for pure modules (node --test, no Electron needed; needs python3 for the icon script tests and a POSIX sh for the Mac installer tests, skipped on Windows)
 ```
 
 ## How to Add Things
