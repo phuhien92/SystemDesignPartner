@@ -62,31 +62,36 @@ export function ChatgptPlanSection({
 
   async function handleSignIn(differentAccount = false) {
     setMessage(undefined);
+    // Switching signs out first so an unconfirmed revocation is shown even if the new sign-in is cancelled.
+    const revocationNote = differentAccount ? await signOutNote() : undefined;
     setSigningIn(true);
     const result = await window.chatgptPlanAPI.signIn(differentAccount);
     setSigningIn(false);
+    const withNote = (text?: string) => [revocationNote, text].filter(Boolean).join(" ") || undefined;
     if (!result.ok) {
-      if (result.error.kind !== "cancelled") setMessage(result.error.message);
+      setMessage(withNote(result.error.kind === "cancelled" ? undefined : result.error.message));
+      await refresh();
       return;
     }
     if (result.value.state === "plan-disabled") {
-      setMessage("You signed in, but ChatGPT plan use wasn't enabled. Choose Continue with ChatGPT again and allow it.");
+      setMessage(withNote("You signed in, but ChatGPT plan use wasn't enabled. Choose Continue with ChatGPT again and allow it."));
     } else {
+      setMessage(withNote());
       onProviderChange("chatgpt-plan");
     }
     await refresh();
   }
 
-  async function handleSignOut() {
-    setMessage(undefined);
+  async function signOutNote(): Promise<string | undefined> {
     const result = await window.chatgptPlanAPI.signOut();
-    if (!result.ok) {
-      setMessage(result.error.message);
-    } else if (!result.value.revoked) {
-      setMessage(
-        "Signed out on this computer. ChatGPT didn't confirm the sign-out, so you can also disconnect this app in ChatGPT settings.",
-      );
-    }
+    if (!result.ok) return result.error.message;
+    return result.value.revoked
+      ? undefined
+      : "Signed out on this computer. ChatGPT didn't confirm the sign-out, so you can also disconnect this app in ChatGPT settings.";
+  }
+
+  async function handleSignOut() {
+    setMessage(await signOutNote());
     await refresh();
   }
 
