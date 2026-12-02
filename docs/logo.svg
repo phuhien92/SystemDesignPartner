@@ -4,7 +4,7 @@
       <stop offset="0" stop-color="#a78bfa"/>
       <stop offset="1" stop-color="#22d3ee"/>
     </linearGradient>
-    <linearGradient id="link" gradientUnits="userSpaceOnUse" x1="10" y1="11" x2="22" y2="21">
+    <linearGradient id="link" gradientUnits="userSpaceOnUse" x1="13" y1="11" x2="22" y2="18">
       <stop offset="0" stop-color="#c4b5fd"/>
       <stop offset="1" stop-color="#67e8f9"/>
     </linearGradient>

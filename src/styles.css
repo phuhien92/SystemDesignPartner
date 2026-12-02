@@ -151,7 +151,8 @@ button {
 
 .brand-mark {
   flex: 0 0 auto;
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--brand-glow) 55%, transparent));
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--brand-glow) 80%, transparent))
+    drop-shadow(0 0 10px color-mix(in srgb, var(--brand-glow) 40%, transparent));
 }
 
 .collapse-button {

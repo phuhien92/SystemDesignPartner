@@ -307,8 +307,9 @@ def parse_gradient(el: ET.Element) -> Callable[[float, float], Color]:
         if unsupported or len(stop):
             raise ValueError(f"unsupported content on <stop>: {sorted(unsupported)}")
         offset = parse_number(stop.get("offset", ""), "offset")
-        if not 0 <= offset <= 1 or (stops and offset < stops[-1][0]):
-            raise ValueError("stop offsets must be 0..1 and not decrease")
+        # Equal offsets make a hard stop, whose colour at the shared offset this reader does not model.
+        if not 0 <= offset <= 1 or (stops and offset <= stops[-1][0]):
+            raise ValueError("stop offsets must be 0..1 and strictly increase")
         stops.append((offset, parse_color(stop.get("stop-color", ""))))
     if len(stops) < 2:
         raise ValueError("<linearGradient> needs at least two stops")
@@ -359,7 +360,8 @@ def parse_paint(value: str, gradients: dict[str, Callable[[float, float], Color]
     return lambda _x, _y: color
 
 
-PRESENTATION_ATTRS = {"fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "opacity", "transform", "style", "class"}
+# Any other root attribute (fill, color-interpolation, transform, style...) would be inherited by every shape.
+ROOT_ATTRS = {"viewBox", "width", "height", "role", "aria-label"}
 
 SUPPORTED_ATTRS = {
     "rect": {"x", "y", "width", "height", "rx", "fill", "stroke", "stroke-width"},
@@ -369,12 +371,12 @@ SUPPORTED_ATTRS = {
 
 def draw_mark() -> None:
     root = ET.parse(MASTER).getroot()
-    # PAD and UNIT assume a 32-unit master, and inherited presentation attributes would change every shape.
+    # PAD and UNIT assume a 32-unit master.
     if root.get("viewBox") != "0 0 32 32":
         raise ValueError(f"{MASTER} must have viewBox '0 0 32 32'")
-    inherited = set(root.attrib) & PRESENTATION_ATTRS
-    if inherited:
-        raise ValueError(f"unsupported presentation attributes {sorted(inherited)} on the root of {MASTER}")
+    unsupported_root = set(root.attrib) - ROOT_ATTRS
+    if unsupported_root:
+        raise ValueError(f"unsupported attributes {sorted(unsupported_root)} on the root of {MASTER}")
     gradients = parse_gradients(root)
     for el in root:
         tag = local_name(el)
