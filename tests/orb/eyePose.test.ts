@@ -2,7 +2,7 @@
 // reduced motion cuts only, blinks of 208 and 600 ms that close over 40% and reopen over 60%, 300 ms startle.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blinkOpenness, eyePose, startleAmount } from "../../src/shared/lib/orb/eyePose.ts";
+import { blinkOpenness, eyePose, eyeSize, startleAmount } from "../../src/shared/lib/orb/eyePose.ts";
 
 const motion = { reduced: false, glancing: false };
 const gaze = (s: Parameters<typeof eyePose>[0], o: Parameters<typeof eyePose>[2]) => {
@@ -49,4 +49,11 @@ test("the startle is full at the cut-in and gone after 300 ms", () => {
   assert.equal(startleAmount(0), 1);
   assert.equal(startleAmount(150), 0.5);
   assert.equal(startleAmount(300), 0);
+});
+
+test("pose scale resizes the open eye only: a shut lid stays 11 by 3.2 and an open eye is 9 by 9 times scale", () => {
+  assert.deepEqual(eyeSize(0, 0, 1.18), { w: 11, h: 3.2 });
+  assert.deepEqual(eyeSize(1, 1, 1.18), { w: 11, h: 3.2 });
+  const open = eyeSize(1, 0, 1.18);
+  assert.ok(Math.abs(open.w - 10.62) < 1e-9 && Math.abs(open.h - 10.62) < 1e-9);
 });

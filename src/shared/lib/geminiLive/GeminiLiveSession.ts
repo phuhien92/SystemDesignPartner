@@ -77,6 +77,8 @@ export class GeminiLiveSession {
   private rejectReady: ((error: Error) => void) | null = null;
   private readonly options: GeminiLiveOptions;
   private readonly callbacks: RealtimeCallbacks;
+  // A typed line cut off a reply: its leftover audio is not the reply to the new line.
+  private staleUntilInterrupt = false;
 
   constructor(options: GeminiLiveOptions, callbacks: RealtimeCallbacks) {
     this.options = options;
@@ -134,6 +136,9 @@ export class GeminiLiveSession {
 
   sendText(text: string): void {
     this.turnEndedAt = performance.now();
+    // Older packets can still arrive before the service's interruption notice; they are neither the reply to
+    // this line nor a spoken cut-in.
+    this.staleUntilInterrupt = this.interviewerSpeaking || this.state.assistantItem !== null;
     // The service interrupts its own reply on a client turn; flush what is already queued here.
     this.apply(cutOffReply(this.state));
     if (this.send(userTurnMessage(text))) this.callbacks.onTurnSubmitted();
@@ -241,7 +246,8 @@ export class GeminiLiveSession {
       }
       // The service interrupts when the candidate speaks over audio that is playing; Stop reply and typed
       // lines flush the audio first, so they never get here with the interviewer still speaking.
-      if (event.type === "interrupted" && this.interviewerSpeaking) this.callbacks.onCutIn();
+      if (event.type === "interrupted" && this.interviewerSpeaking && !this.staleUntilInterrupt) this.callbacks.onCutIn();
+      if (event.type === "interrupted" || event.type === "turn_complete") this.staleUntilInterrupt = false;
       this.apply(handleGeminiEvent(this.state, event));
     }
   }
@@ -310,6 +316,7 @@ export class GeminiLiveSession {
     this.nextPlayAt = startAt + buffer.duration;
     this.playing.add(source);
     this.setInterviewerSpeaking(true);
+    if (!this.staleUntilInterrupt) this.callbacks.onReplyStarted();
     source.onended = () => {
       this.playing.delete(source);
       if (this.playing.size === 0) this.setInterviewerSpeaking(false);

@@ -18,40 +18,44 @@ export function orbState(live: OrbInput): OrbState {
   return "listening";
 }
 
-// A wait for the reply starts when the provider reports a submitted turn (or the opening is sent) and ends
-// when reply audio or new speech begins, or on mute, Stop reply or the end of the session.
+// A wait for the reply starts when a provider reports it has sent or queued a turn (or the opening is sent)
+// and ends when that turn's reply audio begins, or on mute, Stop reply or the end of the session. The service
+// may not have accepted the turn yet; the wait is only for a reply the session itself asked for.
 export type AwaitingEvent =
+  | "turn-began"
   | "turn-submitted"
   | "went-live"
-  | "interviewer-started"
-  | "candidate-started"
+  | "reply-started"
   | "muted"
   | "reply-stopped"
   | "ended";
 
 export const AWAITING_REPLY_CAP_MS = 10_000;
 
-export type AwaitingContext = {
-  live: boolean;
-  muted: boolean;
-  // Reply audio is already playing: a late report of the turn that triggered it starts no wait.
+export type WaitState = {
+  // When the current wait began, or null when no reply is pending. Each new wait gets its own start, so its
+  // 10 s deadline never inherits an earlier one.
+  since: number | null;
+  // The reply to the current turn has already begun, so a late report of that turn's end starts no wait.
   replyStarted: boolean;
 };
 
-// The time the current wait began, or null when none is pending. Every new wait gets its own start,
-// so its 10 s deadline never inherits an earlier one.
-export function awaitingSinceAfter(
-  event: AwaitingEvent,
-  now: number,
-  ctx: AwaitingContext,
-): number | null {
+export type AwaitingContext = { live: boolean; muted: boolean };
+
+export function waitStep(state: WaitState, event: AwaitingEvent, now: number, ctx: AwaitingContext): WaitState {
   switch (event) {
+    case "turn-began":
+      return { since: null, replyStarted: false };
     case "went-live":
-      return ctx.replyStarted ? null : now;
+      return { since: state.replyStarted ? null : now, replyStarted: state.replyStarted };
     case "turn-submitted":
-      return ctx.live && !ctx.muted && !ctx.replyStarted ? now : null;
+      return { since: ctx.live && !ctx.muted && !state.replyStarted ? now : null, replyStarted: state.replyStarted };
+    case "reply-started":
+      return { since: null, replyStarted: true };
+    case "ended":
+      return { since: null, replyStarted: false };
     default:
-      return null;
+      return { since: null, replyStarted: state.replyStarted };
   }
 }
 

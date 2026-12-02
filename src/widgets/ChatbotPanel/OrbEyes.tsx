@@ -6,6 +6,7 @@ import {
   EYE_CY,
   GLANCE_HOLD_MS,
   blinkOpenness,
+  eyeSize,
   eyePose,
   startleAmount,
   type EyePose,
@@ -14,7 +15,7 @@ import type { OrbState } from "../../shared/lib/orb/orbState";
 
 type Props = {
   state: OrbState;
-  // The loop runs only while the session is connecting or live.
+  // The loop runs while the session is connecting or live, and briefly after it ends until the eyes settle.
   active: boolean;
   // Date.now() of the newest canvas edit, or 0. A ref, so a stroke never re-renders the editor.
   canvasEditedAtRef: MutableRefObject<number>;
@@ -72,15 +73,14 @@ export function OrbEyes({ state, active, canvasEditedAtRef, cutInAt }: Props) {
       EYE_CX.forEach((cx, i) => {
         const open = p.open[i] * blinkK;
         // Scale resizes the eye around its centre; the centres stay at the specified positions.
-        const w = lerp(lerp(EYE.closedW, EYE.openW, open), EYE.closedW, p.arc) * p.scale;
-        const h = lerp(lerp(EYE.closedH, EYE.openH, open), EYE.closedH, p.arc) * p.scale;
+        const { w, h } = eyeSize(open, p.arc, p.scale);
         const x = cx + p.gx;
         const y = EYE_CY + p.gy + p.dy;
         const half = Math.max((w - h) / 2, 0.01);
         // A quadratic's crest sits halfway to its control point, so the control rises 2 x arcAmp above the ends
         // for a crest arcAmp high.
-        const endY = y + (EYE.arcAmp / 2) * p.arc * p.scale;
-        const controlY = endY - 2 * EYE.arcAmp * p.arc * p.scale;
+        const endY = y + (EYE.arcAmp / 2) * p.arc;
+        const controlY = endY - 2 * EYE.arcAmp * p.arc;
         const path = paths.current[i];
         if (!path) return;
         path.setAttribute("d", `M${x - half} ${endY} Q${x} ${controlY} ${x + half} ${endY}`);

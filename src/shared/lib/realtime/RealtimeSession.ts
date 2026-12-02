@@ -22,8 +22,11 @@ export type RealtimeCallbacks = {
   onCaptionInterrupted: (itemId: string) => void;
   onInterviewerSpeaking: (speaking: boolean) => void;
   onCandidateSpeaking: (speaking: boolean) => void;
-  // The service accepted a turn that it will answer: spoken, pushed or typed.
+  // The session sent or queued a turn for a reply, or speech detection reported the end of one: spoken,
+  // pushed or typed. The service may not have accepted it yet.
   onTurnSubmitted: () => void;
+  // Audio of the reply to the current turn began playing.
+  onReplyStarted: () => void;
   // The candidate cut off reply audio that was playing.
   onCutIn: () => void;
   onFirstAudio: (millisAfterTurnEnd: number) => void;
@@ -240,6 +243,7 @@ export class RealtimeSession {
       case "playbackStarted":
         if (this.replyAudio) this.replyAudio.muted = false;
         this.callbacks.onInterviewerSpeaking(true);
+        this.callbacks.onReplyStarted();
         break;
       case "playbackStopped":
         this.callbacks.onInterviewerSpeaking(false);

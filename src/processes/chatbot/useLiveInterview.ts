@@ -6,9 +6,9 @@ import {
 import { GeminiLiveSession } from "../../shared/lib/geminiLive/GeminiLiveSession";
 import { RealtimeSession, type CaptionEffect, type RealtimeCallbacks } from "../../shared/lib/realtime/RealtimeSession";
 import {
-  awaitingSinceAfter,
-  awaitingTimeoutMs,
   awaitingSinceAtDeadline,
+  awaitingTimeoutMs,
+  waitStep,
   type AwaitingEvent,
 } from "../../shared/lib/orb/orbState";
 import {
@@ -38,6 +38,8 @@ export type LiveInterviewState = {
   // When the candidate's accepted turn (spoken, pushed, typed, or the opening) began waiting for reply audio;
   // null when no reply is pending. The orb shows Thinking meanwhile.
   awaitingReplySince: number | null;
+  // The reply to the current turn has begun; see waitStep.
+  replyStarted: boolean;
   // When the interviewer was last cut off, for the orb's startle.
   cutInAt: number;
   captions: LiveCaption[];
@@ -55,6 +57,7 @@ const idleState: LiveInterviewState = {
   interviewerSpeaking: false,
   candidateSpeaking: false,
   awaitingReplySince: null,
+  replyStarted: false,
   cutInAt: 0,
   captions: [],
   estimatedCostUsd: 0,
@@ -69,12 +72,15 @@ type Options = {
   model: string; question: string; scope: string; recordingWithAudio: boolean; chatMicActive: boolean;
 };
 
-function waitAfter(prev: LiveInterviewState, event: AwaitingEvent): number | null {
-  return awaitingSinceAfter(event, Date.now(), {
+function waitAfter(
+  prev: LiveInterviewState,
+  event: AwaitingEvent,
+): Pick<LiveInterviewState, "awaitingReplySince" | "replyStarted"> {
+  const next = waitStep({ since: prev.awaitingReplySince, replyStarted: prev.replyStarted }, event, Date.now(), {
     live: prev.status === "live",
     muted: prev.muted,
-    replyStarted: prev.interviewerSpeaking,
   });
+  return { awaitingReplySince: next.since, replyStarted: next.replyStarted };
 }
 
 function mergeCaption(captions: LiveCaption[], effect: CaptionEffect): LiveCaption[] {
@@ -164,8 +170,7 @@ export function useLiveInterview({
       ...prev,
       candidateSpeaking: who === "candidate" ? speaking : prev.candidateSpeaking,
       interviewerSpeaking: who === "interviewer" ? speaking : prev.interviewerSpeaking,
-      awaitingReplySince:
-        speaking ? waitAfter(prev, who === "candidate" ? "candidate-started" : "interviewer-started") : prev.awaitingReplySince,
+      ...(who === "candidate" && speaking ? waitAfter(prev, "turn-began") : {}),
       estimatedCostUsd: estimateAudioCostUsd(candidateMsRef.current, interviewerMsRef.current),
     }));
   }, []);
@@ -193,7 +198,8 @@ export function useLiveInterview({
           ),
         })),
       onTurnSubmitted: () =>
-        setLive((prev) => ({ ...prev, awaitingReplySince: waitAfter(prev, "turn-submitted") })),
+        setLive((prev) => ({ ...prev, ...waitAfter(prev, "turn-submitted") })),
+      onReplyStarted: () => setLive((prev) => ({ ...prev, ...waitAfter(prev, "reply-started") })),
       onCutIn: () => setLive((prev) => ({ ...prev, cutInAt: Date.now() })),
       onInterviewerSpeaking: (speaking) => trackSpeaking("interviewer", speaking),
       onCandidateSpeaking: (speaking) => trackSpeaking("candidate", speaking),
@@ -207,7 +213,7 @@ export function useLiveInterview({
           mode: prev.mode,
           captions: prev.captions,
           estimatedCostUsd: prev.estimatedCostUsd,
-          awaitingReplySince: waitAfter(prev, "ended"),
+          ...waitAfter(prev, "ended"),
           error,
         }));
       },
@@ -225,7 +231,7 @@ export function useLiveInterview({
           );
     sessionRef.current = session;
     session.start().then(
-      () => setLive((prev) => (sessionRef.current === session ? { ...prev, status: "live", awaitingReplySince: awaitingSinceAfter("went-live", Date.now(), { live: true, muted: false, replyStarted: prev.interviewerSpeaking }) } : prev)),
+      () => setLive((prev) => (sessionRef.current === session ? { ...prev, status: "live", ...waitAfter({ ...prev, status: "live" }, "went-live") } : prev)),
       () => undefined, // onClosed already reported the failure
     );
   }, [provider, model, question, startBlockedReason, patch, trackSpeaking]);
@@ -273,7 +279,7 @@ export function useLiveInterview({
     setLive((prev) => {
       const muted = !prev.muted;
       sessionRef.current?.setMuted(muted);
-      return { ...prev, muted, awaitingReplySince: muted ? waitAfter(prev, "muted") : prev.awaitingReplySince };
+      return { ...prev, muted, ...(muted ? waitAfter(prev, "muted") : {}) };
     });
   }, []);
 
@@ -289,7 +295,7 @@ export function useLiveInterview({
   const pushToTalkStart = useCallback(() => {
     lastActivityRef.current = Date.now();
     sessionRef.current?.pushToTalkStart();
-    setLive((prev) => ({ ...prev, pushHeld: true, awaitingReplySince: waitAfter(prev, "candidate-started") }));
+    setLive((prev) => ({ ...prev, pushHeld: true, ...waitAfter(prev, "turn-began") }));
   }, []);
 
   const pushToTalkEnd = useCallback(() => {
@@ -299,11 +305,12 @@ export function useLiveInterview({
 
   const stopReply = useCallback(() => {
     sessionRef.current?.stopReply();
-    setLive((prev) => ({ ...prev, awaitingReplySince: waitAfter(prev, "reply-stopped") }));
+    setLive((prev) => ({ ...prev, ...waitAfter(prev, "reply-stopped") }));
   }, []);
   const sendText = useCallback(
     (text: string) => {
       lastActivityRef.current = Date.now();
+      setLive((prev) => ({ ...prev, ...waitAfter(prev, "turn-began") }));
       sessionRef.current?.sendText(text);
     },
     [],

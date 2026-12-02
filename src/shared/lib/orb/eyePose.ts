@@ -59,6 +59,17 @@ export function eyePose(state: OrbState, tMs: number, opts: { reduced: boolean; 
   return pose;
 }
 
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+// Width and height of one eye. Scale applies to the open size only: a shut lid or an arc keeps the specified
+// closed size, whatever the pose.
+export function eyeSize(open: number, arc: number, scale: number): { w: number; h: number } {
+  return {
+    w: lerp(lerp(EYE.closedW, EYE.openW * scale, open), EYE.closedW, arc),
+    h: lerp(lerp(EYE.closedH, EYE.openH * scale, open), EYE.closedH, arc),
+  };
+}
+
 // 0 = shut, 1 = open. A blink closes over the first 40% of its length and reopens over the remaining 60%.
 export function blinkOpenness(sinceMs: number, durationMs: number): number {
   if (sinceMs < 0 || sinceMs >= durationMs) return 1;
