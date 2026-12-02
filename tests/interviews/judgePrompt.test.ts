@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { RecordingSession } from "../../src/entities/recording/model/types";
 import { buildJudgePrompt } from "../../src/features/judge/api/buildJudgePrompt";
-import { RUBRIC_DIMENSIONS } from "../../src/features/interviews/model/feedback";
+import { parseInterviewFeedback, RUBRIC_DIMENSIONS } from "../../src/features/interviews/model/feedback";
 
 // Intent source: approved SYST-34 piece 2 - the feedback prompt names the level chosen at start and gets the
 // full transcript as its own section; the rubric text and old (plain recording) prompts stay as they were.
@@ -94,5 +95,35 @@ describe("judge prompt", () => {
     expect(system.content).not.toContain("hire call");
     expect(user.content).not.toContain("## Candidate Level");
     expect(user.content).not.toContain("## Transcript");
+  });
+});
+
+// Intent source: approved SYST-34 plan - model checks use a practice the app recorded. The fixture is a Typed
+// practice recorded by the app (typed board events, one Speak session with a gap in the audio, one audio segment).
+describe("a practice recorded by the app", () => {
+  const session = JSON.parse(readFileSync(new URL("./fixtures/recorded-practice.json", import.meta.url), "utf8")) as RecordingSession;
+
+  it("gives the Judge the level, each spoken caption once and the exact dimension names", () => {
+    const [system, user] = buildJudgePrompt(session);
+    for (const turn of session.transcript ?? []) expect(user.content.split(turn.text)).toHaveLength(2);
+    expect(user.content).toContain(session.interview?.level);
+    for (const name of RUBRIC_DIMENSIONS) expect(system.content).toContain(`"${name}"`);
+  });
+
+  it("reads an answer with the exact names as a version 2 report and refuses a renamed dimension", () => {
+    const answer = {
+      decision: "lean_hire",
+      confidence: "medium",
+      summary: "You reached the buyer flow.",
+      dimensions: RUBRIC_DIMENSIONS.map((name) => ({ name, score: 3, observations: [`Seen at 0:05 (${name}).`] })),
+      overallScore: 3,
+      takeaways: [{ title: "Flow first", detail: "Good.", moments: [] }],
+      doDifferently: [{ title: "Estimate", whatHappened: "No numbers.", example: "10M a day.", drill: "Redo.", moments: [] }],
+      keepDoing: [{ title: "Board", detail: "Clear.", moments: [] }],
+    };
+    const context = { sessionId: session.sessionId, model: "m", judgedAt: "2026-12-02T00:00:00.000Z", level: session.interview!.level };
+    expect(parseInterviewFeedback(answer, context).reportVersion).toBe(2);
+    const renamed = { ...answer, dimensions: [{ ...answer.dimensions[0], name: "Requirements and Scope" }, ...answer.dimensions.slice(1)] };
+    expect(() => parseInterviewFeedback(renamed, context)).toThrow(/each appear once/);
   });
 });

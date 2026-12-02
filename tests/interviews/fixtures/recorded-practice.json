@@ -1,0 +1,142 @@
+{
+  "schemaVersion": "1.4",
+  "app": "system-design-ai",
+  "sessionId": "f6e1a932-327a-4dba-a85a-09f57e45a01c",
+  "canvasId": "9a9994a2-b113-4802-889f-3d0141d8c0bf",
+  "canvasName": "Design an online store that sells to ten…",
+  "question": "Design an online store that sells to ten million shoppers a day.",
+  "startedAt": "2026-12-02T23:39:37.688Z",
+  "endedAt": "2026-12-02T23:39:58.039Z",
+  "durationMs": 16881,
+  "eventCount": 3,
+  "events": [
+    {
+      "seq": 1,
+      "action": "speech",
+      "summary": "What scale are we at?",
+      "elapsedMs": 0,
+      "timestamp": "2026-12-02T23:39:37.688Z"
+    },
+    {
+      "action": "element_created",
+      "summary": "Created rectangle at (294, 286)",
+      "elementId": "qwkI_RpBniFiLXX_FgwWv",
+      "elementType": "rectangle",
+      "seq": 2,
+      "timestamp": "2026-12-02T23:39:39.532Z",
+      "elapsedMs": 1844,
+      "snapshot": {
+        "type": "rectangle",
+        "x": 294,
+        "y": 286,
+        "width": 0,
+        "height": 0,
+        "angle": 0,
+        "strokeColor": "#1e1e1e",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 2,
+        "roughness": 1,
+        "opacity": 100
+      }
+    },
+    {
+      "action": "element_created",
+      "summary": "Created rectangle at (294, 426)",
+      "elementId": "TaLw-uqge5toBGJ7nP7OA",
+      "elementType": "rectangle",
+      "seq": 3,
+      "timestamp": "2026-12-02T23:39:55.921Z",
+      "elapsedMs": 14763
+    }
+  ],
+  "finalScene": {
+    "elements": [
+      {
+        "id": "hRFUCK87fYViBQWhGvW0e",
+        "type": "text",
+        "x": 100,
+        "y": 60,
+        "width": 514.8,
+        "height": 70,
+        "strokeColor": "hsl(0, 0%, 0%)",
+        "text": "Design an online store that sells to ten million\nshoppers a day.",
+        "originalText": "Design an online store that sells to ten million\nshoppers a day.",
+        "fontSize": 28,
+        "fontFamily": 1,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "lineHeight": 1.25,
+        "autoResize": true,
+        "boundElements": []
+      },
+      {
+        "id": "qwkI_RpBniFiLXX_FgwWv",
+        "type": "rectangle",
+        "x": 294,
+        "y": 286,
+        "width": 160,
+        "height": 90,
+        "strokeColor": "#1e1e1e"
+      },
+      {
+        "id": "TaLw-uqge5toBGJ7nP7OA",
+        "type": "rectangle",
+        "x": 294,
+        "y": 426,
+        "width": 160,
+        "height": 90,
+        "strokeColor": "#1e1e1e"
+      }
+    ],
+    "appState": {
+      "viewBackgroundColor": "#ffffff",
+      "theme": "light"
+    }
+  },
+  "hasAudio": true,
+  "audioMimeType": "audio/webm;codecs=opus",
+  "audioGaps": [
+    {
+      "startMs": 4958,
+      "endMs": 11537
+    }
+  ],
+  "kind": "interview",
+  "interview": {
+    "questionTitle": "Design an online store that sells to ten…",
+    "question": "Design an online store that sells to ten million shoppers a day.",
+    "level": "Mid-level",
+    "mode": "typed"
+  },
+  "transcript": [
+    {
+      "role": "assistant",
+      "text": "Welcome 1. Please design an online store.",
+      "startMs": 4958,
+      "endMs": 4958,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Round 1: I will start with the buyer flow.",
+      "startMs": 4958,
+      "endMs": 4958,
+      "source": "speak"
+    },
+    {
+      "role": "assistant",
+      "text": "Good 1. What scale should we assume?",
+      "startMs": 4958,
+      "endMs": 4958,
+      "source": "speak"
+    }
+  ],
+  "transcription": [
+    {
+      "startMs": 0,
+      "endMs": 9960,
+      "text": "What scale are we at?"
+    }
+  ]
+}
