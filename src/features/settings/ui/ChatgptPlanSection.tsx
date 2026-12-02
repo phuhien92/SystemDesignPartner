@@ -163,6 +163,21 @@ export function ChatgptPlanSection({
               </Button>
             </div>
           </>
+        ) : status?.state === "plan-disabled" && !signingIn ? (
+          <>
+            <span className="settings-field-hint">
+              Signed in{status.email ? ` as ${status.email}` : ""}, but ChatGPT plan use isn't enabled.
+              Continue with ChatGPT and allow it, or sign out.
+            </span>
+            <div className="settings-plan-actions">
+              <Button type="button" onClick={() => void handleSignIn()}>
+                Continue with ChatGPT
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => void handleSignOut()}>
+                Sign out
+              </Button>
+            </div>
+          </>
         ) : signingIn ? (
           <div className="settings-plan-actions">
             <span className="settings-field-hint">Waiting for you to finish in your browser…</span>

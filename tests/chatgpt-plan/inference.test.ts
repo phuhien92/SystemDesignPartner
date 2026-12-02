@@ -112,6 +112,12 @@ describe("refusals never fall back", () => {
     await expect(h.service.runTurn(turn)).rejects.toMatchObject({ kind: "incomplete" });
   });
 
+  it("ends a stream that stalls instead of waiting forever", async () => {
+    h.fake.behavior.responsesStall = true;
+    h.fake.behavior.responsesEvents = [{ type: "response.output_text.delta", delta: "Partial" }];
+    await expect(h.service.runTurn(turn)).rejects.toMatchObject({ kind: "incomplete" });
+  }, 10_000);
+
   it("does not accept an incomplete response", async () => {
     h.fake.behavior.responsesEvents = [
       { type: "response.output_text.delta", delta: "Part" },
@@ -141,6 +147,21 @@ describe("sign-out", () => {
     expect(await h.service.signOut()).toEqual({ revoked: false });
     expect(h.fake.requestsTo("/revoke")).toHaveLength(3);
     expect((await h.store.load()).credentials).toBeUndefined();
+  });
+
+  it("stays signed out when a refresh was already in flight", async () => {
+    h.clock.nowMs += 3_600_000;
+    h.fake.behavior.tokenDelayMs = 200;
+    const turnResult = h.service.runTurn(turn).catch((error) => error);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const signOut = await h.service.signOut();
+    await turnResult;
+
+    expect(signOut).toEqual({ revoked: true });
+    expect((await h.store.load()).credentials).toBeUndefined();
+    expect(new URLSearchParams(h.fake.requestsTo("/revoke")[0].body).get("token")).toBe(
+      h.fake.currentRefreshToken,
+    );
   });
 
   it("refuses inference after sign-out", async () => {

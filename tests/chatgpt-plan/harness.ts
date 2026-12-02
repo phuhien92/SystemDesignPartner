@@ -40,6 +40,7 @@ export async function makeHarness(): Promise<Harness> {
     now: () => clock.nowMs,
     sleep: async () => undefined,
     signInTimeoutMs: 400,
+    requestTimeoutMs: 1500,
   });
 
   return {

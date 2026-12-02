@@ -32,6 +32,8 @@ export type AuthorizeParams = {
   codeChallenge: string;
   idTokenHint?: string;
   loginHint?: string;
+  /** Without prompt=consent a returning sign-in skips the consent screen and can't grant plan use. */
+  forceConsent?: boolean;
 };
 
 export function buildAuthorizeUrl(params: AuthorizeParams): string {
@@ -42,6 +44,7 @@ export function buildAuthorizeUrl(params: AuthorizeParams): string {
   query.set("ext_agent_host_id", params.hostId);
   if (params.idTokenHint) query.set("id_token_hint", params.idTokenHint);
   if (params.loginHint) query.set("login_hint", params.loginHint);
+  if (params.forceConsent) query.set("prompt", "consent");
   query.set("response_type", "code");
   query.set("redirect_uri", params.redirectUri);
   query.set("scope", REQUESTED_SCOPES.join(" "));

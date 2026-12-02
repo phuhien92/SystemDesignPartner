@@ -32,6 +32,7 @@ export type ChatgptPlanDeps = {
   /** Waits between bounded retries; injected so tests do not sleep. */
   sleep: (ms: number) => Promise<void>;
   signInTimeoutMs?: number;
+  requestTimeoutMs?: number;
 };
 
 type TokenResponse = {
@@ -113,6 +114,7 @@ export class ChatgptPlanService {
         codeChallenge: pkce.challenge,
         idTokenHint: state.credentials?.id_token,
         loginHint: registration?.email,
+        forceConsent: registration?.needsConsent,
       });
       await this.deps.openExternal(authorizeUrl);
 
@@ -128,7 +130,15 @@ export class ChatgptPlanService {
             );
       }
 
-      const callback = interpretCallback(params, oauthState);
+      let callback: ReturnType<typeof interpretCallback>;
+      try {
+        callback = interpretCallback(params, oauthState);
+      } catch (error) {
+        if (registration && error instanceof ChatgptPlanError && error.kind === "declined") {
+          await this.setNeedsConsent(true);
+        }
+        throw error;
+      }
       if (callback.clientId === DYNAMIC_CLIENT_ID) {
         throw new ChatgptPlanError("sign-in-failed", "ChatGPT registration was incomplete.");
       }
@@ -185,7 +195,12 @@ export class ChatgptPlanService {
       });
       await this.deps.store.update((current) => ({
         ...current,
-        registration: { clientId, subject: claims.sub, email: claims.email },
+        registration: {
+          clientId,
+          subject: claims.sub,
+          email: claims.email,
+          needsConsent: !credentials.scopes.includes(PLAN_SCOPE),
+        },
         credentials,
       }));
       return this.status();
@@ -196,8 +211,17 @@ export class ChatgptPlanService {
     }
   }
 
+  private async setNeedsConsent(needsConsent: boolean): Promise<void> {
+    await this.deps.store.update((state) => ({
+      ...state,
+      registration: state.registration && { ...state.registration, needsConsent },
+    }));
+  }
+
   async signOut(): Promise<ChatgptPlanSignOutResult> {
     this.cancelSignIn();
+    // A refresh already in flight would rotate the token being revoked and write it back.
+    await this.refreshing?.catch(() => undefined);
     const { credentials } = await this.deps.store.load();
     let revoked = !credentials;
     if (credentials) {
@@ -209,13 +233,14 @@ export class ChatgptPlanService {
 
   async listModels(): Promise<ChatgptPlanModel[]> {
     const accessToken = await this.accessToken();
-    const response = await this.send(`${this.deps.endpoints.apiBase}/models`, {
-      method: "GET",
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    const body = (await response.json()) as {
-      models?: Array<{ slug?: string; display_name?: string; visibility?: string }>;
-    };
+    const body = await this.send(
+      `${this.deps.endpoints.apiBase}/models`,
+      { method: "GET", headers: { Authorization: `Bearer ${accessToken}` } },
+      async (response) =>
+        (await response.json()) as {
+          models?: Array<{ slug?: string; display_name?: string; visibility?: string }>;
+        },
+    );
     return (body.models ?? [])
       .filter((model) => model.visibility === "list" && model.slug)
       .map((model) => ({
@@ -226,29 +251,39 @@ export class ChatgptPlanService {
 
   async runTurn(turn: ChatgptPlanTurn): Promise<string> {
     const accessToken = await this.accessToken();
-    const response = await this.send(`${this.deps.endpoints.apiBase}/responses`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-        Accept: "text/event-stream",
+    return this.send(
+      `${this.deps.endpoints.apiBase}/responses`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+        },
+        body: JSON.stringify(buildResponsesBody(turn)),
       },
-      body: JSON.stringify(buildResponsesBody(turn)),
-    });
-    return readResponseText(response, response.headers.get("x-request-id") ?? undefined);
+      (response) => readResponseText(response, response.headers.get("x-request-id") ?? undefined),
+    );
   }
 
-  // Returns a response only when the stream may be read: 4xx refusals are final, while
-  // 503s and dropped connections get a bounded retry. There is no other billing route to try.
-  private async send(url: string, init: RequestInit): Promise<Response> {
+  // 4xx refusals are final, while 503s and dropped connections get a bounded retry; there is no
+  // other billing route to try. The deadline covers reading the body too, so a stalled stream ends.
+  private async send<T>(
+    url: string,
+    init: RequestInit,
+    consume: (response: Response) => Promise<T>,
+  ): Promise<T> {
     let lastError: ChatgptPlanError | undefined;
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       if (attempt > 0) await this.deps.sleep(1000 * 2 ** (attempt - 1));
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      const timeout = setTimeout(
+        () => controller.abort(),
+        this.deps.requestTimeoutMs ?? REQUEST_TIMEOUT_MS,
+      );
       try {
         const response = await this.deps.fetch(url, { ...init, signal: controller.signal });
-        if (response.ok) return response;
+        if (response.ok) return await consume(response);
         const failure = await failureFromResponse(response);
         if (response.status === 503 && attempt < MAX_ATTEMPTS - 1) {
           lastError = failure;
@@ -331,7 +366,16 @@ export class ChatgptPlanService {
       idToken: tokens.id_token ?? credentials.id_token,
       previousScopes: credentials.scopes,
     });
-    await this.deps.store.update((state) => ({ ...state, credentials: next }));
+    // Write back only if the credentials are still the ones refreshed; a sign-out that landed
+    // meanwhile must stay signed out.
+    let stillCurrent = false;
+    await this.deps.store.update((state) => {
+      stillCurrent = state.credentials?.refresh_token === credentials.refresh_token;
+      return stillCurrent ? { ...state, credentials: next } : state;
+    });
+    if (!stillCurrent) {
+      throw new ChatgptPlanError("not-signed-in", "Sign in with ChatGPT in Settings to use your plan.");
+    }
     return next;
   }
 

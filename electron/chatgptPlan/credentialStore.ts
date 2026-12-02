@@ -22,6 +22,8 @@ export type StoredRegistration = {
   clientId: string;
   subject: string;
   email?: string;
+  /** The last sign-in lacked plan permission, so the next one must show the consent screen. */
+  needsConsent?: boolean;
 };
 
 export type StoredState = {

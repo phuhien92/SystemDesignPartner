@@ -15,7 +15,8 @@ SystemDesignPartner — an Electron + React + TypeScript desktop app for system 
 ```
 electron/
   main.ts          # Main process — all file I/O via IPC handlers
-  preload.ts       # Context bridge — exposes canvasAPI, recordingAPI, settingsAPI, recorderAPI, liveAPI
+  preload.ts       # Context bridge — exposes canvasAPI, recordingAPI, settingsAPI, recorderAPI, liveAPI, chatgptPlanAPI
+  chatgptPlan/     # ChatGPT plan sign-in (OAuth), token storage and Responses streaming — tokens never leave the main process
 src/
   App.tsx           # Root component, all app state lives here
   canvas/           # Canvas CRUD & Excalidraw serialization
@@ -34,9 +35,9 @@ src/
 ## Key Patterns
 
 - **IPC bridge**: Main process handles file I/O. Renderer calls `window.canvasAPI.*`, `window.recordingAPI.*`, etc. Types declared in `vite-env.d.ts`.
-- **No database**: JSON files stored in `userData/canvases/`. Canvas index at `index.json`, canvas data as `.excalidraw`, recordings as `{sessionId}.json`, audio as `.webm`, judge reports as `.judge.json`.
+- **No database**: JSON files stored in `userData/canvases/`. Canvas index at `index.json`, canvas data as `.excalidraw`, recordings as `{sessionId}.json`, audio as `.webm`, judge reports as `.judge.json`. ChatGPT plan credentials live in `userData/chatgpt-plan.json` (owner-only, main process only).
 - **Recording engine**: `Recorder` class diffs Excalidraw scene snapshots to produce semantic events (element_created, element_moved, text_edited, etc.). Coalesces rapid changes. Periodic snapshots every 10 events.
-- **AI calls**: All go through `chatCompletion()` in `src/openrouter/chatCompletion.ts` (3 retries, exponential backoff, 2min timeout). Audio transcription uses Gemini directly in `src/gemini/client.ts`.
+- **AI calls**: OpenRouter calls go through `chatCompletion()` in `src/openrouter/chatCompletion.ts` (3 retries, exponential backoff, 2min timeout). The one exception is typed interviewer replies when Settings selects "ChatGPT plan": they go through `window.chatgptPlanAPI` to `electron/chatgptPlan/` and never fall back to OpenRouter on failure. Audio transcription uses Gemini directly in `src/gemini/client.ts`.
 - **Named exports only** — no default exports anywhere.
 - **Type imports** — always use `import type` for type-only imports.
 - **State management** — all state in `AppContent` component via `useState`/`useRef`. No Redux/Zustand.
@@ -48,7 +49,7 @@ npm run dev          # Dev server + Electron
 npm run build        # TS compile + Vite production build
 npm run dist:mac     # Package macOS .dmg
 npm run dist:linux   # Package Linux .AppImage
-npm test             # Unit tests for pure modules (node --test, no Electron needed; needs python3 for the icon script tests and a POSIX sh for the Mac installer tests, skipped on Windows)
+npm test             # node --test for pure modules (no Electron needed; needs python3 for the icon script tests and a POSIX sh for the Mac installer tests, skipped on Windows), then Vitest for the ChatGPT plan flow against a fake OpenAI server
 ```
 
 ## How to Add Things

@@ -74,6 +74,36 @@ describe("authorization request", () => {
   });
 });
 
+describe("enabling plan use after a sign-in without it", () => {
+  const promptOf = (index: number) => new URL(h.authorizeUrls[index]).searchParams.get("prompt");
+
+  it("asks for the consent screen until plan permission is granted", async () => {
+    h.fake.behavior.grantedScope = "email offline_access openid profile resource.invoke";
+    await h.service.signIn();
+    expect(promptOf(0)).toBeNull();
+
+    await h.service.signOut();
+    h.fake.behavior.grantedScope =
+      "chatgpt.tokens.use.direct email offline_access openid profile resource.invoke";
+    expect((await h.service.signIn()).state).toBe("signed-in");
+    expect(promptOf(1)).toBe("consent");
+
+    await h.service.signOut();
+    await h.service.signIn();
+    expect(promptOf(2)).toBeNull();
+  });
+
+  it("asks for consent again after a returning account declined it", async () => {
+    await h.service.signIn();
+    await h.service.signOut();
+    h.browser.action = (url, fake) => fake.deny(url);
+    await expect(h.service.signIn()).rejects.toMatchObject({ kind: "declined" });
+    h.browser.action = (url, fake) => fake.approve(url);
+    await h.service.signIn();
+    expect(promptOf(2)).toBe("consent");
+  });
+});
+
 describe("sign-in result", () => {
   it("stores credentials owner-only and reports status without tokens", async () => {
     const status = await h.service.signIn();

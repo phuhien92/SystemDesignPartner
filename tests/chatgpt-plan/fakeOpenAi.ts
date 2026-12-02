@@ -24,6 +24,8 @@ type Behavior = {
   /** Statuses returned in order before falling through to responsesStatus/events. */
   responsesQueue: number[];
   tokenDelayMs: number;
+  /** Leave the event stream open after the events, as a stalled connection would. */
+  responsesStall?: boolean;
 };
 
 const FULL_SCOPE =
@@ -199,6 +201,7 @@ export class FakeOpenAi {
       ];
       response.writeHead(200, { "Content-Type": "text/event-stream", "x-request-id": "req_test" });
       for (const event of events) response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+      if (this.behavior.responsesStall) return;
       return response.end();
     }
     response.writeHead(404).end();
