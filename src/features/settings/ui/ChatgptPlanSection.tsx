@@ -147,7 +147,7 @@ export function ChatgptPlanSection({
             <label className="settings-field settings-field--inline">
               ChatGPT model
               <select
-                className="settings-select"
+                className="ui-select"
                 value={model}
                 onChange={(event) => onModelChange(event.target.value)}
               >

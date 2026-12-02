@@ -3042,13 +3042,9 @@ button {
   color: hsl(var(--foreground));
 }
 
-.settings-select {
+.settings-field .ui-select {
   height: 36px;
-  padding: 0 10px;
-  border: 1px solid hsl(var(--border));
-  border-radius: 6px;
-  background: transparent;
-  color: hsl(var(--foreground));
+  align-items: center;
   font-size: 13px;
 }
 
@@ -3071,7 +3067,7 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 16px 0;
+  padding: 4px 16px 8px;
   font-size: 11px;
   color: hsl(var(--muted-foreground));
 }
