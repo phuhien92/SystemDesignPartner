@@ -52,6 +52,9 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
   const [isPaused, setIsPaused] = useState(false);
   // Audio capture is fixed when a recording starts; the setting can change while it runs.
   const [audioAtStart, setAudioAtStart] = useState(false);
+  // A Speak session pauses the microphone recording so the two never capture each other.
+  const [audioSuspended, setAudioSuspended] = useState(false);
+  const [interviewRecording, setInterviewRecording] = useState(false);
   const [durationMs, setDurationMs] = useState(0);
   const [startedAtMs, setStartedAtMs] = useState<number>();
   const [lastSession, setLastSession] = useState<RecordingSession>();
@@ -95,6 +98,8 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
       );
       setIsRecording(true);
       setAudioAtStart(audio);
+      setAudioSuspended(false);
+      setInterviewRecording(interview !== undefined);
       setIsPaused(false);
       setDurationMs(0);
       setStartedAtMs(recorderRef.current.startedAtMs);
@@ -108,6 +113,16 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
     setIsPaused(true);
   }, []);
 
+  const suspendAudio = useCallback(() => {
+    recorderRef.current.suspendAudio();
+    setAudioSuspended(true);
+  }, []);
+
+  const resumeAudio = useCallback(() => {
+    recorderRef.current.resumeAudio();
+    setAudioSuspended(false);
+  }, []);
+
   const resumeRecording = useCallback(() => {
     recorderRef.current.resume();
     setIsPaused(false);
@@ -117,9 +132,14 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
   // so the feedback sees the candidate's recorded words. If the first save throws, the recorder still holds the
   // interview, so calling stop again retries it; everything after the save is best effort and never loses the interview.
   const stopRecording = useCallback(
-    async (scene: SceneState, options?: { extras?: Partial<RecordingSession>; awaitTranscription?: boolean }) => {
+    async (
+      scene: SceneState,
+      options?: { extras?: Partial<RecordingSession>; awaitTranscription?: boolean; onNotice?: (message: string) => void },
+    ) => {
       const session = await recorderRef.current.stop(scene, options?.extras);
       setIsRecording(false);
+      setInterviewRecording(false);
+      setAudioSuspended(false);
       setIsPaused(false);
       setDurationMs(0);
       setStartedAtMs(undefined);
@@ -135,6 +155,7 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
           } catch (err) {
             if (!session.interview) throw err;
             console.error("Saving the interview audio failed:", err);
+            options?.onNotice?.("The interview is saved, but its audio could not be saved, so feedback uses the chat and captions only.");
             session.audioBlob = undefined;
           }
         }
@@ -160,6 +181,9 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
             })
             .catch((err) => {
               console.error("Transcription failed:", err);
+              if (session.interview) {
+                options?.onNotice?.("The interview is saved, but its audio could not be transcribed, so feedback uses the chat and captions only.");
+              }
             });
         }
         await refreshRecordings(session.canvasId).catch((err) => {
@@ -168,7 +192,8 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
         });
         if (options?.awaitTranscription && transcribing) {
           await transcribing;
-          return loadRecording(session.canvasId, session.sessionId);
+          // The interview is committed; if the reload fails, judge the session as saved rather than calling it unsaved.
+          return loadRecording(session.canvasId, session.sessionId).catch(() => session);
         }
       }
       return session;
@@ -257,7 +282,10 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
 
   return {
     isRecording,
-    recordingHasAudio: isRecording && audioAtStart,
+    recordingHasAudio: isRecording && audioAtStart && !audioSuspended,
+    recordingIsInterview: interviewRecording,
+    suspendAudio,
+    resumeAudio,
     isPaused,
     durationMs,
     startedAtMs,

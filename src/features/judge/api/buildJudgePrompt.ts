@@ -1,7 +1,7 @@
 import type { ChatMessage } from "../../../shared/lib/ai/chatCompletion";
 import type { RecordingSession } from "../../../entities/recording";
 import type { InterviewLevel } from "../../../entities/interview/model/types";
-import { formatClock as formatClockMs, transcriptToText } from "../../interviews/model/transcript";
+import { audioOnlySegments, formatClock as formatClockMs, transcriptToText } from "../../interviews/model/transcript";
 
 function formatElapsed(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
@@ -139,7 +139,7 @@ function interviewSections(session: RecordingSession): string {
   if (!session.interview) return "";
   const lines = [`\n## Candidate Level\n\n${session.interview.level}\n`];
   const turns = session.transcript ?? [];
-  const spoken = (session.transcription ?? []).map((s) => ({ startMs: s.startMs, line: `[${formatClockMs(s.startMs)}] Candidate (recorded audio): ${s.text}` }));
+  const spoken = audioOnlySegments(session.transcription ?? [], turns, session.audioGaps).map((s) => ({ startMs: s.startMs, line: `[${formatClockMs(s.startMs)}] Candidate (recorded audio): ${s.text}` }));
   const chat = turns.map((t) => ({ startMs: t.startMs, line: transcriptToText([t]) }));
   const all = [...chat, ...spoken].sort((a, b) => a.startMs - b.startMs).map((l) => l.line);
   lines.push(`## Transcript\n\nEverything said, with session-clock times (pauses removed):\n\n${all.length > 0 ? all.join("\n") : "(nothing was said)"}\n`);

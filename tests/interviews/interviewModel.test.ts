@@ -14,7 +14,7 @@ import {
   RUBRIC_VERSION,
 } from "../../src/features/interviews/model/feedback";
 import { summarizeInterviews } from "../../src/features/interviews/model/summary";
-import { assembleTranscript } from "../../src/features/interviews/model/transcript";
+import { assembleTranscript, audioOnlySegments, audioToSessionMs } from "../../src/features/interviews/model/transcript";
 
 // Intent source: approved SYST-34 piece 2 checks - unit tests own transcript assembly on one
 // pause-free clock, feedback parsing including an old report, and dashboard counts.
@@ -99,6 +99,30 @@ const rawFeedback = {
   keepDoing: [{ title: "Matched rendering to page", detail: "SSR for SEO pages.", moments: [] }],
 };
 
+describe("recorded audio next to the transcript", () => {
+  // The recording was suspended for a Speak session from 10:00 to 15:00 on the session clock.
+  const gaps = [{ startMs: 10 * minute, endMs: 15 * minute }];
+
+  it("puts audio time back on the session clock after a suspended span", () => {
+    expect(audioToSessionMs(9 * minute, gaps)).toBe(9 * minute);
+    expect(audioToSessionMs(10 * minute, gaps)).toBe(15 * minute);
+    expect(audioToSessionMs(12 * minute, gaps)).toBe(17 * minute);
+  });
+
+  it("drops audio that repeats a dictated turn and keeps narration outside it", () => {
+    const turns = [
+      { role: "user" as const, text: "What scale?", startMs: 21 * minute, endMs: 21 * minute, source: "voice" as const, spokenFromMs: 20 * minute + 40_000 },
+    ];
+    const segments = [
+      { startMs: 3 * minute, endMs: 3 * minute + 20_000, text: "Let me think about the data model." },
+      { startMs: 15 * minute + 45_000, endMs: 16 * minute, text: "What scale?" },
+    ];
+    expect(audioOnlySegments(segments, turns, gaps).map((s) => [s.startMs, s.text])).toEqual([
+      [3 * minute, "Let me think about the data model."],
+    ]);
+  });
+});
+
 describe("feedback parsing", () => {
   const context = { sessionId: "s1", model: "m", judgedAt: "2026-12-01T19:00:00.000Z", level: "Mid-level" as const };
 
@@ -126,6 +150,19 @@ describe("feedback parsing", () => {
     expect(() => parseInterviewFeedback({ ...rawFeedback, confidence: undefined }, context)).toThrow(/confidence/);
     expect(() => parseInterviewFeedback({ ...rawFeedback, dimensions: rest }, context)).toThrow(/eight/);
     expect(() => parseInterviewFeedback({ ...rawFeedback, takeaways: undefined }, context)).toThrow(/takeaways/);
+  });
+
+  it("refuses repeated or unknown rubric dimensions and a dimension with no observations", () => {
+    const [first, second, ...rest] = rawFeedback.dimensions;
+    expect(() => parseInterviewFeedback({ ...rawFeedback, dimensions: [first, { ...second, name: first.name }, ...rest] }, context)).toThrow(/each appear once/);
+    expect(() => parseInterviewFeedback({ ...rawFeedback, dimensions: [{ ...first, name: "Vibes" }, second, ...rest] }, context)).toThrow(/each appear once/);
+    expect(() => parseInterviewFeedback({ ...rawFeedback, dimensions: [{ ...first, observations: [" "] }, second, ...rest] }, context)).toThrow(/no observations/);
+  });
+
+  it("refuses a saved report whose nested entries would crash the page", () => {
+    const saved = parseInterviewFeedback(rawFeedback, context);
+    expect(() => assertDisplayableFeedback({ ...saved, takeaways: [null as never] })).toThrow(/takeaways/);
+    expect(() => assertDisplayableFeedback({ ...saved, keepDoing: [{ title: "x", detail: "y" } as never] })).toThrow(/moment/);
   });
 
   it("checks a saved report before the page draws it, and lets a pre-interview report through", () => {
@@ -240,22 +277,23 @@ describe("interview scan across canvases", () => {
   it("lists interviews newest first with their hire call, and skips plain recordings and unreadable files", async () => {
     root = await mkdtemp(path.join(os.tmpdir(), "sdp-interviews-"));
     await put("a", "i1.json", interview("i1", "2026-11-30T10:00:00.000Z", "Mid-level"));
-    await put("a", "i1.judge.json", { sessionId: "i1", decision: "lean_no_hire", dimensions: [], overallScore: 2 });
+    await put("a", "i1.judge.json", parseInterviewFeedback(rawFeedback, { sessionId: "i1", model: "m", judgedAt: "t", level: "Mid-level" }));
     await put("a", "plain.json", { schemaVersion: "1.3", sessionId: "plain", startedAt: "2026-12-01T10:00:00.000Z" });
     await put("b", "i2.json", interview("i2", "2026-12-01T09:00:00.000Z", "Staff"));
     await put("b", "i2.judge.json", { sessionId: "i2", dimensions: [], overallScore: 3 });
     await put("b", "broken.json", "{not json");
 
     const rows = await listInterviewSummaries(root);
-    expect(rows.map((r) => [r.sessionId, r.canvasId, r.level, r.decision])).toEqual([
+    expect(rows.interviews.map((r) => [r.sessionId, r.canvasId, r.level, r.decision])).toEqual([
       ["i2", "b", "Staff", undefined],
       ["i1", "a", "Mid-level", "lean_no_hire"],
     ]);
   });
 
   it("returns an empty list when nothing has been saved yet", async () => {
-    root = path.join(os.tmpdir(), "sdp-interviews-missing");
-    expect(await listInterviewSummaries(root)).toEqual([]);
+    root = await mkdtemp(path.join(os.tmpdir(), "sdp-interviews-"));
+    const missing = path.join(root, "never-created");
+    expect(await listInterviewSummaries(missing)).toEqual({ interviews: [], unreadable: 0 });
   });
 
   it("says so when the history folder cannot be read, instead of listing nothing", async () => {
@@ -270,6 +308,25 @@ describe("interview scan across canvases", () => {
     await put("a", "copy.json", interview("i1", "2026-11-30T10:00:00.000Z", "Mid-level"));
     await put("a", "i3.json", { ...interview("i3", "2026-11-30T10:00:00.000Z", "Mid-level"), canvasId: "other" });
     await put("a", "i4.json", { ...interview("i4", "2026-11-30T10:00:00.000Z", "Mid-level"), canvasId: "a" });
-    expect((await listInterviewSummaries(root)).map((r) => r.sessionId)).toEqual(["i4"]);
+    expect((await listInterviewSummaries(root)).interviews.map((r) => r.sessionId)).toEqual(["i4"]);
+  });
+
+  it("counts a canvas whose recordings folder cannot be read and still lists the others", async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), "sdp-interviews-"));
+    await put("a", "i1.json", interview("i1", "2026-11-30T10:00:00.000Z", "Mid-level"));
+    await mkdir(path.join(root, "b"), { recursive: true });
+    await writeFile(path.join(root, "b", "recordings"), "a file where a folder should be");
+    await mkdir(path.join(root, "c"), { recursive: true });
+    const list = await listInterviewSummaries(root);
+    expect(list.interviews.map((r) => r.sessionId)).toEqual(["i1"]);
+    expect(list.unreadable).toBe(1);
+  });
+
+  it("shows no hire call for a report the feedback page could not open", async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), "sdp-interviews-"));
+    await put("a", "i1.json", interview("i1", "2026-11-30T10:00:00.000Z", "Mid-level"));
+    const good = parseInterviewFeedback(rawFeedback, { sessionId: "i1", model: "m", judgedAt: "t", level: "Mid-level" });
+    await put("a", "i1.judge.json", { ...good, takeaways: [null] });
+    expect((await listInterviewSummaries(root)).interviews[0].decision).toBeUndefined();
   });
 });

@@ -229,6 +229,8 @@ export class Recorder {
   private previousSnapshot?: SceneSnapshot;
   private audioRecorder = new AudioRecorder();
   private stoppedAudio?: Awaited<ReturnType<AudioRecorder["stop"]>>;
+  private audioGaps: { startMs: number; endMs: number }[] = [];
+  private audioSuspendedAtMs?: number;
 
   get startedAtMs() {
     return this.activeSession?.startedAtMs;
@@ -255,6 +257,8 @@ export class Recorder {
   ) {
     const now = Date.now();
     this.stoppedAudio = undefined;
+    this.audioGaps = [];
+    this.audioSuspendedAtMs = undefined;
     this.activeSession = {
       sessionId: makeId(),
       canvasId,
@@ -315,7 +319,21 @@ export class Recorder {
     if (!this.activeSession || !this.activeSession.pausedAtMs) return;
     this.activeSession.totalPausedMs += Date.now() - this.activeSession.pausedAtMs;
     this.activeSession.pausedAtMs = undefined;
-    this.audioRecorder.resume();
+    if (this.audioSuspendedAtMs === undefined) this.audioRecorder.resume();
+  }
+
+  /** Stops the microphone recording for a while (a Speak session) while the board and chat keep recording. */
+  suspendAudio(): void {
+    if (!this.activeSession || this.audioSuspendedAtMs !== undefined || !this.audioRecorder.isRecording) return;
+    this.audioSuspendedAtMs = this.elapsedMs();
+    this.audioRecorder.pause();
+  }
+
+  resumeAudio(): void {
+    if (this.audioSuspendedAtMs === undefined) return;
+    this.audioGaps.push({ startMs: this.audioSuspendedAtMs, endMs: this.elapsedMs() });
+    this.audioSuspendedAtMs = undefined;
+    if (this.activeSession && !this.activeSession.pausedAtMs) this.audioRecorder.resume();
   }
 
   recordCustomEvent(action: RecordedAction, summary: string): void {
@@ -347,6 +365,8 @@ export class Recorder {
     if (!this.stoppedAudio && (this.audioRecorder.isRecording || this.audioRecorder.isPaused)) {
       this.stoppedAudio = await this.audioRecorder.stop();
     }
+    // A Speak session still open at End counts as a gap up to End.
+    this.resumeAudio();
     const audioBlob = this.stoppedAudio?.blob;
     const audioChunks = this.stoppedAudio?.chunks;
 
@@ -380,6 +400,7 @@ export class Recorder {
       },
       hasAudio: Boolean(audioBlob),
       audioMimeType: audioBlob?.type,
+      ...(this.audioGaps.length > 0 ? { audioGaps: this.audioGaps } : {}),
       ...(this.activeSession.interview
         ? { kind: "interview" as const, interview: this.activeSession.interview }
         : {}),

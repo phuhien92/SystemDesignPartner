@@ -133,6 +133,8 @@ export function useLiveInterview({
   // a new Speak session (they end at 30 minutes), a settings change or a closed overlay never drops earlier captions.
   const logRef = useRef<LiveCaption[]>([]);
   const keepLogRef = useRef(false);
+  // Each Speak session numbers its own turns from zero, so the log tells sessions apart by this prefix.
+  const voiceSessionRef = useRef(0);
   const candidateMsRef = useRef(0);
   const interviewerMsRef = useRef(0);
   const speakingSinceRef = useRef<{ candidate: number | null; interviewer: number | null }>({
@@ -201,6 +203,8 @@ export function useLiveInterview({
   const confirmStart = useCallback(() => {
     if (startBlockedReason || sessionRef.current) return;
     if (!keepLogRef.current) logRef.current = [];
+    const voiceSession = ++voiceSessionRef.current;
+    const scoped = (itemId: string) => `${voiceSession}:${itemId}`;
     candidateMsRef.current = 0;
     interviewerMsRef.current = 0;
     speakingSinceRef.current = { candidate: null, interviewer: null };
@@ -212,13 +216,14 @@ export function useLiveInterview({
       onCaption: (effect) => {
         lastActivityRef.current = Date.now();
         const nowMs = getElapsedMsRef.current?.() ?? 0;
-        logRef.current = mergeCaption(logRef.current, effect, nowMs);
-        setLive((prev) => ({ ...prev, captions: mergeCaption(prev.captions, effect, nowMs) }));
+        const scopedEffect = { ...effect, itemId: scoped(effect.itemId) };
+        logRef.current = mergeCaption(logRef.current, scopedEffect, nowMs);
+        setLive((prev) => ({ ...prev, captions: mergeCaption(prev.captions, scopedEffect, nowMs) }));
       },
       onCaptionInterrupted: (itemId) => {
         const nowMs = getElapsedMsRef.current?.() ?? 0;
-        logRef.current = interruptCaption(logRef.current, itemId, nowMs);
-        setLive((prev) => ({ ...prev, captions: interruptCaption(prev.captions, itemId, nowMs) }));
+        logRef.current = interruptCaption(logRef.current, scoped(itemId), nowMs);
+        setLive((prev) => ({ ...prev, captions: interruptCaption(prev.captions, scoped(itemId), nowMs) }));
       },
       onTurnSubmitted: () =>
         setLive((prev) => ({ ...prev, ...waitAfter(prev, "turn-submitted") })),

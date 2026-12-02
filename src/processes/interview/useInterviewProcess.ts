@@ -43,7 +43,7 @@ type Options = {
     ) => Promise<void>;
     stopRecording: (
       scene: SceneState,
-      options?: { extras?: Partial<RecordingSession>; awaitTranscription?: boolean },
+      options?: { extras?: Partial<RecordingSession>; awaitTranscription?: boolean; onNotice?: (message: string) => void },
     ) => Promise<RecordingSession | undefined>;
   };
   chat: {
@@ -51,6 +51,7 @@ type Options = {
     beginTurnLog: () => void;
     collectTurns: () => ChatbotMessage[];
     finishVoice: () => Promise<void>;
+    unlockCapture: () => void;
     openChat: () => void;
   };
   live: {
@@ -72,7 +73,9 @@ export function useInterviewProcess(options: Options) {
   // Set when a Speak interview begins; the panel asks consent once its question has settled.
   const [speakRequested, setSpeakRequested] = useState(false);
   const [interviews, setInterviews] = useState<InterviewSummary[]>([]);
-  const [listState, setListState] = useState<{ status: "loading" } | { status: "ready" } | { status: "error"; error: string }>({
+  const [listState, setListState] = useState<
+    { status: "loading" } | { status: "ready"; unreadable: number } | { status: "error"; error: string }
+  >({
     status: "loading",
   });
   const [feedback, setFeedback] = useState<FeedbackView>();
@@ -82,6 +85,8 @@ export function useInterviewProcess(options: Options) {
   const judging = useRef(new Map<string, Promise<void>>());
   // Kept from the first End so a retry after a failed save still has the transcript.
   const pendingTranscript = useRef<TranscriptTurn[]>();
+  // Counts every change a Judge call makes to what the page shows, so a row load that started earlier cannot overwrite it.
+  const judgeChanges = useRef(0);
   const keyOf = (canvasId: string, sessionId: string) => `${canvasId}/${sessionId}`;
   const show = useCallback((view: FeedbackView) => {
     if (selectedRef.current === keyOf(view.canvasId, view.sessionId)) setFeedback(view);
@@ -90,8 +95,9 @@ export function useInterviewProcess(options: Options) {
   const refreshInterviews = useCallback(async () => {
     setListState({ status: "loading" });
     try {
-      setInterviews(await window.interviewAPI.list());
-      setListState({ status: "ready" });
+      const result = await window.interviewAPI.list();
+      setInterviews(result.interviews);
+      setListState({ status: "ready", unreadable: result.unreadable });
     } catch (e) {
       setListState({ status: "error", error: e instanceof Error ? e.message : "The saved interviews could not be read." });
     }
@@ -103,6 +109,7 @@ export function useInterviewProcess(options: Options) {
 
   const writeFeedback = useCallback(
     (session: RecordingSession): Promise<void> => {
+      judgeChanges.current += 1;
       const key = keyOf(session.canvasId, session.sessionId);
       const running = judging.current.get(key);
       if (running) return running;
@@ -125,8 +132,11 @@ export function useInterviewProcess(options: Options) {
         try {
           const report = await runJudge(openRouterApiKey, smartModel, session, () => undefined);
           await window.recordingAPI.saveJudge(session.canvasId, session.sessionId, report);
+          judgeChanges.current += 1;
           show({ ...base, status: "ready", report });
+          void refreshInterviews();
         } catch (e) {
+          judgeChanges.current += 1;
           show({
             ...base,
             status: "error",
@@ -139,7 +149,7 @@ export function useInterviewProcess(options: Options) {
       judging.current.set(key, run);
       return run;
     },
-    [show],
+    [show, refreshInterviews],
   );
 
   const startInterview = useCallback(async (request: StartRequest) => {
@@ -194,6 +204,7 @@ export function useInterviewProcess(options: Options) {
         session = await o.recording.stopRecording(o.sceneRef.current, {
           extras: { transcript: pendingTranscript.current },
           awaitTranscription: true,
+          onNotice: o.onError,
         });
       } catch (e) {
         // The recorder still holds the interview, so pressing End again retries the save.
@@ -209,10 +220,12 @@ export function useInterviewProcess(options: Options) {
       }
       selectedRef.current = keyOf(session.canvasId, session.sessionId);
       setScreen("feedback");
-      await writeFeedback(session);
+      // The interview is saved, so End is finished; the Judge call runs on its own and never holds up the next practice.
+      void writeFeedback(session);
     } catch (e) {
       o.onError(e instanceof Error ? e.message : "The interview could not be saved.");
     } finally {
+      o.chat.unlockCapture();
       setEnding(false);
     }
   }, [active, ending, writeFeedback]);
@@ -221,6 +234,7 @@ export function useInterviewProcess(options: Options) {
     async (row: Pick<InterviewSummary, "canvasId" | "sessionId">) => {
       const key = keyOf(row.canvasId, row.sessionId);
       selectedRef.current = key;
+      const changesAtStart = judgeChanges.current;
       setScreen("feedback");
       setFeedback({ canvasId: row.canvasId, sessionId: row.sessionId, status: "writing" });
       try {
@@ -229,7 +243,7 @@ export function useInterviewProcess(options: Options) {
           window.recordingAPI.loadJudge(row.canvasId, row.sessionId),
         ]);
         // A Judge call for this interview is still running: its result will replace this view when it lands.
-        if (judging.current.has(key)) return;
+        if (judging.current.has(key) || judgeChanges.current !== changesAtStart) return;
         if (report) assertDisplayableFeedback(report);
         show({
           canvasId: row.canvasId,

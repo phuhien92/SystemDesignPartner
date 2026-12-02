@@ -28,7 +28,7 @@ declare global {
       loadJudge: (canvasId: string, sessionId: string) => Promise<JudgeReport | null>;
     };
     interviewAPI: {
-      list: () => Promise<InterviewSummary[]>;
+      list: () => Promise<{ interviews: InterviewSummary[]; unreadable: number }>;
     };
     recorderAPI: {
       export: (

@@ -251,11 +251,15 @@ async function saveRecording(canvasId: string, session: { sessionId: string }) {
     JSON.stringify(session, null, 2),
     "utf8",
   );
-  return listRecordings(canvasId);
+  // The file is already written: a failure to list the folder afterwards is not a failure to save.
+  return listRecordings(canvasId).catch(() => [] as RecordingSummary[]);
 }
 
 async function saveJudge(canvasId: string, sessionId: string, report: unknown): Promise<void> {
-  await mkdir(recordingsDir(canvasId), { recursive: true });
+  // A late Judge result must not bring back feedback for a recording or canvas that was deleted meanwhile.
+  if (!existsSync(recordingFile(canvasId, sessionId))) {
+    throw new Error("This recording was deleted, so its feedback was not saved.");
+  }
   await writeFile(judgeFile(canvasId, sessionId), JSON.stringify(report, null, 2), "utf8");
 }
 

@@ -114,7 +114,8 @@ export function EditorPage() {
     geminiKeySet: settings.geminiApiKey.trim() !== "",
     model: settings.realtimeModel,
     scope: `${canvas.activeCanvasId}:${settings.enableChatbot}`,
-    recordingWithAudio: recording.recordingHasAudio,
+    // A practice hands the microphone to Speak by suspending its own audio recording (below), so it never blocks Speak.
+    recordingWithAudio: recording.recordingHasAudio && !recording.recordingIsInterview,
     chatMicActive: chatbot.chatbotState.isListening || chatbot.chatbotState.isTranscribing,
     question: chatbot.chatbotState.interviewQuestionFull || chatbot.chatbotState.interviewQuestion,
     getElapsedMs: recording.getElapsedMs,
@@ -135,6 +136,16 @@ export function EditorPage() {
     onError: (message) => addToast({ title: "Interview", message, variant: "error" }),
   });
   const [startOpen, setStartOpen] = useState(false);
+
+  // Typed audio and Speak never share the microphone: the practice's recording pauses while a Speak session is open
+  // and resumes after it, on the same board and clock.
+  const speakOpen = liveInterview.live.status !== "idle";
+  const { suspendAudio, resumeAudio } = recording;
+  useEffect(() => {
+    if (!recording.isRecording || !recording.recordingIsInterview) return;
+    if (speakOpen) suspendAudio();
+    else resumeAudio();
+  }, [speakOpen, recording.isRecording, recording.recordingIsInterview, suspendAudio, resumeAudio]);
   const [modeRequest, setModeRequest] = useState<{ mode: "typed" | "speak"; nonce: number }>();
   const workspaceRef = useRef<HTMLElement>(null);
   const interviewActive = interview.active !== undefined;

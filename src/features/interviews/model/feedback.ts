@@ -74,13 +74,23 @@ export function hasHireCall(report: JudgeReport | null | undefined): report is J
   return Boolean(report?.decision);
 }
 
-const DIMENSION_COUNT = 8;
+// The eight dimensions of the rubric in buildJudgePrompt, by name; a report must score each exactly once.
+export const RUBRIC_DIMENSIONS = [
+  "Requirements & Scope",
+  "Problem Navigation",
+  "High-Level Architecture",
+  "Tradeoffs & Reasoning",
+  "Deep Dives",
+  "Scalability",
+  "Data & API Design",
+  "Communication",
+] as const;
 
 function parseDimensions(value: unknown): JudgeReport["dimensions"] {
-  if (!Array.isArray(value) || value.length !== DIMENSION_COUNT) {
-    throw new Error(`Invalid feedback: expected eight scored dimensions.`);
+  if (!Array.isArray(value) || value.length !== RUBRIC_DIMENSIONS.length) {
+    throw new Error("Invalid feedback: expected eight scored dimensions.");
   }
-  return value.map((item, i) => {
+  const parsed = value.map((item, i) => {
     if (!isRecord(item)) throw new Error(`Invalid feedback: dimension ${i + 1} is not an object.`);
     const name = text(item.name);
     const score = item.score;
@@ -91,8 +101,31 @@ function parseDimensions(value: unknown): JudgeReport["dimensions"] {
       throw new Error(`Invalid feedback: dimension "${name}" has no observations.`);
     }
     const observations = item.observations.map(text).filter((o) => o !== "");
+    if (observations.length === 0) throw new Error(`Invalid feedback: dimension "${name}" has no observations.`);
     return { name, score, observations } as JudgeReport["dimensions"][number];
   });
+  const missing = RUBRIC_DIMENSIONS.filter((name) => parsed.filter((d) => d.name === name).length !== 1);
+  if (missing.length > 0) throw new Error(`Invalid feedback: the eight rubric dimensions must each appear once (check ${missing[0]}).`);
+  return parsed;
+}
+
+function checkMoments(moments: unknown, where: string): void {
+  if (!Array.isArray(moments)) throw new Error(`Invalid feedback: ${where} has no moments list.`);
+  for (const m of moments) {
+    if (!isRecord(m) || typeof m.atMs !== "number" || !Number.isFinite(m.atMs) || typeof m.label !== "string") {
+      throw new Error(`Invalid feedback: a moment in ${where} is malformed.`);
+    }
+  }
+}
+
+function checkTexts(items: unknown, where: string, fields: readonly string[]): void {
+  if (!Array.isArray(items)) throw new Error(`Invalid feedback: ${where} is missing.`);
+  for (const item of items) {
+    if (!isRecord(item) || fields.some((f) => typeof item[f] !== "string")) {
+      throw new Error(`Invalid feedback: an entry in ${where} is malformed.`);
+    }
+    checkMoments(item.moments, where);
+  }
 }
 
 /**
@@ -107,9 +140,9 @@ export function assertDisplayableFeedback(report: JudgeReport): void {
   if (typeof report.overallScore !== "number" || !Number.isFinite(report.overallScore)) {
     throw new Error("Invalid feedback: no overall score.");
   }
-  if (![report.takeaways, report.doDifferently, report.keepDoing].every(Array.isArray)) {
-    throw new Error("Invalid feedback: takeaways, doDifferently or keepDoing is missing.");
-  }
+  checkTexts(report.takeaways, "takeaways", ["title", "detail"]);
+  checkTexts(report.doDifferently, "doDifferently", ["title", "whatHappened", "example", "drill"]);
+  checkTexts(report.keepDoing, "keepDoing", ["title", "detail"]);
 }
 
 type FeedbackContext = { sessionId: string; model: string; judgedAt: string; level: InterviewLevel };

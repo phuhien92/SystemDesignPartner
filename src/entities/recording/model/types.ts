@@ -100,6 +100,8 @@ export type RecordingSession = {
   kind?: "interview";
   interview?: InterviewMeta;
   transcript?: TranscriptTurn[];
+  // Session-clock spans where the microphone recording was suspended (a Speak session); audio time maps to session time through them.
+  audioGaps?: { startMs: number; endMs: number }[];
 };
 
 export type RecordingSummary = Pick<

@@ -87,19 +87,22 @@ Supports both **text and voice input**. Use the microphone button to speak your 
 
 ### ⚖️ AI Judge & Scoring
 
-Open any recording and run the **AI Judge** to get a detailed evaluation report. The judge analyzes your entire session — every drawing action, every word you said — and scores you across **7 dimensions**:
+When you end a practice, the **AI Judge** writes feedback automatically: a **hire call** for the level you chose at the start (no hire, lean no hire, lean hire or hire) with its confidence, a summary, an **overall score**, and what to keep doing and do differently, with the moments in the interview that show each point. It reads the whole interview: the drawing timeline, the final scene and a transcript of everything said. The same feedback is on the practice dashboard whenever you want to revisit it.
+
+The Judge scores **8 dimensions**, each from 1 to 5 with specific observations:
 
 | Dimension | What it evaluates |
 |---|---|
-| **Problem Understanding** | Did you clarify requirements and constraints? |
-| **High-Level Architecture** | Is the overall design sound? Major components identified? |
-| **Component Design** | Are individual components well thought out? |
-| **Data Model** | Is the data model appropriate for the problem? |
-| **Scalability** | Did you address caching, load balancing, sharding? |
-| **Communication** | Did you explain your thinking clearly and structured? |
-| **Diagram Quality** | Is the diagram organized, readable, and complete? |
+| **Requirements & Scope** | Did you clarify requirements, estimates and what is out of scope? |
+| **Problem Navigation** | Did you find the crux early and order your decisions well? |
+| **High-Level Architecture** | Is the overall design sound, with clear components and data flow? |
+| **Tradeoffs & Reasoning** | Did you compare options and justify your choices? |
+| **Deep Dives** | Did you go deep where it mattered most? |
+| **Scalability** | Did you address growth, redundancy, queues, caching and hot spots? |
+| **Data & API Design** | Is the data model and API contract sound, with failure modes considered? |
+| **Communication** | Did you explain your thinking clearly and wrap up end to end? |
 
-Each dimension gets a **1–5 score** with specific observations referencing your actual drawing and speech. The report also includes an **overall score**, top 3 strengths, and top 3 areas for improvement.
+Plain recordings (made with the record button outside a practice) keep the manual **Judge** button on their detail view, which writes the older report with strengths and improvements.
 
 <p align="center">
   <img src="./media/judge-report.gif" alt="AI Judge Report" />
@@ -174,8 +177,8 @@ Open <strong>⚙️ Settings</strong> (gear icon in the top bar) → paste your 
 <tr>
 <td><h3>2</h3></td>
 <td>
-<strong>Create a canvas</strong><br/>
-On first launch you'll be prompted to name your canvas (e.g. "Design WhatsApp"). You can create as many as you need.
+<strong>Open the dashboard</strong><br/>
+The app opens to your practice dashboard, and you do not need a canvas first: starting a practice creates its own. For free drawing, create canvases (e.g. "Design WhatsApp") from the sidebar whenever you need them.
 </td>
 </tr>
 <tr>

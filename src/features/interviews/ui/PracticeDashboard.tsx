@@ -7,7 +7,7 @@ import {
 import { Button } from "../../../shared/components/ui/button";
 import { summarizeInterviews } from "../model/summary";
 
-type ListState = { status: "loading" } | { status: "ready" } | { status: "error"; error: string };
+type ListState = { status: "loading" } | { status: "ready"; unreadable: number } | { status: "error"; error: string };
 
 type PracticeDashboardProps = {
   interviews: readonly InterviewSummary[];
@@ -97,6 +97,11 @@ export function PracticeDashboard({
                 Try again
               </Button>
             </div>
+          )}
+          {listState.status === "ready" && listState.unreadable > 0 && (
+            <p className="practice-state practice-state--error" role="alert">
+              {listState.unreadable} saved {listState.unreadable === 1 ? "folder" : "folders"} could not be read, so some interviews may be missing here. Your files are untouched.
+            </p>
           )}
           {listState.status === "ready" && interviews.length === 0 && (
             <div className="practice-empty">

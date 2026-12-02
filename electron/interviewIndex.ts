@@ -5,6 +5,8 @@ import {
   INTERVIEW_LEVELS,
   type InterviewSummary,
 } from "../src/entities/interview/model/types";
+import type { JudgeReport } from "../src/entities/recording/model/types";
+import { assertDisplayableFeedback } from "../src/features/interviews/model/feedback";
 
 async function readJson(file: string): Promise<Record<string, any> | undefined> {
   try {
@@ -35,15 +37,19 @@ async function mapLimited<T, R>(items: T[], limit: number, fn: (item: T) => Prom
  * does not hide the rest; plain recordings (no interview block) are not interviews and never listed.
  * A history folder that cannot be read throws, so the dashboard says so instead of showing an empty history.
  */
-export async function listInterviewSummaries(canvasesRoot: string): Promise<InterviewSummary[]> {
+export type InterviewList = { interviews: InterviewSummary[]; unreadable: number };
+
+export async function listInterviewSummaries(canvasesRoot: string): Promise<InterviewList> {
   let canvasIds: string[];
   try {
     canvasIds = (await readdir(canvasesRoot, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return { interviews: [], unreadable: 0 };
     throw new Error(`The saved interviews folder could not be read (${(e as Error).message}).`);
   }
 
+  // A canvas whose recordings folder cannot be read is counted, not hidden: its neighbors still list.
+  let unreadable = 0;
   const rows = await mapLimited(
     canvasIds,
     MAX_PARALLEL_READS,
@@ -52,7 +58,8 @@ export async function listInterviewSummaries(canvasesRoot: string): Promise<Inte
       let names: string[];
       try {
         names = (await readdir(dir, { withFileTypes: true })).filter((e) => e.isFile()).map((e) => e.name);
-      } catch {
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") unreadable += 1;
         return [];
       }
       const sessions = names.filter((n) => n.endsWith(".json") && !n.includes(".judge."));
@@ -71,7 +78,14 @@ export async function listInterviewSummaries(canvasesRoot: string): Promise<Inte
           const level = INTERVIEW_LEVELS.find((l) => l === meta.level);
           if (!level || (meta.mode !== "typed" && meta.mode !== "speak")) return undefined;
           const judge = await readJson(path.join(dir, `${session.sessionId}.judge.json`));
-          const decision = HIRE_DECISIONS.find((d) => d === judge?.decision);
+          // A hire call counts only if the feedback page can open the report behind it.
+          let decision: (typeof HIRE_DECISIONS)[number] | undefined;
+          try {
+            if (judge) assertDisplayableFeedback(judge as unknown as JudgeReport);
+            decision = HIRE_DECISIONS.find((d) => d === judge?.decision);
+          } catch {
+            decision = undefined;
+          }
           return {
             sessionId: session.sessionId,
             canvasId,
@@ -88,5 +102,6 @@ export async function listInterviewSummaries(canvasesRoot: string): Promise<Inte
     },
   );
 
-  return rows.flat().sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+  const interviews = rows.flat().sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+  return { interviews, unreadable };
 }

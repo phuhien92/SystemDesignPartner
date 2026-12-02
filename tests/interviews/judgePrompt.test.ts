@@ -61,6 +61,21 @@ describe("judge prompt", () => {
     expect(user.content).toContain("Created rectangle");
   });
 
+  it("gives the Judge dictated speech once and keeps narration only the audio has", () => {
+    const [, user] = buildJudgePrompt({
+      ...base,
+      kind: "interview",
+      interview: { questionTitle: "E-commerce", question: "Design an online store.", level: "Senior", mode: "typed" },
+      transcript: [{ role: "user", text: "What scale are we at?", startMs: 125_000, endMs: 125_000, source: "voice", spokenFromMs: 118_000 }],
+      transcription: [
+        { startMs: 60_000, endMs: 70_000, text: "I will start with the buyer flow." },
+        { startMs: 119_000, endMs: 124_000, text: "What scale are we at?" },
+      ],
+    });
+    expect(user.content.match(/What scale are we at\?/g)).toHaveLength(1);
+    expect(user.content).toContain("I will start with the buyer flow.");
+  });
+
   it("leaves the prompt for a plain recording as it was: old schema, no level, no transcript section", () => {
     const [system, user] = buildJudgePrompt(base);
     expect(system.content).toContain('"improvements": [string, string, ...]');

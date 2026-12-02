@@ -32,6 +32,9 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
   const turnLogRef = useRef<ChatbotMessage[]>([]);
   const epochRef = useRef(0);
   const voiceSettledRef = useRef<Promise<void>>(Promise.resolve());
+  const dictationFromRef = useRef(0);
+  // While an interview ends, no new dictation may start.
+  const captureLockedRef = useRef(false);
 
   const updateChatbotState = useCallback((updater: (prev: ChatbotState) => ChatbotState) => {
     setChatbotState((prev) => {
@@ -51,6 +54,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
         timestamp: new Date().toISOString(),
         elapsedMs: getElapsedMs?.() ?? 0,
         source,
+        ...(source === "voice" ? { spokenFromMs: Math.min(dictationFromRef.current, getElapsedMs?.() ?? 0) } : {}),
       };
 
       turnLogRef.current = [...turnLogRef.current, userMsg];
@@ -105,6 +109,8 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
   );
 
   const handleStartListening = useCallback(() => {
+    if (captureLockedRef.current) return;
+    dictationFromRef.current = getElapsedMs?.() ?? 0;
     if (!voiceInputRef.current) {
       voiceInputRef.current = new VoiceInput(settings.geminiApiKey, settings.audioModel);
     } else {
@@ -115,7 +121,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
     });
     voiceInputRef.current.startListening();
     updateChatbotState((prev) => ({ ...prev, isListening: true, voiceTranscript: "" }));
-  }, [settings, updateChatbotState]);
+  }, [settings, updateChatbotState, getElapsedMs]);
 
   const handleStopListening = useCallback(async () => {
     if (!voiceInputRef.current) return;
@@ -134,7 +140,23 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
           settle();
           await sent;
         } else {
-          updateChatbotState((prev) => ({ ...prev, voiceTranscript: "", error: "Still processing previous message" }));
+          // The interviewer is still answering the last turn: keep what was said as the candidate's next turn,
+          // and let the person send again once the reply is in.
+          const spoken: ChatbotMessage = {
+            role: "user",
+            text: text.trim(),
+            timestamp: new Date().toISOString(),
+            elapsedMs: getElapsedMs?.() ?? 0,
+            source: "voice",
+            spokenFromMs: Math.min(dictationFromRef.current, getElapsedMs?.() ?? 0),
+          };
+          turnLogRef.current = [...turnLogRef.current, spoken];
+          updateChatbotState((prev) => ({
+            ...prev,
+            messages: [...prev.messages, spoken],
+            voiceTranscript: "",
+          }));
+          onRecordCustomEvent?.("candidate_question", `[voice] ${spoken.text}`);
         }
       }
     } catch (err) {
@@ -147,10 +169,11 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
       settle();
       updateChatbotState((prev) => ({ ...prev, isTranscribing: false, voiceTranscript: "" }));
     }
-  }, [handleSend, updateChatbotState]);
+  }, [handleSend, updateChatbotState, getElapsedMs, onRecordCustomEvent]);
 
   // End stops the typed microphone and waits until what was dictated is in the log.
   const finishVoice = useCallback(async () => {
+    captureLockedRef.current = true;
     if (chatbotStateRef.current.isListening) void handleStopListening();
     await voiceSettledRef.current;
   }, [chatbotStateRef, handleStopListening]);
@@ -159,8 +182,13 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
   const beginTurnLog = useCallback(() => {
     epochRef.current += 1;
     turnLogRef.current = [];
+    captureLockedRef.current = false;
     updateChatbotState((prev) => ({ ...prev, messages: [], isThinking: false, error: undefined, errorKind: undefined }));
   }, [updateChatbotState]);
+
+  const unlockCapture = useCallback(() => {
+    captureLockedRef.current = false;
+  }, []);
 
   // Ends the log: returns every typed turn of the practice and ignores any answer that arrives later.
   const collectTurns = useCallback(() => {
@@ -197,6 +225,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
     setQuestion,
     clearMessages,
     finishVoice,
+    unlockCapture,
     beginTurnLog,
     collectTurns,
     usingChatgptPlan: settings.typedInterviewProvider === "chatgpt-plan",

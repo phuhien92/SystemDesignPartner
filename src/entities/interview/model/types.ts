@@ -14,6 +14,8 @@ export type TranscriptTurn = {
   endMs: number;
   source: TurnSource;
   interrupted?: boolean;
+  /** Dictated turns: when the candidate began speaking, so the same words in the recorded audio can be told apart. */
+  spokenFromMs?: number;
 };
 
 export type InterviewMeta = {

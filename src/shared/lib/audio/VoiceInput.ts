@@ -34,7 +34,14 @@ export class VoiceInput {
     this.apiMode = "live";
   }
 
-  async startListening(): Promise<void> {
+  private starting: Promise<void> | null = null;
+
+  startListening(): Promise<void> {
+    this.starting = this.begin();
+    return this.starting;
+  }
+
+  private async begin(): Promise<void> {
     if (this.apiMode === "live") {
       try {
         await this.startLive();
@@ -49,6 +56,8 @@ export class VoiceInput {
   }
 
   async stopAndTranscribe(): Promise<string> {
+    // Stopping while a start is still connecting would pick the wrong capture mode and leave the other one running.
+    await this.starting?.catch(() => undefined);
     if (this.activeMode === "live") {
       return this.stopLive();
     }
