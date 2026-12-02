@@ -15,6 +15,8 @@ type ChatbotPanelProps = {
   onToggle: () => void;
   onClear: () => void;
   liveInterview: LiveInterviewApi;
+  usingChatgptPlan: boolean;
+  onManageUsage: () => void;
 };
 
 function MessageBubble({ message }: { message: ChatbotMessage }) {
@@ -54,6 +56,8 @@ export function ChatbotPanel({
   onToggle,
   onClear,
   liveInterview,
+  usingChatgptPlan,
+  onManageUsage,
 }: ChatbotPanelProps) {
   const { live } = liveInterview;
   const liveActive = live.status === "live" || live.status === "connecting";
@@ -189,7 +193,25 @@ export function ChatbotPanel({
         <div ref={scrollEndRef} />
       </ScrollArea>
 
-      {state.error && <div className="chatbot-error">{state.error}</div>}
+      {state.error && (
+        <div className="chatbot-error" role="alert">
+          <span>{state.error}</span>
+          {state.errorKind === "usage-limit" && (
+            <Button type="button" size="sm" className="chatbot-manage-usage-primary" onClick={onManageUsage}>
+              Manage usage
+            </Button>
+          )}
+        </div>
+      )}
+
+      {usingChatgptPlan && (
+        <div className="chatbot-plan-note">
+          <span>Using ChatGPT plan</span>
+          <button type="button" className="chatbot-plan-link" onClick={onManageUsage}>
+            Manage usage
+          </button>
+        </div>
+      )}
 
       <div className="chatbot-input-row">
         <Button

@@ -1,3 +1,4 @@
+import type { ChatgptPlanErrorKind } from "../../chatgpt-plan/model/types";
 import type { ChatbotMessage } from "../../../shared/types";
 
 export type { ChatbotMessage };
@@ -12,4 +13,6 @@ export type ChatbotState = {
   isTranscribing: boolean;
   voiceTranscript: string;
   error?: string;
+  /** Set for ChatGPT plan failures so the panel can offer the matching action. */
+  errorKind?: ChatgptPlanErrorKind;
 };

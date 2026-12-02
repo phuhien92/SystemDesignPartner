@@ -2,6 +2,7 @@
 
 import type { RecordingSession, RecordingSummary } from "./entities/recording";
 import type { JudgeReport } from "./entities/recording";
+import type { ChatgptPlanAPI } from "./entities/chatgpt-plan/model/types";
 import type { Settings } from "./entities/settings/model/types";
 import type { CanvasMeta, CanvasIndex, ExcalidrawFile } from "./entities/canvas";
 
@@ -41,6 +42,7 @@ declare global {
         model: string,
       ) => Promise<{ ok: true; sdp: string } | { ok: false; error: string }>;
     };
+    chatgptPlanAPI: ChatgptPlanAPI;
     settingsAPI: {
       load: () => Promise<Settings>;
       save: (settings: Settings) => Promise<void>;

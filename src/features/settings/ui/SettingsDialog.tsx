@@ -12,6 +12,7 @@ import {
 } from "../../../shared/components/ui/dialog";
 import { Input } from "../../../shared/components/ui/input";
 import { OpenAiKeyField } from "./OpenAiKeyField";
+import { ChatgptPlanSection } from "./ChatgptPlanSection";
 import type { Settings, SettingsValidationError } from "../model/types";
 import { validateSettings } from "../model/types";
 
@@ -91,7 +92,7 @@ export function SettingsDialog({
             {getFieldError("openRouterApiKey") && (
               <span className="settings-field-error">{getFieldError("openRouterApiKey")}</span>
             )}
-            <span className="settings-field-hint">Used for judge, question gen, and chatbot</span>
+            <span className="settings-field-hint">Used for judge, question gen, and typed chat (unless ChatGPT plan is chosen)</span>
           </label>
           <label className="settings-field">
             Gemini API Key
@@ -109,6 +110,14 @@ export function SettingsDialog({
           </label>
           <OpenAiKeyField onChanged={onKeyChanged} />
         </section>
+
+        <ChatgptPlanSection
+          open={open}
+          provider={form.typedInterviewProvider}
+          model={form.chatgptPlanModel}
+          onProviderChange={(provider) => patch("typedInterviewProvider", provider)}
+          onModelChange={(model) => patch("chatgptPlanModel", model)}
+        />
 
         <section className="settings-section">
           <div className="settings-section-heading">

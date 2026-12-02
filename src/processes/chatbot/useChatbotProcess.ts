@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { ChatbotMessage, ChatbotState } from "../../entities/chatbot";
 import type { RecordedAction } from "../../features/recorder";
-import { askChatbot } from "../../features/chatbot";
+import { askTypedInterviewer, ChatgptPlanRouteError } from "../../features/chatbot";
 import { VoiceInput } from "../../features/chatbot";
 import type { Settings } from "../../features/settings";
 
@@ -52,15 +52,16 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
         messages: [...prev.messages, userMsg],
         isThinking: true,
         error: undefined,
+        errorKind: undefined,
         voiceTranscript: "",
       }));
 
       onRecordCustomEvent?.("candidate_question", `[${source}] ${question}`);
 
       try {
-        const response = await askChatbot(
-          settings.openRouterApiKey,
-          settings.fastModel,
+        const response = await askTypedInterviewer(
+          settings,
+          window.chatgptPlanAPI,
           current.interviewQuestionFull || current.interviewQuestion,
           [...current.messages, userMsg],
           question,
@@ -86,6 +87,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
           ...prev,
           isThinking: false,
           error: e instanceof Error ? e.message : "Failed to get response",
+          errorKind: e instanceof ChatgptPlanRouteError ? e.kind : undefined,
         }));
       }
     },
@@ -130,7 +132,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
   }, [handleSend, updateChatbotState]);
 
   const clearMessages = useCallback(() => {
-    updateChatbotState((prev) => ({ ...prev, messages: [], error: undefined }));
+    updateChatbotState((prev) => ({ ...prev, messages: [], error: undefined, errorKind: undefined }));
   }, [updateChatbotState]);
 
   const toggleOpen = useCallback(() => {
@@ -149,5 +151,6 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
     toggleOpen,
     setQuestion,
     clearMessages,
+    usingChatgptPlan: settings.typedInterviewProvider === "chatgpt-plan",
   };
 }

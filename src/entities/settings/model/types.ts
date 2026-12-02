@@ -11,6 +11,10 @@ export type Settings = {
   enableJudge: boolean;
   enableQuestionGen: boolean;
   enableChatbot: boolean;
+  /** Where typed interviewer replies are billed; "chatgpt-plan" never falls back to OpenRouter. */
+  typedInterviewProvider: "openrouter" | "chatgpt-plan";
+  /** ChatGPT model slug; empty means the first model the account lists. */
+  chatgptPlanModel: string;
 };
 
 export const defaultSettings: Settings = {
@@ -26,4 +30,6 @@ export const defaultSettings: Settings = {
   enableJudge: true,
   enableQuestionGen: true,
   enableChatbot: true,
+  typedInterviewProvider: "openrouter",
+  chatgptPlanModel: "",
 };
