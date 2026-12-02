@@ -1,11 +1,19 @@
 <p align="center">
-  <img src="./docs/logo.svg" width="128" alt="SystemDesignPartner" />
+  <img src="./docs/logo.svg" width="128" alt="" />
 </p>
 
 <h1 align="center">SystemDesignPartner</h1>
 
 <p align="center">
   <strong>AI-powered system design mock interviewer.<br/>Draw. Explain. Get scored — completely free.</strong>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/github/v/release/phuhien92/SystemDesignPartner?style=flat-square" alt="Latest Release" />
+  <img alt="TypeScript version" src="https://img.shields.io/github/package-json/dependency-version/phuhien92/SystemDesignPartner/dev/typescript">
+  <img alt="GitHub Downloads (all assets, all releases)" src="https://img.shields.io/github/downloads/phuhien92/SystemDesignPartner/total">
+  <img src="https://img.shields.io/github/stars/phuhien92/SystemDesignPartner?style=flat-square" alt="Stars" />
+  <img src="https://img.shields.io/github/license/phuhien92/SystemDesignPartner?style=flat-square" alt="License" />
 </p>
 
 <p align="center">

@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import struct
+import xml.etree.ElementTree as ET
 import zlib
 from typing import Callable, Iterable
 
@@ -21,22 +23,16 @@ pixels = bytearray(W * H * 4)
 Color = tuple[int, int, int, int]
 Point = tuple[float, float]
 
-# The mark is drawn on a 32-unit master (docs/logo.svg) centered in a 40-unit
+# The mark is read from the 32-unit master docs/logo.svg and centered in a 40-unit
 # frame so the desktop icon keeps transparent padding on every platform.
+MASTER = os.path.join(os.path.dirname(__file__), "..", "docs", "logo.svg")
 UNIT = SIZE / 40
+NONE: Color = (0, 0, 0, 0)
 PAD = 4
 
 
 def px(v: float) -> float:
     return (v + PAD) * UNIT
-
-
-FRAME: Color = (142, 124, 222, 255)
-TILE: Color = (46, 32, 94, 255)
-LINK: Color = (229, 220, 255, 255)
-NODE_A: Color = (255, 255, 255, 255)
-NODE_B: Color = (199, 182, 255, 255)
-NONE: Color = (0, 0, 0, 0)
 
 
 def clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
@@ -209,15 +205,80 @@ def write_png(path: str, width: int, height: int, rgba: bytearray) -> None:
         file.write(png_chunk(b"IEND", b""))
 
 
+def parse_color(value: str) -> Color:
+    h = value.lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), 255)
+
+
+def flatten_path(d: str) -> list[Point]:
+    """Polyline for the relative M/h/v/a commands the logo master uses (circular arcs, small, sweep 1)."""
+    tokens = re.findall(r"[MhvaZ]|-?\d*\.?\d+", d)
+    pts: list[Point] = []
+    x = y = 0.0
+    i = 0
+    while i < len(tokens):
+        cmd = tokens[i]
+        i += 1
+        if cmd == "M":
+            x, y = float(tokens[i]), float(tokens[i + 1])
+            i += 2
+            pts.append((x, y))
+        elif cmd == "h":
+            x += float(tokens[i])
+            i += 1
+            pts.append((x, y))
+        elif cmd == "v":
+            y += float(tokens[i])
+            i += 1
+            pts.append((x, y))
+        elif cmd == "a":
+            r = float(tokens[i])
+            dx, dy = float(tokens[i + 5]), float(tokens[i + 6])
+            i += 7
+            x1, y1 = x + dx, y + dy
+            mx, my = (x + x1) / 2, (y + y1) / 2
+            half = math.hypot(dx, dy) / 2
+            h = math.sqrt(max(r * r - half * half, 0))
+            ux, uy = -dy / (2 * half), dx / (2 * half)
+            for sign in (1, -1):
+                cx, cy = mx + sign * h * ux, my + sign * h * uy
+                a0 = math.atan2(y - cy, x - cx)
+                a1 = math.atan2(y1 - cy, x1 - cx)
+                delta = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi
+                if delta > 0:
+                    break
+            pts.extend(
+                (cx + r * math.cos(a0 + delta * t / 16), cy + r * math.sin(a0 + delta * t / 16)) for t in range(1, 17)
+            )
+            x, y = x1, y1
+    return pts
+
+
 def draw_mark() -> None:
-    rounded_rect(px(16), px(16), 32 * UNIT, 32 * UNIT, 9 * UNIT, TILE, FRAME, 2 * UNIT)
-
-    corner = [(18 + 4 * math.sin(t * math.pi / 2 / 12), 15 - 4 * math.cos(t * math.pi / 2 / 12)) for t in range(13)]
-    path = [(13, 11), (18, 11), *corner, (22, 18)]
-    draw_line([(px(x), px(y)) for x, y in path], 1.5 * UNIT, LINK)
-
-    rounded_rect(px(10), px(11), 8 * UNIT, 8 * UNIT, 2 * UNIT, NODE_A, NONE, 0)
-    rounded_rect(px(22), px(21), 8 * UNIT, 8 * UNIT, 2 * UNIT, NODE_B, NONE, 0)
+    root = ET.parse(MASTER).getroot()
+    for el in root:
+        tag = el.tag.split("}")[1]
+        fill = el.get("fill", "none")
+        stroke = el.get("stroke", "none")
+        sw = float(el.get("stroke-width", "0"))
+        if tag == "rect":
+            x, y, w, h = (float(el.get(k)) for k in ("x", "y", "width", "height"))
+            rx = float(el.get("rx", "0"))
+            # SVG strokes straddle the edge; rounded_rect strokes inward from the outer edge.
+            rounded_rect(
+                px(x + w / 2),
+                px(y + h / 2),
+                (w + sw) * UNIT,
+                (h + sw) * UNIT,
+                (rx + sw / 2) * UNIT,
+                parse_color(fill) if fill != "none" else NONE,
+                parse_color(stroke) if stroke != "none" else NONE,
+                sw * UNIT,
+            )
+        elif tag == "path":
+            draw_line([(px(a), px(b)) for a, b in flatten_path(el.get("d"))], sw / 2 * UNIT, parse_color(stroke))
 
 
 def main() -> None:
