@@ -103,6 +103,7 @@ export function EditorPage() {
     model: settings.realtimeModel,
     scope: `${canvas.activeCanvasId}:${settings.enableChatbot}`,
     recordingWithAudio: recording.recordingHasAudio,
+    chatMicActive: chatbot.chatbotState.isListening || chatbot.chatbotState.isTranscribing,
     question: chatbot.chatbotState.interviewQuestionFull || chatbot.chatbotState.interviewQuestion,
   });
 
