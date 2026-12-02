@@ -1,10 +1,10 @@
 # CLAUDE.md
 
-Instructions for Claude when working on the SystemDesign.ai codebase.
+Instructions for Claude when working on the SystemDesignPartner codebase.
 
 ## Project Overview
 
-SystemDesign.ai is an Electron desktop app for practicing system design interviews. Users draw architecture diagrams on an Excalidraw canvas, record their sessions (drawing + audio), interact with an AI interviewer chatbot, and receive AI-powered evaluations.
+SystemDesignPartner is an Electron desktop app for practicing system design interviews. Users draw architecture diagrams on an Excalidraw canvas, record their sessions (drawing + audio), interact with an AI interviewer chatbot, and receive AI-powered evaluations.
 
 ## Tech Stack
 

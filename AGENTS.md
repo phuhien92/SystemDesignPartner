@@ -2,7 +2,7 @@
 
 ## Project
 
-SystemDesign.ai — an Electron + React + TypeScript desktop app for system design interview practice. Users draw on an Excalidraw canvas, record sessions with audio, chat with an AI interviewer, and get AI-scored evaluations.
+SystemDesignPartner — an Electron + React + TypeScript desktop app for system design interview practice. Users draw on an Excalidraw canvas, record sessions with audio, chat with an AI interviewer, and get AI-scored evaluations.
 
 ## Stack
 
