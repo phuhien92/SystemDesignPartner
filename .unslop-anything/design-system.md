@@ -2,7 +2,7 @@
 
 SystemDesignPartner is a desk tool for system design interview practice. The canvas is the product. Everything around it is quiet.
 
-`src/styles.css` still contains the old gradient, Inter, blur, and glow. Do not copy those. Do not restyle existing screens unless the task asks for it. New and changed UI follows this file.
+`src/styles.css` uses these roles. Do not add a gradient, blur, or glow back.
 
 ## Color
 
@@ -20,7 +20,7 @@ Use the roles in `:root` and `:root[data-theme="light"]`. Dark is its own palett
 
 One accent, called ink. It is a deep blue-green, the color of old drafting ink, not a bright green and not a blue link. Color marks state: selected, recording, destructive. It does not decorate headings, buttons, or icons.
 
-The mark is the same linked nodes: field `#1B3A36`, stroke `#3E6B64`, second node `#D5E4DF`. No purple anywhere, including the logo.
+The mark is an isometric cube on an ink tile `#1B3A36`, drawn in `#D5E4DF`, with a paper node `#F4F8F7` at the center. No purple, no glow.
 
 Do not add a gradient, gradient text, a glow shadow, `backdrop-filter`, a tinted square behind an icon, or a colored dot with no word.
 

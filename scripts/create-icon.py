@@ -218,7 +218,7 @@ def parse_color(value: str) -> Color:
 
 
 def flatten_path(d: str) -> list[Point]:
-    """Polyline for the logo master's path: absolute M, then relative h/v and circular `a r r 0 0 1 dx dy` arcs."""
+    """Polyline for the logo master's path: M, L/l, relative h/v, and circular `a r r 0 0 1 dx dy` arcs."""
     tokens = re.findall(r"[A-Za-z]|-?\d*\.?\d+", d)
     if "".join(tokens) != re.sub(r"[\s,]", "", d):
         raise ValueError(f"unsupported path data: {d!r}")
@@ -239,6 +239,15 @@ def flatten_path(d: str) -> list[Point]:
         elif cmd == "v":
             y += float(tokens[i])
             i += 1
+            pts.append((x, y))
+        elif cmd == "L":
+            x, y = float(tokens[i]), float(tokens[i + 1])
+            i += 2
+            pts.append((x, y))
+        elif cmd == "l":
+            x += float(tokens[i])
+            y += float(tokens[i + 1])
+            i += 2
             pts.append((x, y))
         elif cmd == "a":
             rx, ry, rot, large, sweep = (float(t) for t in tokens[i : i + 5])

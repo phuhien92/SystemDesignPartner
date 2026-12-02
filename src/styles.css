@@ -1,11 +1,10 @@
-/* UI rules: .unslop-anything/design-system.md. Do not copy the gradient, Inter, blur, or glow below. */
+/* UI rules: .unslop-anything/design-system.md */
 
 :root {
   color-scheme: dark;
   color: hsl(var(--foreground));
   background: hsl(var(--background));
-  font-family:
-    "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -29,11 +28,10 @@
   --destructive-foreground: 0 100% 83%;
   --border: 240 6% 29%;
   --input: 0 0% 18%;
-  --ring: 243 64% 63%;
-  --radius: 0.5rem;
-  --gradient-accent: linear-gradient(135deg, #7c3aed, #0891b2);
-  --gradient-brand-name: linear-gradient(90deg, #b4a3ff, #5ee0f5);
-  --brand-glow: #7c8cff;
+  --ring: 161 8% 86%;
+  --ink: #d5e4df;
+  --ink-foreground: #1b3a36;
+  --radius: 6px;
 }
 
 :root[data-theme="light"] {
@@ -57,8 +55,9 @@
   --destructive-foreground: 0 0% 100%;
   --border: 240 8% 82%;
   --input: 240 8% 80%;
-  --ring: 243 64% 56%;
-  --gradient-brand-name: linear-gradient(90deg, #6d28d9, #0e7490);
+  --ring: 172 37% 17%;
+  --ink: #1b3a36;
+  --ink-foreground: #fff;
 }
 
 * {
@@ -112,9 +111,7 @@ button {
   gap: 10px;
   padding: 7px 10px;
   border-bottom: 1px solid hsl(var(--border) / 0.6);
-  background: hsl(var(--background) / 0.92);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 1px 0 hsl(var(--border) / 0.15), 0 4px 16px rgb(0 0 0 / 0.08);
+  background: hsl(var(--background));
 }
 
 .brand {
@@ -136,13 +133,9 @@ button {
 }
 
 .brand h1 {
-  background: var(--gradient-brand-name);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: hsl(var(--foreground));
   font-size: 14px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-weight: 600;
 }
 
 .brand p {
@@ -153,8 +146,6 @@ button {
 
 .brand-mark {
   flex: 0 0 auto;
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--brand-glow) 80%, transparent))
-    drop-shadow(0 0 10px color-mix(in srgb, var(--brand-glow) 40%, transparent));
 }
 
 .collapse-button {
@@ -222,9 +213,7 @@ button {
   border-radius: 0;
   color: hsl(var(--muted-foreground));
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 600;
 }
 
 .sidebar-section-bar {
@@ -358,7 +347,6 @@ button {
 
 .canvas-row:hover {
   background: hsl(var(--accent));
-  transform: translateX(2px);
 }
 
 .canvas-row.active {
@@ -454,7 +442,6 @@ button {
 
 .recording-row:hover {
   background: hsl(var(--accent));
-  transform: translateX(2px);
 }
 
 .recording-icon {
@@ -534,6 +521,31 @@ button {
   border-radius: 0;
   background: hsl(var(--background));
   box-shadow: none;
+  --color-primary: #1b3a36;
+  --color-primary-darker: #16312d;
+  --color-primary-darkest: #0f2421;
+  --color-primary-light: #e5f0ed;
+  --color-primary-light-darker: #d5e4df;
+  --color-primary-hover: #244e48;
+  --color-selection: #1b3a36;
+  --color-brand-hover: #244e48;
+  --color-brand-active: #0f2421;
+  --color-on-primary-container: #0f2421;
+  --color-surface-primary-container: #e5f0ed;
+}
+
+.canvas-host > .excalidraw.theme--dark {
+  --color-primary: #d5e4df;
+  --color-primary-darker: #e7f2ef;
+  --color-primary-darkest: #f4f8f7;
+  --color-primary-light: #243f3b;
+  --color-primary-light-darker: #1b3a36;
+  --color-primary-hover: #c5d9d3;
+  --color-selection: #8fb3a8;
+  --color-brand-hover: #e7f2ef;
+  --color-brand-active: #f4f8f7;
+  --color-on-primary-container: #e7f2ef;
+  --color-surface-primary-container: #243f3b;
 }
 
 .center-state {
@@ -619,21 +631,15 @@ button {
   height: 34px;
   padding: 3px;
   border: 1px solid hsl(var(--border) / 0.4);
-  border-radius: 0.5rem;
-  background: hsl(var(--card) / 0.85);
-  backdrop-filter: blur(10px);
-  box-shadow:
-    0 0 3.127px rgb(0 0 0 / 0.08),
-    0 7px 14px rgb(0 0 0 / 0.05);
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  box-shadow: none;
   transition: box-shadow 200ms ease, border-color 200ms ease;
 }
 
 .recording-control-strip.recording {
-  border-color: hsl(0 80% 55% / 0.25);
-  box-shadow:
-    0 0 3.127px rgb(0 0 0 / 0.08),
-    0 7px 14px rgb(0 0 0 / 0.05),
-    0 0 16px rgb(250 82 82 / 0.06);
+  border-color: #fa5252;
+  box-shadow: none;
 }
 
 .metric-pill {
@@ -924,7 +930,6 @@ button {
   inset: 0;
   z-index: 50;
   background: hsl(var(--background) / 0.72);
-  backdrop-filter: blur(4px);
   animation: dialog-overlay-in 200ms ease;
 }
 
@@ -1162,8 +1167,7 @@ button {
   overflow: hidden;
   border: 1px solid hsl(var(--border) / 0.5);
   border-radius: 1rem;
-  background: hsl(var(--card) / 0.92);
-  backdrop-filter: blur(20px);
+  background: hsl(var(--card));
   padding: 0;
   box-shadow:
     0 0 0 1px hsl(var(--border) / 0.1),
@@ -1256,9 +1260,7 @@ button {
   margin: 0 0 5px;
   color: hsl(var(--muted-foreground));
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
 }
 
 
@@ -1505,15 +1507,18 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+  transition: border-color 150ms ease;
   outline: none;
   flex-shrink: 0;
 }
 
 .header-snapshot-thumbnail:hover {
   border-color: hsl(var(--ring) / 0.6);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
-  transform: scale(1.04);
+}
+
+.header-snapshot-thumbnail:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
 }
 
 .header-snapshot-thumbnail .snapshot-img {
@@ -1544,7 +1549,6 @@ button {
   bottom: 3px;
   right: 3px;
   background: hsl(var(--background) / 0.85);
-  backdrop-filter: blur(4px);
   color: hsl(var(--foreground));
   padding: 1px 4px;
   border-radius: 4px;
@@ -1578,7 +1582,6 @@ button {
 .snapshot-view-overlay.ui-dialog-overlay {
   z-index: 60;
   background: hsl(var(--background) / 0.88);
-  backdrop-filter: blur(16px);
 }
 
 .snapshot-view-dialog.ui-dialog-content {
@@ -1588,8 +1591,7 @@ button {
   overflow: hidden;
   border: 1px solid hsl(var(--border) / 0.5);
   border-radius: 1rem;
-  background: hsl(var(--card) / 0.94);
-  backdrop-filter: blur(20px);
+  background: hsl(var(--card));
   padding: 24px;
   box-shadow:
     0 0 0 1px hsl(var(--border) / 0.1),
@@ -1674,7 +1676,6 @@ button {
 .judge-report-overlay.ui-dialog-overlay {
   z-index: 60;
   background: hsl(var(--background) / 0.88);
-  backdrop-filter: blur(16px);
 }
 
 .judge-report.ui-dialog-content {
@@ -1982,6 +1983,7 @@ button {
   .ui-dialog-overlay,
   .ui-dialog-content,
   .chatbot-fab,
+  .speak-orb,
   .chatbot-fab-badge,
   .event-log-item,
   .judge-dimension,
@@ -2139,7 +2141,6 @@ button {
 }
 
 .audio-player-play.ui-button--size-icon:hover {
-  transform: scale(1.06);
   background: hsl(var(--accent));
   border-color: hsl(var(--ring) / 0.4);
 }
@@ -2160,7 +2161,6 @@ button {
 }
 
 .audio-player-download.ui-button--size-icon:hover {
-  transform: scale(1.06);
   color: hsl(var(--foreground));
   border-color: hsl(var(--border));
 }
@@ -2197,13 +2197,11 @@ button {
   border: 2px solid hsl(var(--background));
   margin-top: -4px;
   cursor: pointer;
-  box-shadow: 0 0 4px hsl(var(--ring) / 0.3);
-  transition: transform 150ms ease, box-shadow 150ms ease;
+  transition: background-color 150ms ease;
 }
 
 .audio-player-progress:hover::-webkit-slider-thumb {
-  transform: scale(1.3);
-  box-shadow: 0 0 8px hsl(var(--ring) / 0.5);
+  background: var(--ink);
 }
 
 .audio-player-progress::-moz-range-track {
@@ -2219,13 +2217,10 @@ button {
   background: hsl(var(--ring));
   border: 2px solid hsl(var(--background));
   cursor: pointer;
-  box-shadow: 0 0 4px hsl(var(--ring) / 0.3);
-  transition: transform 150ms ease, box-shadow 150ms ease;
 }
 
 .audio-player-progress:hover::-moz-range-thumb {
-  transform: scale(1.3);
-  box-shadow: 0 0 8px hsl(var(--ring) / 0.5);
+  background: var(--ink);
 }
 
 .audio-player-time {
@@ -2269,31 +2264,33 @@ button {
   position: absolute;
   bottom: 16px;
   right: 16px;
-  width: 52px;
-  height: 52px;
-  border-radius: 999px;
-  background: var(--gradient-accent);
-  color: white;
-  box-shadow:
-    0 4px 14px rgb(0 0 0 / 0.3),
-    0 0 20px hsl(243 64% 63% / 0.15);
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--ink-foreground);
+  box-shadow: none;
   cursor: pointer;
   z-index: 10;
   border: none;
-  transition: transform 200ms ease, box-shadow 200ms ease;
+  transition: background-color 150ms ease, color 150ms ease;
   display: grid;
   place-items: center;
 }
 
 .chatbot-fab:hover {
-  transform: scale(1.08);
-  box-shadow:
-    0 6px 20px rgb(0 0 0 / 0.35),
-    0 0 28px hsl(243 64% 63% / 0.2);
+  background: var(--ink);
+  color: var(--ink-foreground);
+  filter: brightness(1.08);
 }
 
 .chatbot-fab:active {
-  transform: scale(0.95);
+  filter: brightness(0.94);
+}
+
+.chatbot-fab:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
 }
 
 .chatbot-fab-badge {
@@ -2403,14 +2400,8 @@ button {
   border-radius: 14px;
   font-size: 13px;
   line-height: 1.5;
-  animation: chatbot-message-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
   display: flex;
   flex-direction: column;
-  transition: transform 150ms ease;
-}
-
-.chatbot-message:hover {
-  transform: translateY(-1px);
 }
 
 .chatbot-message--user {
@@ -2432,10 +2423,8 @@ button {
 .chatbot-message-label {
   font-size: 10px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
   margin-bottom: 4px;
-  opacity: 0.7;
+  color: hsl(var(--muted-foreground));
 }
 
 .chatbot-message--assistant .chatbot-message-label {
@@ -2543,15 +2532,14 @@ button {
   width: 34px;
   height: 34px;
   flex: 0 0 auto;
-  background: var(--gradient-accent);
-  color: white;
+  background: var(--ink);
+  color: var(--ink-foreground);
   border-radius: calc(var(--radius) - 2px);
-  transition: transform 150ms ease, box-shadow 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .chatbot-send-button:hover:not(:disabled) {
-  transform: scale(1.05);
-  box-shadow: 0 2px 8px hsl(243 64% 63% / 0.3);
+  filter: brightness(1.08);
 }
 
 .chatbot-send-button:disabled {
@@ -2867,7 +2855,7 @@ button {
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: hsl(var(--background));
   border: 1px solid hsl(var(--border));
 }
@@ -2894,11 +2882,10 @@ button {
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: 14px;
-  color: #cfd3e0;
-  background: linear-gradient(160deg, #0c1220, #05060a);
-  border: 1px solid #23304d;
-  box-shadow: 0 0 28px rgba(59, 130, 246, 0.18);
+  border-radius: var(--radius);
+  color: hsl(var(--card-foreground));
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
 }
 
 .speak-captions-head {
@@ -2940,39 +2927,36 @@ button {
   flex: none;
   width: 64px;
   height: 64px;
-  border: 0;
+  border: 2px solid transparent;
   border-radius: 50%;
   padding: 0;
   cursor: pointer;
-  background: radial-gradient(circle at 35% 30%, #fff 0, #c4b5fd 18%, #8b5cf6 55%, #4c1d95 100%);
-  transition: box-shadow var(--dur-slow, 0.5s), transform var(--dur-slow, 0.5s), filter var(--dur-slow, 0.5s);
+  background: var(--ink);
+  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
 }
 
 .speak-orb:disabled {
   cursor: default;
 }
 
+.speak-orb:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 3px;
+}
+
 .speak-orb[data-state="off"],
 .speak-orb[data-state="connecting"],
 .speak-orb[data-state="muted"] {
-  box-shadow: 0 0 14px 2px rgba(139, 92, 246, 0.25);
-  filter: saturate(0.5) brightness(0.7);
-  transform: scale(0.92);
+  opacity: 0.55;
 }
 
 .speak-orb[data-state="listening"] {
-  box-shadow: 0 0 30px 8px rgba(59, 130, 246, 0.55);
+  border-color: #fa5252;
 }
 
-.speak-orb[data-state="interviewer"] {
-  box-shadow: 0 0 54px 18px rgba(236, 72, 153, 0.55);
-  transform: scale(1.14);
-}
-
+.speak-orb[data-state="interviewer"],
 .speak-orb[data-state="you"] {
-  box-shadow: 0 0 40px 12px rgba(139, 92, 246, 0.7);
-  filter: brightness(1.25);
-  transform: scale(1.04);
+  border-color: var(--ink-foreground);
 }
 
 .speak-caption--cut {

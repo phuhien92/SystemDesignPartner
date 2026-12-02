@@ -1,4 +1,4 @@
-import { Circle, Loader2, Moon, Pause, Scale, Sparkles, Square, Sun, Timer } from "lucide-react";
+import { Circle, CircleHelp, Loader2, Moon, Pause, Scale, Square, Sun, Timer } from "lucide-react";
 import type { CanvasTheme } from "../../entities/canvas";
 import type { JudgeStatus } from "../../features/judge";
 import type { QuestionGenStatus } from "../../features/questions";
@@ -87,7 +87,7 @@ export function Toolbar({
             {questionGenStatus.state === "generating" ? (
               <Loader2 aria-hidden="true" size={14} className="judge-button-running" />
             ) : (
-              <Sparkles aria-hidden="true" size={14} />
+              <CircleHelp aria-hidden="true" size={14} />
             )}
           </Button>
         </div>

@@ -66,7 +66,7 @@ The `Recorder` class (`src/recorder/Recorder.ts`) captures canvas changes by dif
 - **Type imports** — use `import type` for type-only imports
 - **Functional React** — no class components, hooks only
 - **State in App.tsx** — main application state lives in `AppContent`, not in a state management library
-- **CSS** — all styles in `src/styles.css`, no CSS modules or CSS-in-JS. UI follows `.unslop-anything/design-system.md`. Do not add a second palette, font, radius, or the old gradient, blur, and glow still in that file
+- **CSS** — all styles in `src/styles.css`, no CSS modules or CSS-in-JS. UI follows `.unslop-anything/design-system.md`. Do not add a second palette, font, or radius.
 - **No utility libraries** — no lodash, no axios. Uses native `fetch`, `crypto.randomUUID()`, etc.
 
 ## Commands
