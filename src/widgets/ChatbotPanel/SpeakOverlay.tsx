@@ -3,17 +3,8 @@ import { ChevronDown, ChevronUp, Keyboard, Mic, MicOff, PhoneOff, SendHorizontal
 import { Button } from "../../shared/components/ui/button";
 import { Input } from "../../shared/components/ui/input";
 import type { LiveInterviewApi } from "../../processes/chatbot/useLiveInterview";
-
-type OrbState = "off" | "connecting" | "listening" | "interviewer" | "you" | "muted";
-
-function orbState(live: LiveInterviewApi["live"]): OrbState {
-  if (live.status === "idle" || live.status === "consent") return "off";
-  if (live.status === "connecting") return "connecting";
-  if (live.muted) return "muted";
-  if (live.interviewerSpeaking) return "interviewer";
-  if (live.candidateSpeaking) return "you";
-  return "listening";
-}
+import { orbState, type OrbState } from "../../shared/lib/orb/orbState";
+import { OrbEyes } from "./OrbEyes";
 
 const ORB_LABEL: Record<OrbState, string> = {
   off: "Not started",
@@ -21,14 +12,15 @@ const ORB_LABEL: Record<OrbState, string> = {
   listening: "Listening…",
   interviewer: "Interviewer speaking",
   you: "You are speaking",
+  thinking: "Thinking…",
   muted: "Muted",
 };
 
-type Props = { liveInterview: LiveInterviewApi; question: string };
+type Props = { liveInterview: LiveInterviewApi; question: string; canvasEditedAt: number };
 
 // The spoken interview: the interviewer is the glowing orb at the bottom right of the
 // canvas, with a captions card beside it. Captions live only in memory.
-export function SpeakOverlay({ liveInterview, question }: Props) {
+export function SpeakOverlay({ liveInterview, question, canvasEditedAt }: Props) {
   const { live, startBlockedReason, provider } = liveInterview;
   const rootRef = useRef<HTMLDivElement>(null);
   const captionsEndRef = useRef<HTMLDivElement>(null);
@@ -283,7 +275,9 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
         aria-label={`Interviewer: ${ORB_LABEL[state]}`}
         onClick={orbClick}
         disabled={live.status === "idle" ? !!startBlockedReason : true}
-      />
+      >
+        <OrbEyes state={state} active={active} canvasEditedAt={canvasEditedAt} />
+      </button>
     </div>
   );
 }

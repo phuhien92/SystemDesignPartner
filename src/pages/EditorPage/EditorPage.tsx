@@ -151,9 +151,19 @@ export function EditorPage() {
     };
   }, [addToast]);
 
+  // Excalidraw also reports selection and scroll; only a changed element version counts as an edit for the orb.
+  const [canvasEditedAt, setCanvasEditedAt] = useState(0);
+  const sceneFingerprintRef = useRef<string | null>(null);
+  useEffect(() => {
+    sceneFingerprintRef.current = null;
+  }, [canvas.activeCanvasId]);
+
   const handleSceneChange = useCallback(
     (elements: readonly ExcalidrawElementData[], appState: Record<string, unknown>, files: Record<string, unknown>) => {
       canvas.handleSceneChange(elements, appState, files);
+      const fingerprint = elements.map((e) => `${e.id}:${(e as { version?: number }).version ?? 0}`).join(",");
+      if (sceneFingerprintRef.current !== null && sceneFingerprintRef.current !== fingerprint) setCanvasEditedAt(Date.now());
+      sceneFingerprintRef.current = fingerprint;
       recording.recordChange(canvas.sceneRef.current);
     },
     [canvas.handleSceneChange, recording.recordChange],
@@ -338,6 +348,7 @@ export function EditorPage() {
               liveInterview={liveInterview}
               usingChatgptPlan={chatbot.usingChatgptPlan}
               onManageUsage={() => void window.chatgptPlanAPI.openManageUsage()}
+              canvasEditedAt={canvasEditedAt}
             />
           )}
         </section>

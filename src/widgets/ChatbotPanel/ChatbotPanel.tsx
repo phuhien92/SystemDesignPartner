@@ -17,6 +17,7 @@ type ChatbotPanelProps = {
   liveInterview: LiveInterviewApi;
   usingChatgptPlan: boolean;
   onManageUsage: () => void;
+  canvasEditedAt: number;
 };
 
 function MessageBubble({ message }: { message: ChatbotMessage }) {
@@ -58,6 +59,7 @@ export function ChatbotPanel({
   liveInterview,
   usingChatgptPlan,
   onManageUsage,
+  canvasEditedAt,
 }: ChatbotPanelProps) {
   const { live } = liveInterview;
   const liveActive = live.status === "live" || live.status === "connecting";
@@ -131,7 +133,7 @@ export function ChatbotPanel({
             <X size={15} />
           </Button>
         </div>
-        <SpeakOverlay liveInterview={liveInterview} question={state.interviewQuestionFull || state.interviewQuestion} />
+        <SpeakOverlay liveInterview={liveInterview} question={state.interviewQuestionFull || state.interviewQuestion} canvasEditedAt={canvasEditedAt} />
       </>
     );
   }

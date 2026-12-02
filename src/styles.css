@@ -2927,12 +2927,13 @@ button {
   flex: none;
   width: 64px;
   height: 64px;
-  border: 2px solid transparent;
+  position: relative;
+  border: 2px solid #3e6b64;
   border-radius: 50%;
   padding: 0;
   cursor: pointer;
-  background: var(--ink);
-  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+  background: #1b3a36;
+  transition: opacity 150ms ease;
 }
 
 .speak-orb:disabled {
@@ -2944,19 +2945,25 @@ button {
   outline-offset: 3px;
 }
 
-.speak-orb[data-state="off"],
-.speak-orb[data-state="connecting"],
 .speak-orb[data-state="muted"] {
   opacity: 0.55;
 }
 
-.speak-orb[data-state="listening"] {
-  border-color: #fa5252;
+/* Fills the whole 64px orb, border included, so the 64-unit viewBox maps one unit to one pixel. */
+.speak-orb-eyes {
+  position: absolute;
+  inset: -2px;
+  width: 64px;
+  height: 64px;
+  fill: #d5e4df;
+  pointer-events: none;
 }
 
-.speak-orb[data-state="interviewer"],
-.speak-orb[data-state="you"] {
-  border-color: var(--ink-foreground);
+.speak-orb-eyes path {
+  fill: none;
+  stroke: #d5e4df;
+  stroke-width: 3.2;
+  stroke-linecap: round;
 }
 
 .speak-caption--cut {
