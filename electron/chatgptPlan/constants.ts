@@ -29,6 +29,6 @@ export const REQUESTED_SCOPES = [
 
 // Shown to the person on OpenAI's consent screen and must stay identical across
 // installations; update it only when the shipped product name changes.
-export const AGENT_NAME_HINT = "SystemDesign.ai";
+export const AGENT_NAME_HINT = "SystemDesignPartner";
 
 export const CALLBACK_PATH = "/auth/callback";

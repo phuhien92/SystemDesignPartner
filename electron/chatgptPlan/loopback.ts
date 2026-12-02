@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { CALLBACK_PATH } from "./constants";
+import { AGENT_NAME_HINT, CALLBACK_PATH } from "./constants";
 
 export type LoopbackListener = {
   redirectUri: string;
@@ -11,7 +11,7 @@ export type LoopbackListener = {
 
 const DONE_PAGE = `<!doctype html><meta charset="utf-8"><title>Signed in</title>
 <body style="font-family:system-ui;padding:3rem;text-align:center">
-<h1>You can close this tab</h1><p>Return to SystemDesign.ai to continue.</p></body>`;
+<h1>You can close this tab</h1><p>Return to ${AGENT_NAME_HINT} to continue.</p></body>`;
 
 // Binds 127.0.0.1 (never "localhost") because OpenAI matches the redirect URI
 // exactly and only the port may vary between attempts.

@@ -24,7 +24,7 @@ describe("authorization request", () => {
 
     expect(`${url.origin}${url.pathname}`).toBe(h.fake.endpoints.authorizeUrl);
     expect(p.get("client_id")).toBe("dynamic_agent_client");
-    expect(p.get("agent_name_hint")).toBe("SystemDesign.ai");
+    expect(p.get("agent_name_hint")).toBe("SystemDesignPartner");
     expect(p.get("ext_agent_host_id")).toBe(state.hostId);
     expect(state.hostId).toMatch(/^urn:uuid:[0-9a-f-]{36}$/);
     expect(p.get("response_type")).toBe("code");
