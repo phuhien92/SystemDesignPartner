@@ -113,13 +113,15 @@ This is a practice interview for the ${interview.level} level. The level only se
 Give a hire call for ${interview.level}: one of "no_hire", "lean_no_hire", "lean_hire", "hire", and your confidence ("low", "medium" or "high"). Base it on the evidence in the transcript, the timeline and the final scene, and say in the summary what decided it.
 Write times as "mm:ss" on the session clock shown in the transcript and timeline. Never invent a link, article or source.
 
+Score each of the eight dimensions exactly once, named exactly as written in the schema below.
+
 Respond in valid JSON matching this schema (and nothing else):
 {
   "decision": "no_hire" | "lean_no_hire" | "lean_hire" | "hire",
   "confidence": "low" | "medium" | "high",
   "summary": string,
   "dimensions": [
-    { "name": string, "score": number, "observations": [string, string, ...] }
+    { "name": "Requirements & Scope" | "Problem Navigation" | "High-Level Architecture" | "Tradeoffs & Reasoning" | "Deep Dives" | "Scalability" | "Data & API Design" | "Communication", "score": number, "observations": [string, string, ...] }
   ],
   "overallScore": number,
   "takeaways": [

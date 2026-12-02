@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RecordingSession } from "../../src/entities/recording/model/types";
 import { buildJudgePrompt } from "../../src/features/judge/api/buildJudgePrompt";
+import { RUBRIC_DIMENSIONS } from "../../src/features/interviews/model/feedback";
 
 // Intent source: approved SYST-34 piece 2 - the feedback prompt names the level chosen at start and gets the
 // full transcript as its own section; the rubric text and old (plain recording) prompts stay as they were.
@@ -59,6 +60,17 @@ describe("judge prompt", () => {
     expect(system.content).not.toContain("Write each improvement as one string");
     expect(user.content.match(/Who are the users\?/g)).toHaveLength(1);
     expect(user.content).toContain("Created rectangle");
+  });
+
+  it("spells every dimension name the parser requires in the interview answer format", () => {
+    const [system] = buildJudgePrompt({
+      ...base,
+      kind: "interview",
+      interview: { questionTitle: "E-commerce", question: "Design an online store.", level: "Senior", mode: "typed" },
+      transcript: [],
+    });
+    const schema = system.content.slice(system.content.indexOf("Respond in valid JSON"));
+    for (const name of RUBRIC_DIMENSIONS) expect(schema).toContain(`"${name}"`);
   });
 
   it("gives the Judge dictated speech once and keeps narration only the audio has", () => {

@@ -325,6 +325,8 @@ export function RecordingDetail({
   }
 
   const events = session.events;
+  // The audio file holds only recorded time; the session duration also counts the spans suspended for Speak.
+  const audioDurationMs = session.durationMs - (session.audioGaps ?? []).reduce((sum, g) => sum + (g.endMs - g.startMs), 0);
 
   const eventsWithElapsed = useMemo(() => {
     const startedAtMs = new Date(session.startedAt).getTime();
@@ -509,7 +511,7 @@ export function RecordingDetail({
 
         <div className="recording-detail-body">
 
-          {audioUrl && <AudioPlayer audioUrl={audioUrl} onTimeUpdate={setCurrentTime} duration={session.durationMs} />}
+          {audioUrl && <AudioPlayer audioUrl={audioUrl} onTimeUpdate={setCurrentTime} duration={audioDurationMs} />}
 
           <section className="event-section">
             <h3>
