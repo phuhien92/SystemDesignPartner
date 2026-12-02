@@ -2955,14 +2955,12 @@ button {
   inset: -2px;
   width: 64px;
   height: 64px;
-  fill: #d5e4df;
   pointer-events: none;
 }
 
 .speak-orb-eyes path {
   fill: none;
   stroke: #d5e4df;
-  stroke-width: 3.2;
   stroke-linecap: round;
 }
 

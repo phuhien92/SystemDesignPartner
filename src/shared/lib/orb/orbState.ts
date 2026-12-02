@@ -18,7 +18,7 @@ export function orbState(live: OrbInput): OrbState {
   return "listening";
 }
 
-// awaitingReply covers the time after the candidate stops and before reply audio starts.
+// A wait for the reply starts when a turn is accepted and ends when reply audio or new speech begins.
 export type AwaitingEvent =
   | "candidate-stopped"
   | "push-released"
@@ -28,24 +28,43 @@ export type AwaitingEvent =
   | "candidate-started"
   | "muted"
   | "reply-stopped"
-  | "ended"
-  | "timeout";
+  | "ended";
 
 export const AWAITING_REPLY_CAP_MS = 10_000;
 
-export function awaitingReplyAfter(event: AwaitingEvent): boolean {
+export type AwaitingContext = {
+  live: boolean;
+  muted: boolean;
+  mode: "auto" | "push";
+  // The push was held long enough for the provider to send it as a turn.
+  pushAccepted: boolean;
+};
+
+// The time the current wait began, or null when none is pending. Every new wait gets its own start,
+// so its 10 s deadline never inherits an earlier one.
+export function awaitingSinceAfter(
+  prev: number | null,
+  event: AwaitingEvent,
+  now: number,
+  ctx: AwaitingContext,
+): number | null {
   switch (event) {
-    case "candidate-stopped":
-    case "push-released":
-    case "typed-line":
     case "went-live":
-      return true;
-    case "interviewer-started":
-    case "candidate-started":
-    case "muted":
-    case "reply-stopped":
-    case "ended":
-    case "timeout":
-      return false;
+      return now;
+    case "typed-line":
+      return ctx.live ? now : null;
+    case "push-released":
+      return ctx.live && !ctx.muted && ctx.pushAccepted ? now : prev;
+    case "candidate-stopped":
+      // In push mode the release, not the voice detector, decides the turn.
+      if (!ctx.live || ctx.muted) return null;
+      return ctx.mode === "auto" ? now : prev;
+    default:
+      return null;
   }
+}
+
+// The timer set for one wait fires with that wait's start; a newer wait is left alone.
+export function awaitingSinceAtDeadline(current: number | null, firedFor: number): number | null {
+  return current === firedFor ? null : current;
 }

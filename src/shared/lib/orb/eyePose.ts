@@ -40,16 +40,18 @@ export const BLINK_GAP: Partial<Record<OrbState, { gap: [number, number]; ms: nu
   you: { gap: [4000, 6000], ms: SLOW_BLINK_MS },
 };
 
-// reduced: cuts only, so loops sit on their first frame and nothing follows the canvas.
+// reduced: loops sit on their first frame, so nothing nods, drifts or sweeps; the drawing glance still
+// applies, as an instant cut.
 export function eyePose(state: OrbState, tMs: number, opts: { reduced: boolean; glancing: boolean }): EyePose {
   const b = BASE[state];
   const pose: EyePose = { open: [...b.open], arc: b.arc, gx: b.gx, gy: b.gy, scale: b.scale, dy: 0 };
-  if (opts.reduced) return pose;
-  const sine = (period: number) => Math.sin((2 * Math.PI * tMs) / period);
-  if (state === "connecting") pose.gx = 3.5 * sine(SWEEP_MS);
-  if (state === "thinking") pose.gx += 1.2 * sine(SWEEP_MS);
-  if (state === "you") pose.dy = 1.5 * (0.5 - 0.5 * Math.cos((2 * Math.PI * tMs) / LOOP_MS));
-  if (state === "interviewer") pose.dy = -1 * (0.5 - 0.5 * Math.cos((2 * Math.PI * tMs) / LOOP_MS));
+  if (!opts.reduced) {
+    const sine = (period: number) => Math.sin((2 * Math.PI * tMs) / period);
+    if (state === "connecting") pose.gx = 3.5 * sine(SWEEP_MS);
+    if (state === "thinking") pose.gx += 1.2 * sine(SWEEP_MS);
+    if (state === "you") pose.dy = 1.5 * (0.5 - 0.5 * Math.cos((2 * Math.PI * tMs) / LOOP_MS));
+    if (state === "interviewer") pose.dy = -1 * (0.5 - 0.5 * Math.cos((2 * Math.PI * tMs) / LOOP_MS));
+  }
   if (opts.glancing && (state === "listening" || state === "you")) {
     pose.gx = GLANCE_GAZE.x;
     pose.gy = GLANCE_GAZE.y;
@@ -57,8 +59,14 @@ export function eyePose(state: OrbState, tMs: number, opts: { reduced: boolean; 
   return pose;
 }
 
-// 0 = shut, 1 = open, over one blink of the given length: a triangle, closing and reopening.
+// 0 = shut, 1 = open. A blink closes over the first 40% of its length and reopens over the remaining 60%.
 export function blinkOpenness(sinceMs: number, durationMs: number): number {
   if (sinceMs < 0 || sinceMs >= durationMs) return 1;
-  return Math.abs((2 * sinceMs) / durationMs - 1);
+  const closeMs = durationMs * 0.4;
+  return sinceMs < closeMs ? 1 - sinceMs / closeMs : (sinceMs - closeMs) / (durationMs - closeMs);
+}
+
+// 1 at the cut-in, easing back to 0 over the startle.
+export function startleAmount(sinceMs: number): number {
+  return sinceMs < 0 || sinceMs >= STARTLE_MS ? 0 : 1 - sinceMs / STARTLE_MS;
 }

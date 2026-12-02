@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { ChevronDown, ChevronUp, Keyboard, Mic, MicOff, PhoneOff, SendHorizontal, Square } from "lucide-react";
 import { Button } from "../../shared/components/ui/button";
 import { Input } from "../../shared/components/ui/input";
@@ -16,11 +16,11 @@ const ORB_LABEL: Record<OrbState, string> = {
   muted: "Muted",
 };
 
-type Props = { liveInterview: LiveInterviewApi; question: string; canvasEditedAt: number };
+type Props = { liveInterview: LiveInterviewApi; question: string; canvasEditedAtRef: MutableRefObject<number> };
 
-// The spoken interview: the interviewer is the glowing orb at the bottom right of the
-// canvas, with a captions card beside it. Captions live only in memory.
-export function SpeakOverlay({ liveInterview, question, canvasEditedAt }: Props) {
+// The spoken interview: the interviewer is a flat ink orb with eyes at the bottom right of the
+// canvas, with a captions card beside it. The eyes show whose turn it is. Captions live only in memory.
+export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef }: Props) {
   const { live, startBlockedReason, provider } = liveInterview;
   const rootRef = useRef<HTMLDivElement>(null);
   const captionsEndRef = useRef<HTMLDivElement>(null);
@@ -29,7 +29,7 @@ export function SpeakOverlay({ liveInterview, question, canvasEditedAt }: Props)
   const [text, setText] = useState("");
   const announcedRef = useRef(new Set<string>());
   const [announcement, setAnnouncement] = useState<{ key: string; text: string } | null>(null);
-  const state = orbState(live);
+  const state = orbState({ ...live, awaitingReply: live.awaitingReplySince !== null });
   // A candidate caption waiting for its transcript has no words yet.
   const shown = live.captions.filter((c) => c.text !== "");
   const active = live.status === "live" || live.status === "connecting";
@@ -276,7 +276,7 @@ export function SpeakOverlay({ liveInterview, question, canvasEditedAt }: Props)
         onClick={orbClick}
         disabled={live.status === "idle" ? !!startBlockedReason : true}
       >
-        <OrbEyes state={state} active={active} canvasEditedAt={canvasEditedAt} />
+        <OrbEyes state={state} active={active} canvasEditedAtRef={canvasEditedAtRef} cutInAt={live.cutInAt} />
       </button>
     </div>
   );

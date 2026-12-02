@@ -1,13 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import {
   BLINK_GAP,
   EYE,
   EYE_CX,
   EYE_CY,
   GLANCE_HOLD_MS,
-  STARTLE_MS,
   blinkOpenness,
   eyePose,
+  startleAmount,
   type EyePose,
 } from "../../shared/lib/orb/eyePose";
 import type { OrbState } from "../../shared/lib/orb/orbState";
@@ -16,81 +16,103 @@ type Props = {
   state: OrbState;
   // The loop runs only while the session is connecting or live.
   active: boolean;
-  // Date.now() of the newest canvas edit, or 0.
-  canvasEditedAt: number;
+  // Date.now() of the newest canvas edit, or 0. A ref, so a stroke never re-renders the editor.
+  canvasEditedAtRef: MutableRefObject<number>;
+  // Date.now() of the newest interruption of the interviewer, or 0.
+  cutInAt: number;
 };
 
 const SMOOTHING_MS = 50;
+const STARTLE_SCALE = 0.25;
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
-export function OrbEyes({ state, active, canvasEditedAt }: Props) {
-  const rects = useRef<(SVGRectElement | null)[]>([]);
-  const arcs = useRef<(SVGPathElement | null)[]>([]);
-  const editedRef = useRef(canvasEditedAt);
-  editedRef.current = canvasEditedAt;
-  const prevState = useRef<OrbState>(state);
+const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
+
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() => window.matchMedia(REDUCED_QUERY).matches);
+  useEffect(() => {
+    const query = window.matchMedia(REDUCED_QUERY);
+    const onChange = () => setReduced(query.matches);
+    onChange();
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  return reduced;
+}
+
+// Each eye is one stroked path whose round-capped stroke is the eye's height. A dot is a zero-length line,
+// a closed eye a short line, and an arc the same path bent, so every state morphs into the next.
+export function OrbEyes({ state, active, canvasEditedAtRef, cutInAt }: Props) {
+  const paths = useRef<(SVGPathElement | null)[]>([]);
+  const reduced = useReducedMotion();
+  // Carried across state changes, so a change continues from the pose on screen.
+  const shownRef = useRef<EyePose | null>(null);
+  const startleStartRef = useRef<number | null>(null);
+  const seenCutInRef = useRef(cutInAt);
 
   useEffect(() => {
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // The interviewer was cut off by the candidate: a brief startle.
-    const startleUntilBase = !reduced && prevState.current === "interviewer" && state === "you" ? performance.now() + STARTLE_MS : 0;
-    prevState.current = state;
-    let startleUntil = startleUntilBase;
-    const blink = BLINK_GAP[state];
+    if (cutInAt === seenCutInRef.current) return;
+    seenCutInRef.current = cutInAt;
+    if (cutInAt > 0 && !reduced) startleStartRef.current = performance.now();
+  }, [cutInAt, reduced]);
+
+  useEffect(() => {
+    const blink = reduced ? undefined : BLINK_GAP[state];
     const nextGap = () => (blink ? blink.gap[0] + Math.random() * (blink.gap[1] - blink.gap[0]) : Infinity);
     const t0 = performance.now();
     let nextBlinkAt = t0 + nextGap();
-    let shown: EyePose | null = null;
     let last = t0;
 
     const draw = (p: EyePose, blinkK: number) => {
-      const spread = (cx: number) => 32 + (cx - 32) * p.scale;
       EYE_CX.forEach((cx, i) => {
         const open = p.open[i] * blinkK;
-        const w = lerp(EYE.closedW, EYE.openW, open) * p.scale;
-        const h = lerp(EYE.closedH, EYE.openH, open) * p.scale;
-        const x = spread(cx) + p.gx;
+        const w = lerp(lerp(EYE.closedW, EYE.openW, open), EYE.closedW, p.arc) * p.scale;
+        const h = lerp(lerp(EYE.closedH, EYE.openH, open), EYE.closedH, p.arc) * p.scale;
+        const x = 32 + (cx - 32) * p.scale + p.gx;
         const y = EYE_CY + p.gy + p.dy;
-        const rect = rects.current[i];
-        if (rect) {
-          rect.setAttribute("x", String(x - w / 2));
-          rect.setAttribute("y", String(y - h / 2));
-          rect.setAttribute("width", String(w));
-          rect.setAttribute("height", String(h));
-          rect.setAttribute("rx", String(Math.min(w, h) / 2));
-          rect.style.opacity = String(1 - p.arc);
-        }
-        const arc = arcs.current[i];
-        if (arc) {
-          const half = (EYE.closedW / 2) * p.scale;
-          const top = (EYE.arcAmp / 2) * p.scale;
-          arc.setAttribute("d", `M${x - half} ${y + top} Q${x} ${y - top * 3} ${x + half} ${y + top}`);
-          arc.style.opacity = String(p.arc);
-        }
+        const half = Math.max((w - h) / 2, 0.01);
+        // A quadratic's crest sits halfway to its control point, so the control rises 2 x arcAmp above the ends
+        // for a crest arcAmp high.
+        const endY = y + (EYE.arcAmp / 2) * p.arc * p.scale;
+        const controlY = endY - 2 * EYE.arcAmp * p.arc * p.scale;
+        const path = paths.current[i];
+        if (!path) return;
+        path.setAttribute("d", `M${x - half} ${endY} Q${x} ${controlY} ${x + half} ${endY}`);
+        path.setAttribute("stroke-width", String(h));
       });
     };
 
-    if (reduced || !active) {
-      draw(eyePose(state, 0, { reduced: true, glancing: false }), 1);
+    const target = (now: number) => {
+      const glancing = Date.now() - canvasEditedAtRef.current < GLANCE_HOLD_MS;
+      const pose = eyePose(state, now - t0, { reduced, glancing });
+      if (!reduced && startleStartRef.current !== null) {
+        pose.scale *= 1 + STARTLE_SCALE * startleAmount(now - startleStartRef.current);
+      }
+      return pose;
+    };
+
+    if (!active) {
+      shownRef.current = target(t0);
+      draw(shownRef.current, 1);
       return;
     }
 
     let frame = 0;
     const tick = (now: number) => {
-      const glancing = Date.now() - editedRef.current < GLANCE_HOLD_MS;
-      const target = eyePose(state, now - t0, { reduced: false, glancing });
-      if (now < startleUntil) target.scale *= 1.25;
-      if (!shown) shown = target;
-      const k = 1 - Math.exp(-(now - last) / SMOOTHING_MS);
+      const goal = target(now);
+      const prev = shownRef.current ?? goal;
+      // Reduced motion cuts: the goal is shown at once.
+      const k = reduced ? 1 : 1 - Math.exp(-(now - last) / SMOOTHING_MS);
       last = now;
-      shown = {
-        open: [lerp(shown.open[0], target.open[0], k), lerp(shown.open[1], target.open[1], k)],
-        arc: lerp(shown.arc, target.arc, k),
-        gx: lerp(shown.gx, target.gx, k),
-        gy: lerp(shown.gy, target.gy, k),
-        scale: lerp(shown.scale, target.scale, k),
-        dy: target.dy,
+      const shown: EyePose = {
+        open: [lerp(prev.open[0], goal.open[0], k), lerp(prev.open[1], goal.open[1], k)],
+        arc: lerp(prev.arc, goal.arc, k),
+        gx: lerp(prev.gx, goal.gx, k),
+        gy: lerp(prev.gy, goal.gy, k),
+        scale: lerp(prev.scale, goal.scale, k),
+        dy: goal.dy,
       };
+      shownRef.current = shown;
       let blinkK = 1;
       if (blink) {
         if (now >= nextBlinkAt + blink.ms) nextBlinkAt = now + nextGap();
@@ -101,15 +123,12 @@ export function OrbEyes({ state, active, canvasEditedAt }: Props) {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [state, active]);
+  }, [state, active, reduced, canvasEditedAtRef]);
 
   return (
     <svg className="speak-orb-eyes" viewBox="0 0 64 64" aria-hidden="true">
       {EYE_CX.map((cx, i) => (
-        <g key={cx}>
-          <rect ref={(el) => { rects.current[i] = el; }} />
-          <path ref={(el) => { arcs.current[i] = el; }} />
-        </g>
+        <path key={cx} ref={(el) => { paths.current[i] = el; }} />
       ))}
     </svg>
   );
