@@ -334,6 +334,7 @@ const liveBridge = createLiveBridge({
     remove: () => rm(liveKeyPath(), { force: true }),
   },
   fetch: (url, init) => fetch(url, init),
+  geminiKey: async () => (await readSettings()).geminiApiKey,
 });
 
 // Only the app's own page may use the key bridge.
@@ -355,6 +356,7 @@ app.whenReady().then(() => {
   ipcMain.handle("live:key-status", guarded(() => liveBridge.status()));
   ipcMain.handle("live:key-save", guarded((key: string) => liveBridge.saveKey(String(key))));
   ipcMain.handle("live:key-clear", guarded(() => liveBridge.clearKey()));
+  ipcMain.handle("live:gemini-token", guarded(() => liveBridge.geminiToken()));
   ipcMain.handle(
     "live:signal",
     guarded((request: { offerSdp: string; model: string }) => liveBridge.signal(request)),

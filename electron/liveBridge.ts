@@ -3,6 +3,11 @@
 // No imports on purpose: tests/live runs this file directly under Node.
 
 const CALLS_URL = "https://api.openai.com/v1/realtime/calls";
+const GEMINI_TOKENS_URL = "https://generativelanguage.googleapis.com/v1beta/auth_tokens";
+// The token can open one new connection within a minute and send for 35 minutes, which covers the
+// 30 minute session cap; it is useless to anyone who finds it later.
+const GEMINI_TOKEN_NEW_SESSION_MS = 60_000;
+const GEMINI_TOKEN_LIFETIME_MS = 35 * 60_000;
 const MODEL_PATTERN = /^[A-Za-z0-9._-]{1,80}$/;
 const MAX_SDP_CHARS = 100_000;
 
@@ -33,10 +38,13 @@ export type LiveBridge = {
   saveKey(key: string): Promise<BridgeResult<object>>;
   clearKey(): Promise<void>;
   signal(request: { offerSdp: string; model: string }): Promise<BridgeResult<{ sdp: string }>>;
+  // A short-lived token for one Gemini Live connection, minted from the Gemini key the app already holds.
+  geminiToken(): Promise<BridgeResult<{ token: string }>>;
 };
 
-export function createLiveBridge(deps: { safe: SafeStorageLike; file: KeyFile; fetch: FetchLike }): LiveBridge {
-  const { safe, file, fetch } = deps;
+export function createLiveBridge(deps: { safe: SafeStorageLike; file: KeyFile; fetch: FetchLike; geminiKey: () => Promise<string>; now?: () => number }): LiveBridge {
+  const { safe, file, fetch, geminiKey } = deps;
+  const now = deps.now ?? Date.now;
 
   function secure(): boolean {
     if (!safe.isEncryptionAvailable()) return false;
@@ -94,6 +102,37 @@ export function createLiveBridge(deps: { safe: SafeStorageLike; file: KeyFile; f
       }
       if (!response.ok) return { ok: false, error: `OpenAI could not start the session (status ${response.status}).` };
       return { ok: true, sdp: await response.text() };
+    },
+
+    async geminiToken() {
+      const key = (await geminiKey()).trim();
+      if (!key) return { ok: false, error: "Add a Gemini API key in Settings to use live voice." };
+      const at = now();
+      let response;
+      try {
+        response = await fetch(GEMINI_TOKENS_URL, {
+          method: "POST",
+          headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            uses: 1,
+            expireTime: new Date(at + GEMINI_TOKEN_LIFETIME_MS).toISOString(),
+            newSessionExpireTime: new Date(at + GEMINI_TOKEN_NEW_SESSION_MS).toISOString(),
+          }),
+        });
+      } catch {
+        return { ok: false, error: "Could not reach Google. Check your connection." };
+      }
+      if (response.status === 400 || response.status === 401 || response.status === 403) {
+        return { ok: false, error: "Google rejected the Gemini API key." };
+      }
+      if (!response.ok) return { ok: false, error: `Google could not start the session (status ${response.status}).` };
+      try {
+        const token = (JSON.parse(await response.text()) as { name?: unknown }).name;
+        if (typeof token === "string" && token) return { ok: true, token };
+      } catch {
+        // falls through to the generic failure below
+      }
+      return { ok: false, error: "Google sent an unexpected answer when starting the session." };
     },
   };
 }

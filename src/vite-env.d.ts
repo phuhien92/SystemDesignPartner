@@ -35,6 +35,7 @@ declare global {
       keyStatus: () => Promise<{ stored: boolean; secure: boolean }>;
       saveKey: (key: string) => Promise<{ ok: true } | { ok: false; error: string }>;
       clearKey: () => Promise<void>;
+      geminiToken: () => Promise<{ ok: true; token: string } | { ok: false; error: string }>;
       signal: (
         offerSdp: string,
         model: string,

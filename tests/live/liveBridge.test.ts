@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createLiveBridge } from "../../electron/liveBridge.ts";
 
-function setup(opts: { secure?: boolean; plaintextBackend?: boolean; status?: number; body?: string } = {}) {
+function setup(opts: { geminiKey?: string; secure?: boolean; plaintextBackend?: boolean; status?: number; body?: string } = {}) {
   let stored: Buffer | null = null;
   const calls: { url: string; init: RequestInit }[] = [];
   const bridge = createLiveBridge({
@@ -23,6 +23,8 @@ function setup(opts: { secure?: boolean; plaintextBackend?: boolean; status?: nu
         stored = null;
       },
     },
+    geminiKey: async () => opts.geminiKey ?? "AIza-secret",
+    now: () => Date.UTC(2026, 11, 2, 12, 0, 0),
     fetch: (async (url: string, init: RequestInit) => {
       calls.push({ url, init });
       return new Response(opts.body ?? "v=0\r\nanswer", { status: opts.status ?? 201 });
@@ -83,4 +85,26 @@ test("signaling without a saved key fails and removing the key clears it", async
   await bridge.saveKey("sk-secret");
   await bridge.clearKey();
   assert.deepEqual(await bridge.status(), { stored: false, secure: true });
+});
+
+test("a Gemini token is minted from the app's Gemini key with a one-use, short-lived request", async () => {
+  const { bridge, calls } = setup({ body: JSON.stringify({ name: "auth_tokens/abc" }) });
+  assert.deepEqual(await bridge.geminiToken(), { ok: true, token: "auth_tokens/abc" });
+  assert.equal(calls[0].url, "https://generativelanguage.googleapis.com/v1beta/auth_tokens");
+  assert.equal((calls[0].init.headers as Record<string, string>)["x-goog-api-key"], "AIza-secret");
+  assert.deepEqual(JSON.parse(String(calls[0].init.body)), {
+    uses: 1,
+    expireTime: "2026-12-02T12:35:00.000Z",
+    newSessionExpireTime: "2026-12-02T12:01:00.000Z",
+  });
+});
+
+test("Gemini token failures give plain messages that never contain the key", async () => {
+  const none = setup({ geminiKey: "  " });
+  assert.equal((await none.bridge.geminiToken()).ok, false);
+  assert.equal(none.calls.length, 0);
+  const rejected = await setup({ status: 403, body: "bad key AIza-secret" }).bridge.geminiToken();
+  assert.equal(rejected.ok, false);
+  assert.ok(!JSON.stringify(rejected).includes("AIza-secret"));
+  assert.equal((await setup({ body: "{}" }).bridge.geminiToken()).ok, false);
 });
