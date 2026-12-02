@@ -1,4 +1,4 @@
-// Intent source: SYST-31 plan — Thinking is the time after an accepted turn and before the reply audio,
+// Intent source: SYST-31 plan — Thinking is the time after a turn is sent and before the reply audio,
 // with its own 10 s cap per wait.
 import assert from "node:assert/strict";
 import { test } from "node:test";

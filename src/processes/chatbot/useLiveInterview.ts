@@ -35,8 +35,8 @@ export type LiveInterviewState = {
   pushHeld: boolean;
   interviewerSpeaking: boolean;
   candidateSpeaking: boolean;
-  // When the candidate's accepted turn (spoken, pushed, typed, or the opening) began waiting for reply audio;
-  // null when no reply is pending. The orb shows Thinking meanwhile.
+  // When a turn (spoken, pushed, typed, or the opening) was sent or queued and began waiting for reply audio;
+  // null when no reply is pending. The service may not have accepted the turn. The orb shows Thinking meanwhile.
   awaitingReplySince: number | null;
   // The reply to the current turn has begun; see waitStep.
   replyStarted: boolean;
@@ -199,7 +199,9 @@ export function useLiveInterview({
         })),
       onTurnSubmitted: () =>
         setLive((prev) => ({ ...prev, ...waitAfter(prev, "turn-submitted") })),
-      onReplyStarted: () => setLive((prev) => ({ ...prev, ...waitAfter(prev, "reply-started") })),
+      // Gemini reports every audio packet; only the first of a reply changes anything.
+      onReplyStarted: () =>
+        setLive((prev) => (prev.replyStarted && prev.awaitingReplySince === null ? prev : { ...prev, ...waitAfter(prev, "reply-started") })),
       onCutIn: () => setLive((prev) => ({ ...prev, cutInAt: Date.now() })),
       onInterviewerSpeaking: (speaking) => trackSpeaking("interviewer", speaking),
       onCandidateSpeaking: (speaking) => trackSpeaking("candidate", speaking),

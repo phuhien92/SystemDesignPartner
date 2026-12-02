@@ -95,6 +95,7 @@ export class RealtimeSession {
     if (this.state.mode !== "push" || this.pushHeld) return;
     this.cancelPushRelease();
     if (this.state.playing) this.callbacks.onCutIn();
+    this.markStaleIfReplying();
     this.apply(stopReply(this.state));
     this.send({ type: "input_audio_buffer.clear" });
     this.pushHeld = true;
@@ -118,12 +119,14 @@ export class RealtimeSession {
   }
 
   stopReply(): void {
+    this.markStaleIfReplying();
     this.apply(stopReply(this.state));
   }
 
   sendText(text: string): void {
     this.turnEndedAt = performance.now();
     const open = this.channel?.readyState === "open";
+    this.markStaleIfReplying();
     this.apply(typedMessage(this.state, text));
     if (open) this.callbacks.onTurnSubmitted();
     this.callbacks.onCaption({ kind: "caption", role: "user", itemId: `typed-${Date.now()}`, text, final: true });
@@ -143,6 +146,14 @@ export class RealtimeSession {
     this.stream?.getAudioTracks().forEach((track) => {
       track.enabled = open && !this.state.muted;
     });
+  }
+
+  // Reply audio of a response the candidate or Stop reply cut off may still start before the next
+  // response_created; it is neither the reply to the new turn nor a spoken cut-in.
+  private staleReply = false;
+
+  private markStaleIfReplying(): void {
+    if (this.state.responseActive || this.state.playing) this.staleReply = true;
   }
 
   private send(message: Record<string, unknown>): boolean {
@@ -208,8 +219,10 @@ export class RealtimeSession {
   private onMessage(raw: string): void {
     const event = parseServerEvent(raw);
     if (!event || this.closed) return;
+    if (event.type === "response_created") this.staleReply = false;
     if (event.type === "speech_started") {
       if (this.state.mode === "auto" && this.state.playing) this.callbacks.onCutIn();
+      if (this.state.mode === "auto") this.markStaleIfReplying();
       this.callbacks.onCandidateSpeaking(true);
     }
     if (event.type === "speech_stopped") {
@@ -243,7 +256,7 @@ export class RealtimeSession {
       case "playbackStarted":
         if (this.replyAudio) this.replyAudio.muted = false;
         this.callbacks.onInterviewerSpeaking(true);
-        this.callbacks.onReplyStarted();
+        if (!this.staleReply) this.callbacks.onReplyStarted();
         break;
       case "playbackStopped":
         this.callbacks.onInterviewerSpeaking(false);

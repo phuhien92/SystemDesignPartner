@@ -57,3 +57,9 @@ test("pose scale resizes the open eye only: a shut lid stays 11 by 3.2 and an op
   const open = eyeSize(1, 0, 1.18);
   assert.ok(Math.abs(open.w - 10.62) < 1e-9 && Math.abs(open.h - 10.62) < 1e-9);
 });
+
+test("the startle pulse enlarges an open dot and an arc by 25% but leaves a shut lid alone", () => {
+  assert.deepEqual(eyeSize(0, 0, 1, 1.25), { w: 11, h: 3.2 });
+  assert.deepEqual(eyeSize(1, 0, 1, 1.25), { w: 11.25, h: 11.25 });
+  assert.deepEqual(eyeSize(1, 1, 1, 1.25), { w: 13.75, h: 4 });
+});

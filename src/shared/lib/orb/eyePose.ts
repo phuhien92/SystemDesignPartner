@@ -61,12 +61,13 @@ export function eyePose(state: OrbState, tMs: number, opts: { reduced: boolean; 
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
-// Width and height of one eye. Scale applies to the open size only: a shut lid or an arc keeps the specified
-// closed size, whatever the pose.
-export function eyeSize(open: number, arc: number, scale: number): { w: number; h: number } {
+// Width and height of one eye. The pose scale applies to the open size only, so a shut lid keeps the specified
+// closed size whatever the pose. The startle pulse enlarges what is showing, an open dot or an arc, but not a
+// shut lid.
+export function eyeSize(open: number, arc: number, scale: number, pulse = 1): { w: number; h: number } {
   return {
-    w: lerp(lerp(EYE.closedW, EYE.openW * scale, open), EYE.closedW, arc),
-    h: lerp(lerp(EYE.closedH, EYE.openH * scale, open), EYE.closedH, arc),
+    w: lerp(lerp(EYE.closedW, EYE.openW * scale * pulse, open), EYE.closedW * pulse, arc),
+    h: lerp(lerp(EYE.closedH, EYE.openH * scale * pulse, open), EYE.closedH * pulse, arc),
   };
 }
 

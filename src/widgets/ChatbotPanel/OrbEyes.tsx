@@ -65,22 +65,22 @@ export function OrbEyes({ state, active, canvasEditedAtRef, cutInAt }: Props) {
     let last = t0;
     let drawnKey = "";
 
-    const draw = (p: EyePose, blinkK: number) => {
+    const draw = (p: EyePose, blinkK: number, pulse = 1) => {
       // A stationary pose, as under reduced motion, is not repainted every frame.
-      const key = [...p.open, p.arc, p.gx, p.gy, p.scale, p.dy, blinkK].map((n) => n.toFixed(3)).join();
+      const key = [...p.open, p.arc, p.gx, p.gy, p.scale, p.dy, blinkK, pulse].map((n) => n.toFixed(3)).join();
       if (key === drawnKey) return;
       drawnKey = key;
       EYE_CX.forEach((cx, i) => {
         const open = p.open[i] * blinkK;
         // Scale resizes the eye around its centre; the centres stay at the specified positions.
-        const { w, h } = eyeSize(open, p.arc, p.scale);
+        const { w, h } = eyeSize(open, p.arc, p.scale, pulse);
         const x = cx + p.gx;
         const y = EYE_CY + p.gy + p.dy;
         const half = Math.max((w - h) / 2, 0.01);
         // A quadratic's crest sits halfway to its control point, so the control rises 2 x arcAmp above the ends
         // for a crest arcAmp high.
-        const endY = y + (EYE.arcAmp / 2) * p.arc;
-        const controlY = endY - 2 * EYE.arcAmp * p.arc;
+        const endY = y + (EYE.arcAmp / 2) * p.arc * pulse;
+        const controlY = endY - 2 * EYE.arcAmp * p.arc * pulse;
         const path = paths.current[i];
         if (!path) return;
         path.setAttribute("d", `M${x - half} ${endY} Q${x} ${controlY} ${x + half} ${endY}`);
@@ -116,7 +116,7 @@ export function OrbEyes({ state, active, canvasEditedAtRef, cutInAt }: Props) {
       }
       // The startle sits on top of the smoothed pose, so its 300 ms is its own.
       const startle = !reduced && startleStartRef.current !== null ? startleAmount(now - startleStartRef.current) : 0;
-      draw({ ...shown, scale: shown.scale * (1 + STARTLE_SCALE * startle) }, blinkK);
+      draw(shown, blinkK, 1 + STARTLE_SCALE * startle);
       // Once the session has ended the loop runs only until the eyes have settled into their resting pose.
       const settled =
         Math.abs(shown.arc - goal.arc) + Math.abs(shown.gx - goal.gx) + Math.abs(shown.gy - goal.gy) +
