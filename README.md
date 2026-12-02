@@ -222,7 +222,7 @@ All settings are accessible from the **Settings** dialog (⚙️):
 | OpenAI API Key | Optional. Live spoken interviews with the OpenAI provider (OpenAI Realtime, billed separately by OpenAI); the Gemini provider uses the Gemini key above |
 
 ### Typed interviews on your ChatGPT plan (optional)
-Under **Settings → Typed interview billing** you can choose **ChatGPT plan** instead of your OpenRouter key for typed interviewer replies. Press **Continue with ChatGPT**, sign in in your browser, and typed replies use the plan allowance of your ChatGPT account through OpenAI's local plan-access flow. Sign-in tokens stay on your computer in a file only you can read, and **Sign out** revokes them.
+Under **Settings → Typed interview billing** you can choose **ChatGPT plan** instead of your OpenRouter key for typed interviewer replies. Press **Continue with ChatGPT**, sign in in your browser, and typed replies use the plan allowance of your ChatGPT account through OpenAI's local plan-access flow. Sign-in tokens stay on your computer in a file only you can read, and **Sign out** revokes them. **Use a different ChatGPT account** revokes the current session and registers the app again under the account you sign in with.
 
 - Only typed interviewer replies use your plan. Judge, question generation and voice stay on their own keys.
 - If your plan can't be used (not eligible, usage limit reached, or OpenAI unavailable), the chat shows the reason. It never switches to your OpenRouter key on its own.

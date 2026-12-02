@@ -48,7 +48,7 @@ contextBridge.exposeInMainWorld("liveAPI", {
 
 contextBridge.exposeInMainWorld("chatgptPlanAPI", {
   status: () => ipcRenderer.invoke("chatgpt-plan:status"),
-  signIn: () => ipcRenderer.invoke("chatgpt-plan:sign-in"),
+  signIn: (differentAccount?: boolean) => ipcRenderer.invoke("chatgpt-plan:sign-in", differentAccount),
   cancelSignIn: () => ipcRenderer.invoke("chatgpt-plan:cancel-sign-in"),
   signOut: () => ipcRenderer.invoke("chatgpt-plan:sign-out"),
   acknowledgeNotice: () => ipcRenderer.invoke("chatgpt-plan:acknowledge-notice"),

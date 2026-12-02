@@ -85,12 +85,15 @@ export class ChatgptPlanService {
     pending.listener.close();
   }
 
-  async signIn(): Promise<ChatgptPlanStatus> {
+  async signIn(options: { differentAccount?: boolean } = {}): Promise<ChatgptPlanStatus> {
     if (this.pendingSignIn) {
       throw new ChatgptPlanError("sign-in-failed", "A ChatGPT sign-in is already in progress.");
     }
+    // Switching revokes the current session first, then registers afresh. The saved registration
+    // stays until the new account's ID token verifies, so a failed attempt keeps the old one.
+    if (options.differentAccount) await this.signOut();
     const state = await this.deps.store.load();
-    const registration = state.registration;
+    const registration = options.differentAccount ? undefined : state.registration;
     const pkce = createPkce();
     const oauthState = randomUrlToken();
     const nonce = randomUrlToken();
@@ -181,7 +184,7 @@ export class ChatgptPlanService {
       if (registration && registration.subject !== claims.sub) {
         throw new ChatgptPlanError(
           "sign-in-failed",
-          "That ChatGPT account doesn't match the one this app was registered with. Sign out first, then sign in again.",
+          "That ChatGPT account doesn't match the one this app was registered with. Choose Use a different ChatGPT account to switch.",
         );
       }
 

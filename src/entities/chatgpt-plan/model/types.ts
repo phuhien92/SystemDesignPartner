@@ -56,7 +56,7 @@ export type ChatgptPlanSignOutResult = {
 
 export type ChatgptPlanAPI = {
   status: () => Promise<ChatgptPlanResult<ChatgptPlanStatus>>;
-  signIn: () => Promise<ChatgptPlanResult<ChatgptPlanStatus>>;
+  signIn: (differentAccount?: boolean) => Promise<ChatgptPlanResult<ChatgptPlanStatus>>;
   cancelSignIn: () => Promise<void>;
   signOut: () => Promise<ChatgptPlanResult<ChatgptPlanSignOutResult>>;
   acknowledgeNotice: () => Promise<void>;

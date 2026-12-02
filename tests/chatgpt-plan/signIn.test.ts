@@ -203,6 +203,52 @@ describe("sign-in rejections", () => {
   });
 });
 
+// Intent: captain's answer on the review question about switching ChatGPT accounts.
+describe("switching ChatGPT accounts", () => {
+  it("refuses another account on a plain sign-in and points to the switch action", async () => {
+    await h.service.signIn();
+    await h.service.signOut();
+    h.fake.subject = "user-456";
+    await expect(h.service.signIn()).rejects.toMatchObject({
+      kind: "sign-in-failed",
+      message: expect.stringContaining("Use a different ChatGPT account"),
+    });
+    expect((await h.store.load()).registration?.subject).toBe("user-123");
+  });
+
+  it("revokes the session, registers afresh and replaces the saved account", async () => {
+    await h.service.signIn();
+    const firstRefresh = h.fake.currentRefreshToken;
+    h.fake.subject = "user-456";
+    h.fake.email = "second@example.com";
+    h.fake.clientId = "oaiapp_second_client";
+
+    const status = await h.service.signIn({ differentAccount: true });
+
+    const revoked = new URLSearchParams(h.fake.requestsTo("/revoke")[0].body);
+    expect(revoked.get("token")).toBe(firstRefresh);
+    const params = new URL(h.authorizeUrls[1]).searchParams;
+    expect(params.get("client_id")).toBe("dynamic_agent_client");
+    expect(params.get("id_token_hint")).toBeNull();
+    expect(params.get("login_hint")).toBeNull();
+    expect(status).toMatchObject({ state: "signed-in", email: "second@example.com" });
+    const saved = await h.store.load();
+    expect(saved.registration).toMatchObject({ clientId: "oaiapp_second_client", subject: "user-456" });
+    await h.service.signOut();
+    h.fake.subject = "user-456";
+    await expect(h.service.signIn()).resolves.toMatchObject({ email: "second@example.com" });
+  });
+
+  it("keeps the saved registration when the switch is declined", async () => {
+    await h.service.signIn();
+    h.browser.action = (url, fake) => fake.deny(url);
+    await expect(h.service.signIn({ differentAccount: true })).rejects.toMatchObject({ kind: "declined" });
+    const saved = await h.store.load();
+    expect(saved.registration).toMatchObject({ clientId: "oaiapp_test_client", subject: "user-123" });
+    expect(saved.credentials).toBeUndefined();
+  });
+});
+
 describe("loopback listener", () => {
   it("binds 127.0.0.1 and answers only /auth/callback", async () => {
     const listener = await startLoopbackListener();

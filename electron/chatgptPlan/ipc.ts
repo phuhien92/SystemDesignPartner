@@ -31,7 +31,9 @@ export function registerChatgptPlanHandlers(): void {
   });
 
   ipcMain.handle("chatgpt-plan:status", () => guarded(() => service.status()));
-  ipcMain.handle("chatgpt-plan:sign-in", () => guarded(() => service.signIn()));
+  ipcMain.handle("chatgpt-plan:sign-in", (_event, differentAccount?: boolean) =>
+    guarded(() => service.signIn({ differentAccount: differentAccount === true })),
+  );
   ipcMain.handle("chatgpt-plan:cancel-sign-in", () => service.cancelSignIn());
   ipcMain.handle("chatgpt-plan:sign-out", () => guarded(() => service.signOut()));
   ipcMain.handle("chatgpt-plan:acknowledge-notice", () => service.acknowledgeNotice());

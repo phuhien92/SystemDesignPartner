@@ -60,10 +60,10 @@ export function ChatgptPlanSection({
     }
   }, [open, refresh]);
 
-  async function handleSignIn() {
+  async function handleSignIn(differentAccount = false) {
     setMessage(undefined);
     setSigningIn(true);
-    const result = await window.chatgptPlanAPI.signIn();
+    const result = await window.chatgptPlanAPI.signIn(differentAccount);
     setSigningIn(false);
     if (!result.ok) {
       if (result.error.kind !== "cancelled") setMessage(result.error.message);
@@ -158,6 +158,9 @@ export function ChatgptPlanSection({
               <Button type="button" variant="outline" size="sm" onClick={() => void window.chatgptPlanAPI.openManageUsage()}>
                 Manage usage
               </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => void handleSignIn(true)}>
+                Use a different ChatGPT account
+              </Button>
               <Button type="button" variant="outline" size="sm" onClick={() => void handleSignOut()}>
                 Sign out
               </Button>
@@ -172,6 +175,9 @@ export function ChatgptPlanSection({
             <div className="settings-plan-actions">
               <Button type="button" onClick={() => void handleSignIn()}>
                 Continue with ChatGPT
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => void handleSignIn(true)}>
+                Use a different ChatGPT account
               </Button>
               <Button type="button" variant="outline" size="sm" onClick={() => void handleSignOut()}>
                 Sign out
@@ -194,6 +200,9 @@ export function ChatgptPlanSection({
             <div className="settings-plan-actions">
               <Button type="button" onClick={() => void handleSignIn()}>
                 Continue with ChatGPT
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => void handleSignIn(true)}>
+                Use a different ChatGPT account
               </Button>
             </div>
           </>
