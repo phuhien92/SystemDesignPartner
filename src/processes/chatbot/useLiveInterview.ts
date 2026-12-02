@@ -3,7 +3,8 @@ import {
   buildLiveInterviewerInstructions,
   LIVE_OPENING_INSTRUCTION,
 } from "../../features/chatbot/api/buildLiveInterviewerPrompt";
-import { RealtimeSession, type CaptionEffect } from "../../shared/lib/realtime/RealtimeSession";
+import { GeminiLiveSession } from "../../shared/lib/geminiLive/GeminiLiveSession";
+import { RealtimeSession, type CaptionEffect, type RealtimeCallbacks } from "../../shared/lib/realtime/RealtimeSession";
 import { estimateAudioCostUsd, lifetimeAction, type TurnMode } from "../../shared/lib/realtime/realtimeProtocol";
 
 export type LiveCaption = {
@@ -44,7 +45,12 @@ const idleState: LiveInterviewState = {
 
 // scope changes (canvas switch, chatbot turned off) end the session; recordingWithAudio blocks starting one.
 // chatMicActive: the typed chat's own voice input is listening or transcribing; two microphones would mix the conversations.
-type Options = { model: string; question: string; scope: string; recordingWithAudio: boolean; chatMicActive: boolean };
+type Options = {
+  provider: "gemini" | "openai";
+  onProviderChange: (provider: "gemini" | "openai") => void;
+  geminiKeySet: boolean;
+  model: string; question: string; scope: string; recordingWithAudio: boolean; chatMicActive: boolean;
+};
 
 function mergeCaption(captions: LiveCaption[], effect: CaptionEffect): LiveCaption[] {
   const index = captions.findIndex((c) => c.id === effect.itemId && c.role === effect.role);
@@ -58,10 +64,19 @@ function mergeCaption(captions: LiveCaption[], effect: CaptionEffect): LiveCapti
 
 // Live captions live only in this hook's memory: they are never written to the
 // chat history, the recording, or the judge input.
-export function useLiveInterview({ model, question, scope, recordingWithAudio, chatMicActive }: Options) {
+export function useLiveInterview({
+  provider,
+  onProviderChange,
+  geminiKeySet,
+  model,
+  question,
+  scope,
+  recordingWithAudio,
+  chatMicActive,
+}: Options) {
   const [live, setLive] = useState<LiveInterviewState>(idleState);
   const [keyStored, setKeyStored] = useState(false);
-  const sessionRef = useRef<RealtimeSession | null>(null);
+  const sessionRef = useRef<RealtimeSession | GeminiLiveSession | null>(null);
   const modeRef = useRef<TurnMode>("auto");
   const startedAtRef = useRef(0);
   const lastActivityRef = useRef(0);
@@ -90,11 +105,13 @@ export function useLiveInterview({ model, question, scope, recordingWithAudio, c
     ? "End the recording first: an audio recording would capture the live conversation."
     : chatMicActive
       ? "Stop the chat microphone first."
-      : !keyStored
-      ? "Add an OpenAI API key in Settings to use live voice."
-      : !question.trim()
-        ? "Generate a question first."
-        : undefined;
+      : provider === "gemini" && !geminiKeySet
+        ? "Add a Gemini API key in Settings to use live voice."
+        : provider === "openai" && !keyStored
+          ? "Add an OpenAI API key in Settings to use live voice."
+          : !question.trim()
+            ? "Generate a question first."
+            : undefined;
 
   const requestStart = useCallback(() => {
     if (startBlockedReason) return;
@@ -136,48 +153,51 @@ export function useLiveInterview({ model, question, scope, recordingWithAudio, c
     startedAtRef.current = Date.now();
     lastActivityRef.current = Date.now();
     setLive((prev) => ({ ...idleState, status: "connecting", mode: prev.mode }));
-    const session = new RealtimeSession(
-      {
-        model,
-        instructions: buildLiveInterviewerInstructions(question),
-        openingInstruction: LIVE_OPENING_INSTRUCTION,
-        mode: modeRef.current,
+    const callbacks: RealtimeCallbacks = {
+      onCaption: (effect) => {
+        lastActivityRef.current = Date.now();
+        setLive((prev) => ({ ...prev, captions: mergeCaption(prev.captions, effect) }));
       },
-      {
-        onCaption: (effect) => {
-          lastActivityRef.current = Date.now();
-          setLive((prev) => ({ ...prev, captions: mergeCaption(prev.captions, effect) }));
-        },
-        onCaptionInterrupted: (itemId) =>
-          setLive((prev) => ({
-            ...prev,
-            captions: prev.captions.map((c) =>
-              c.id === itemId && c.role === "assistant" ? { ...c, final: true, interrupted: true } : c,
-            ),
-          })),
-        onInterviewerSpeaking: (speaking) => trackSpeaking("interviewer", speaking),
-        onCandidateSpeaking: (speaking) => trackSpeaking("candidate", speaking),
-        onFirstAudio: (ms) => console.info(`[live] first audio ${ms} ms after the turn ended`),
-        onNotice: (notice) => patch({ notice }),
-        onClosed: (error) => {
-          if (sessionRef.current === session) sessionRef.current = null;
-          // Captions stay so a failed or ended session can still be read.
-          setLive((prev) => ({
-            ...idleState,
-            mode: prev.mode,
-            captions: prev.captions,
-            estimatedCostUsd: prev.estimatedCostUsd,
-            error,
-          }));
-        },
+      onCaptionInterrupted: (itemId) =>
+        setLive((prev) => ({
+          ...prev,
+          captions: prev.captions.map((c) =>
+            c.id === itemId && c.role === "assistant" ? { ...c, final: true, interrupted: true } : c,
+          ),
+        })),
+      onInterviewerSpeaking: (speaking) => trackSpeaking("interviewer", speaking),
+      onCandidateSpeaking: (speaking) => trackSpeaking("candidate", speaking),
+      onFirstAudio: (ms) => console.info(`[live] first audio ${ms} ms after the turn ended`),
+      onNotice: (notice) => patch({ notice }),
+      onClosed: (error) => {
+        if (sessionRef.current === session) sessionRef.current = null;
+        // Captions stay so a failed or ended session can still be read.
+        setLive((prev) => ({
+          ...idleState,
+          mode: prev.mode,
+          captions: prev.captions,
+          estimatedCostUsd: prev.estimatedCostUsd,
+          error,
+        }));
       },
-    );
+    };
+    const instructions = buildLiveInterviewerInstructions(question);
+    const session =
+      provider === "gemini"
+        ? new GeminiLiveSession(
+            { instructions, openingInstruction: LIVE_OPENING_INSTRUCTION, mode: modeRef.current },
+            callbacks,
+          )
+        : new RealtimeSession(
+            { model, instructions, openingInstruction: LIVE_OPENING_INSTRUCTION, mode: modeRef.current },
+            callbacks,
+          );
     sessionRef.current = session;
     session.start().then(
       () => setLive((prev) => (sessionRef.current === session ? { ...prev, status: "live" } : prev)),
       () => undefined, // onClosed already reported the failure
     );
-  }, [model, question, startBlockedReason, patch, trackSpeaking]);
+  }, [provider, model, question, startBlockedReason, patch, trackSpeaking]);
 
   const end = useCallback(() => {
     sessionRef.current?.end();
@@ -255,6 +275,8 @@ export function useLiveInterview({ model, question, scope, recordingWithAudio, c
   return {
     live,
     keyStored,
+    provider,
+    chooseProvider: onProviderChange,
     refreshKey,
     startBlockedReason,
     requestStart,

@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld("liveAPI", {
   keyStatus: () => ipcRenderer.invoke("live:key-status"),
   saveKey: (key: string) => ipcRenderer.invoke("live:key-save", key),
   clearKey: () => ipcRenderer.invoke("live:key-clear"),
+  geminiToken: () => ipcRenderer.invoke("live:gemini-token"),
   signal: (offerSdp: string, model: string) => ipcRenderer.invoke("live:signal", { offerSdp, model }),
 });
 

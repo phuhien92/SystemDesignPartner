@@ -105,7 +105,7 @@ export function SettingsDialog({
             {getFieldError("geminiApiKey") && (
               <span className="settings-field-error">{getFieldError("geminiApiKey")}</span>
             )}
-            <span className="settings-field-hint">Used for audio transcription via Google AI</span>
+            <span className="settings-field-hint">Used for audio transcription and free live spoken interviews (Gemini Live) via Google AI</span>
           </label>
           <OpenAiKeyField onChanged={onKeyChanged} />
         </section>
@@ -137,7 +137,7 @@ export function SettingsDialog({
               value={form.realtimeModel}
               onChange={(e) => patch("realtimeModel", e.target.value)}
             />
-            <span className="settings-field-hint">OpenAI Realtime model for live spoken interviews</span>
+            <span className="settings-field-hint">OpenAI Realtime model, used when Speak is set to OpenAI (Gemini Live uses gemini-3.8-live)</span>
           </label>
           <label className="settings-field">
             Fast model (quick tasks)
