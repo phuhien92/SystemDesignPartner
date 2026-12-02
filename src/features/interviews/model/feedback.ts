@@ -129,12 +129,28 @@ function checkTexts(items: unknown, where: string, fields: readonly string[]): v
 }
 
 /**
- * A report with a hire call must carry everything the feedback page draws. Called on the model's answer and on
- * a saved file before it is shown; a report without a hire call is a pre-interview report and is not checked here.
+ * A version 2 report (or any report with a hire call) must carry everything the feedback page draws, and say which
+ * interview and level it is for. Called on the model's answer and on a saved file before it is shown; only a
+ * report from before interviews existed (no version, no hire call) is not checked.
  */
-export function assertDisplayableFeedback(report: JudgeReport): void {
-  if (!hasHireCall(report)) return;
+export function assertDisplayableFeedback(
+  report: JudgeReport,
+  expected?: { sessionId: string; level: InterviewLevel },
+): void {
+  const isInterviewReport = report.reportVersion === 2 || (report.decision !== undefined && report.decision !== null);
+  if (!isInterviewReport) return;
+  if (!HIRE_DECISIONS.some((d) => d === report.decision)) throw new Error("Invalid feedback: no hire call.");
+  if (expected && (report.sessionId !== expected.sessionId || report.level !== expected.level)) {
+    throw new Error("Invalid feedback: this report belongs to a different interview.");
+  }
   parseDimensions(report.dimensions);
+  // The page draws the saved observations as they are, and parseDimensions drops blanks from the model's answer,
+  // so the saved ones are read raw.
+  for (const d of report.dimensions) {
+    if (d.observations.some((o) => typeof o !== "string" || o.trim() === "")) {
+      throw new Error(`Invalid feedback: dimension "${d.name}" has a blank observation.`);
+    }
+  }
   if (!CONFIDENCES.some((c) => c === report.confidence)) throw new Error("Invalid feedback: no confidence.");
   if (typeof report.summary !== "string" || report.summary.trim() === "") throw new Error("Invalid feedback: no summary.");
   if (typeof report.overallScore !== "number" || !Number.isFinite(report.overallScore)) {

@@ -6,6 +6,7 @@ import { deleteRecording, loadAudioBlob, recordingFilename, sessionToJson } from
 import type { JudgeReport, JudgeStatus, RecordingSession } from "../../../entities/recording";
 import type { TranscriptionStatus } from "../model/TranscriptionJob";
 import { ErrorBanner } from "../../../shared/components/ErrorBanner";
+import { audioToSessionMs } from "../model/clock";
 import { Badge } from "../../../shared/components/ui/badge";
 import { Button } from "../../../shared/components/ui/button";
 import {
@@ -343,7 +344,8 @@ export function RecordingDetail({
 
   const activeEvent = useMemo(() => {
     if (eventsWithElapsed.length === 0) return null;
-    const currentMs = currentTime * 1000;
+    // Events sit on the session clock; the player counts recorded audio only.
+    const currentMs = audioToSessionMs(currentTime * 1000, session.audioGaps);
 
     let candidate = null;
     for (const event of eventsWithElapsed) {
@@ -354,7 +356,7 @@ export function RecordingDetail({
       }
     }
     return candidate;
-  }, [eventsWithElapsed, currentTime]);
+  }, [eventsWithElapsed, currentTime, session.audioGaps]);
 
   const activeEventSeq = activeEvent?.seq;
 

@@ -46,6 +46,8 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
 
   const handleSend = useCallback(
     async (question: string, source: "text" | "voice") => {
+      // Typed messages sent while an interview is ending would miss the transcript that was just taken.
+      if (source === "text" && captureLockedRef.current) return;
       const current = chatbotStateRef.current;
       const epoch = epochRef.current;
       const userMsg: ChatbotMessage = {

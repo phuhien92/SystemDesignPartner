@@ -324,9 +324,11 @@ export class Recorder {
 
   /** Stops the microphone recording for a while (a Speak session) while the board and chat keep recording. */
   suspendAudio(): void {
-    if (!this.activeSession || this.audioSuspendedAtMs !== undefined || !this.audioRecorder.isRecording) return;
+    if (!this.activeSession || this.audioSuspendedAtMs !== undefined) return;
+    if (!this.audioRecorder.isRecording && !this.audioRecorder.isPaused) return;
+    // Noted even when the toolbar already paused the audio, so Resume cannot reopen the microphone during Speak.
     this.audioSuspendedAtMs = this.elapsedMs();
-    this.audioRecorder.pause();
+    if (this.audioRecorder.isRecording) this.audioRecorder.pause();
   }
 
   resumeAudio(): void {

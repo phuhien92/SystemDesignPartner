@@ -194,7 +194,26 @@ async function renameCanvas(canvasId: string, name: string) {
   }));
 }
 
-async function deleteCanvas(canvasId: string) {
+// Deleting and every write derived from a recording (feedback, transcription, audio) take turns, so a late
+// write finds the recording gone and stops instead of bringing a deleted interview back.
+let recordingWrites: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const run = recordingWrites.then(work, work);
+  recordingWrites = run.catch(() => undefined);
+  return run;
+}
+
+function requireRecording(canvasId: string, sessionId: string) {
+  if (!existsSync(recordingFile(canvasId, sessionId))) {
+    throw new Error("This recording was deleted, so the change was not saved.");
+  }
+}
+
+function deleteCanvas(canvasId: string) {
+  return inTurn(() => deleteCanvasNow(canvasId));
+}
+
+async function deleteCanvasNow(canvasId: string) {
   const index = await readIndex();
   const nextCanvases = index.canvases.filter((canvas) => canvas.id !== canvasId);
   await rm(canvasDir(canvasId), { recursive: true, force: true });
@@ -255,12 +274,19 @@ async function saveRecording(canvasId: string, session: { sessionId: string }) {
   return listRecordings(canvasId).catch(() => [] as RecordingSummary[]);
 }
 
-async function saveJudge(canvasId: string, sessionId: string, report: unknown): Promise<void> {
-  // A late Judge result must not bring back feedback for a recording or canvas that was deleted meanwhile.
-  if (!existsSync(recordingFile(canvasId, sessionId))) {
-    throw new Error("This recording was deleted, so its feedback was not saved.");
-  }
-  await writeFile(judgeFile(canvasId, sessionId), JSON.stringify(report, null, 2), "utf8");
+function saveJudge(canvasId: string, sessionId: string, report: unknown): Promise<void> {
+  return inTurn(async () => {
+    requireRecording(canvasId, sessionId);
+    await writeFile(judgeFile(canvasId, sessionId), JSON.stringify(report, null, 2), "utf8");
+  });
+}
+
+/** Rewrites a recording that must still exist (transcription merged in later); never creates one. */
+function saveExistingRecording(canvasId: string, session: { sessionId: string }) {
+  return inTurn(async () => {
+    requireRecording(canvasId, session.sessionId);
+    await writeFile(recordingFile(canvasId, session.sessionId), JSON.stringify(session, null, 2), "utf8");
+  });
 }
 
 async function loadJudge(canvasId: string, sessionId: string): Promise<unknown | null> {
@@ -275,15 +301,19 @@ async function loadJudge(canvasId: string, sessionId: string): Promise<unknown |
 }
 
 async function deleteRecording(canvasId: string, sessionId: string) {
-  await rm(recordingFile(canvasId, sessionId), { force: true });
-  await rm(audioFile(canvasId, sessionId), { force: true });
-  await rm(judgeFile(canvasId, sessionId), { force: true });
+  await inTurn(async () => {
+    await rm(recordingFile(canvasId, sessionId), { force: true });
+    await rm(audioFile(canvasId, sessionId), { force: true });
+    await rm(judgeFile(canvasId, sessionId), { force: true });
+  });
   return listRecordings(canvasId);
 }
 
-async function saveAudio(canvasId: string, sessionId: string, buffer: ArrayBuffer) {
-  await mkdir(recordingsDir(canvasId), { recursive: true });
-  await writeFile(audioFile(canvasId, sessionId), Buffer.from(buffer));
+function saveAudio(canvasId: string, sessionId: string, buffer: ArrayBuffer) {
+  return inTurn(async () => {
+    requireRecording(canvasId, sessionId);
+    await writeFile(audioFile(canvasId, sessionId), Buffer.from(buffer));
+  });
 }
 
 async function loadAudio(canvasId: string, sessionId: string): Promise<ArrayBuffer | null> {
@@ -391,6 +421,9 @@ app.whenReady().then(() => {
   );
   ipcMain.handle("recording:save", (_event, canvasId: string, session: { sessionId: string }) =>
     saveRecording(canvasId, session),
+  );
+  ipcMain.handle("recording:save-existing", (_event, canvasId: string, session: { sessionId: string }) =>
+    saveExistingRecording(canvasId, session),
   );
   ipcMain.handle("recording:delete", (_event, canvasId: string, sessionId: string) =>
     deleteRecording(canvasId, sessionId),

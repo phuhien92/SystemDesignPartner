@@ -123,6 +123,22 @@ describe("recorded audio next to the transcript", () => {
   });
 });
 
+describe("narration beside a dictated turn", () => {
+  const turns = [
+    { role: "user" as const, text: "What scale are we at?", startMs: 2 * minute, endMs: 2 * minute, source: "voice" as const, spokenFromMs: 2 * minute - 5000 },
+  ];
+
+  it("keeps narration spoken in the same seconds as a dictation, because its words differ", () => {
+    const segments = [{ startMs: 2 * minute - 4000, endMs: 2 * minute - 1000, text: "I will sketch the cache next." }];
+    expect(audioOnlySegments(segments, turns).map((s) => s.text)).toEqual(["I will sketch the cache next."]);
+  });
+
+  it("drops a repeat of the dictated words even when the transcriber placed it several seconds off", () => {
+    const segments = [{ startMs: 2 * minute + 8000, endMs: 2 * minute + 11000, text: "what scale are we at" }];
+    expect(audioOnlySegments(segments, turns)).toEqual([]);
+  });
+});
+
 describe("feedback parsing", () => {
   const context = { sessionId: "s1", model: "m", judgedAt: "2026-12-01T19:00:00.000Z", level: "Mid-level" as const };
 
@@ -157,6 +173,23 @@ describe("feedback parsing", () => {
     expect(() => parseInterviewFeedback({ ...rawFeedback, dimensions: [first, { ...second, name: first.name }, ...rest] }, context)).toThrow(/each appear once/);
     expect(() => parseInterviewFeedback({ ...rawFeedback, dimensions: [{ ...first, name: "Vibes" }, second, ...rest] }, context)).toThrow(/each appear once/);
     expect(() => parseInterviewFeedback({ ...rawFeedback, dimensions: [{ ...first, observations: [" "] }, second, ...rest] }, context)).toThrow(/no observations/);
+  });
+
+  it("refuses a ninth, unrecognised dimension even when all eight rubric names appear", () => {
+    const extra = { name: "Vibes", score: 3, observations: ["x"] };
+    expect(() => parseInterviewFeedback({ ...rawFeedback, dimensions: [...rawFeedback.dimensions, extra] }, context)).toThrow(/eight/);
+  });
+
+  it("refuses a saved version 2 report that lost its hire call, blank observations or another interview's identity", () => {
+    const saved = parseInterviewFeedback(rawFeedback, context);
+    const who = { sessionId: context.sessionId, level: context.level };
+    expect(() => assertDisplayableFeedback(saved, who)).not.toThrow();
+    expect(() => assertDisplayableFeedback({ ...saved, decision: undefined }, who)).toThrow(/hire call/);
+    expect(() => assertDisplayableFeedback({ ...saved, decision: "maybe" as never }, who)).toThrow(/hire call/);
+    const [first, ...rest] = saved.dimensions;
+    expect(() => assertDisplayableFeedback({ ...saved, dimensions: [{ ...first, observations: ["fine", " "] }, ...rest] }, who)).toThrow(/blank observation/);
+    expect(() => assertDisplayableFeedback(saved, { ...who, sessionId: "another" })).toThrow(/different interview/);
+    expect(() => assertDisplayableFeedback(saved, { ...who, level: context.level === "Senior" ? "Junior" : "Senior" })).toThrow(/different interview/);
   });
 
   it("refuses a saved report whose nested entries would crash the page", () => {

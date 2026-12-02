@@ -1,5 +1,6 @@
 import type { TranscriptTurn } from "../../../entities/interview/model/types";
 import type { ChatbotMessage } from "../../../shared/types";
+import { audioToSessionMs } from "../../recorder/model/clock";
 
 export type SpeakCaption = {
   role: "user" | "assistant";
@@ -44,30 +45,38 @@ export function assembleTranscript(
   return [...chatTurns, ...speakTurns].sort((a, b) => a.startMs - b.startMs);
 }
 
-/** Audio time leaves out the spans where the recording was suspended; the session clock does not. */
-export function audioToSessionMs(ms: number, gaps: readonly { startMs: number; endMs: number }[] = []): number {
-  let t = ms;
-  for (const gap of [...gaps].sort((a, b) => a.startMs - b.startMs)) {
-    if (t >= gap.startMs) t += gap.endMs - gap.startMs;
-  }
-  return t;
-}
+export { audioToSessionMs };
+
+const words = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+
+// The default transcriber places sentences by character count, so their times are estimates: a segment is
+// dropped only when its words are also the dictated turn's words, never on timing alone.
+const TIMING_SLACK_MS = 10_000;
 
 /**
  * Recorded-audio segments the transcript does not already say. A dictated chat turn is the same words as the
- * audio segment recorded while it was spoken, so those segments are dropped; narration outside a dictation stays.
+ * audio segment recorded while it was spoken, so a segment near a dictation whose words (at least 80%) all appear
+ * in that turn is dropped; anything else, narration included, stays.
  */
 export function audioOnlySegments(
   segments: readonly { startMs: number; endMs: number; text: string }[],
   turns: readonly TranscriptTurn[],
   gaps: readonly { startMs: number; endMs: number }[] = [],
 ): { startMs: number; endMs: number; text: string }[] {
-  const dictated = turns.filter((t) => t.source === "voice").map((t) => ({ from: t.spokenFromMs ?? t.startMs, to: t.endMs }));
+  const dictated = turns
+    .filter((t) => t.source === "voice")
+    .map((t) => ({ from: (t.spokenFromMs ?? t.startMs) - TIMING_SLACK_MS, to: t.endMs + TIMING_SLACK_MS, words: new Set(words(t.text)) }));
   return segments
     .map((s) => ({ ...s, startMs: audioToSessionMs(s.startMs, gaps), endMs: audioToSessionMs(s.endMs, gaps) }))
     .filter((s) => {
-      const middle = (s.startMs + s.endMs) / 2;
-      return !dictated.some((d) => middle >= d.from && middle <= d.to);
+      const own = words(s.text);
+      if (own.length === 0) return true;
+      return !dictated.some(
+        (d) =>
+          s.endMs >= d.from &&
+          s.startMs <= d.to &&
+          own.filter((w) => d.words.has(w)).length / own.length >= 0.8,
+      );
     });
 }
 

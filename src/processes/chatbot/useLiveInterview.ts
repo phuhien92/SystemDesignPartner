@@ -75,6 +75,8 @@ type Options = {
   model: string; question: string; scope: string; recordingWithAudio: boolean; chatMicActive: boolean;
   // Reads the session clock; captions are stamped with it so they line up with the board and chat.
   getElapsedMs?: () => number;
+  // Set while the interview is being ended: no Speak session may start until it is saved.
+  closingReason?: string;
 };
 
 function waitAfter(
@@ -119,6 +121,7 @@ export function useLiveInterview({
   recordingWithAudio,
   chatMicActive,
   getElapsedMs,
+  closingReason,
 }: Options) {
   const [live, setLive] = useState<LiveInterviewState>(idleState);
   const [keyStored, setKeyStored] = useState(false);
@@ -162,7 +165,9 @@ export function useLiveInterview({
         ? "Add an OpenAI API key in Settings to use live voice."
         : undefined;
 
-  const startBlockedReason = recordingWithAudio
+  const startBlockedReason = closingReason
+    ? closingReason
+    : recordingWithAudio
     ? "End the recording first: an audio recording would capture the live conversation."
     : chatMicActive
       ? "Stop the chat microphone first."
@@ -268,6 +273,8 @@ export function useLiveInterview({
 
   const end = useCallback(() => {
     sessionRef.current?.end();
+    // A consent notice still open at End has captured nothing; close it so it cannot be confirmed afterwards.
+    setLive((prev) => (prev.status === "consent" ? { ...idleState, mode: prev.mode } : prev));
   }, []);
 
   // An interview starts a fresh log and keeps it until it ends; only the interview's own End reads and releases it.

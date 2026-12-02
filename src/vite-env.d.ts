@@ -21,6 +21,7 @@ declare global {
       list: (canvasId: string) => Promise<RecordingSummary[]>;
       load: (canvasId: string, sessionId: string) => Promise<RecordingSession>;
       save: (canvasId: string, session: RecordingSession) => Promise<RecordingSummary[]>;
+      saveExisting: (canvasId: string, session: RecordingSession) => Promise<void>;
       delete: (canvasId: string, sessionId: string) => Promise<RecordingSummary[]>;
       saveAudio: (canvasId: string, sessionId: string, buffer: ArrayBuffer) => Promise<void>;
       loadAudio: (canvasId: string, sessionId: string) => Promise<ArrayBuffer | null>;

@@ -81,7 +81,7 @@ export async function listInterviewSummaries(canvasesRoot: string): Promise<Inte
           // A hire call counts only if the feedback page can open the report behind it.
           let decision: (typeof HIRE_DECISIONS)[number] | undefined;
           try {
-            if (judge) assertDisplayableFeedback(judge as unknown as JudgeReport);
+            if (judge) assertDisplayableFeedback(judge as unknown as JudgeReport, { sessionId: session.sessionId, level });
             decision = HIRE_DECISIONS.find((d) => d === judge?.decision);
           } catch {
             decision = undefined;

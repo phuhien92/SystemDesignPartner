@@ -7,6 +7,7 @@ import {
   loadRecording,
   saveAudioBlob,
   saveRecording,
+  saveExistingRecording,
 } from "../../features/recorder";
 import type { RecordingSession } from "../../features/recorder";
 import type { TranscriptionStatus } from "../../features/recorder";
@@ -157,9 +158,12 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
             console.error("Saving the interview audio failed:", err);
             options?.onNotice?.("The interview is saved, but its audio could not be saved, so feedback uses the chat and captions only.");
             session.audioBlob = undefined;
+            // The file written at Stop says it has audio; correct it so nothing later looks for a file that is not there.
+            session.hasAudio = false;
+            await saveExistingRecording(session.canvasId, session).catch((e) => console.error("Marking the interview as having no audio failed:", e));
           }
         }
-        let transcribing: Promise<void> | undefined;
+        let transcribing: Promise<RecordingSession> | undefined;
         if (session.audioBlob && geminiApiKey && (!session.interview || enableAudioTranscription)) {
           transcribing = runTranscription(
             geminiApiKey,
@@ -168,32 +172,38 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
             session.sessionId,
             setTranscriptionStatus,
           )
-            .then(async (segments) => {
-              await persistTranscription(session.canvasId, session.sessionId, segments);
-              await refreshRecordings(session.canvasId);
-              const updated = await loadRecording(session.canvasId, session.sessionId);
-              setLastSession((prev) =>
-                prev?.sessionId === session.sessionId ? updated : prev,
-              );
-              setSelectedRecording((prev) =>
-                prev?.sessionId === session.sessionId ? updated : prev,
-              );
-            })
-            .catch((err) => {
-              console.error("Transcription failed:", err);
-              if (session.interview) {
-                options?.onNotice?.("The interview is saved, but its audio could not be transcribed, so feedback uses the chat and captions only.");
-              }
-            });
+            .then(
+              async (segments) => {
+                let updated: RecordingSession;
+                try {
+                  updated = await persistTranscription(session.canvasId, session.sessionId, segments);
+                } catch (err) {
+                  console.error("Saving the transcription failed:", err);
+                  if (session.interview) {
+                    options?.onNotice?.("The interview is saved, but its transcription could not be saved, so feedback uses the chat and captions only.");
+                  }
+                  return session;
+                }
+                setLastSession((prev) => (prev?.sessionId === session.sessionId ? updated : prev));
+                setSelectedRecording((prev) => (prev?.sessionId === session.sessionId ? updated : prev));
+                await refreshRecordings(session.canvasId).catch((err) => console.error("Refreshing recordings failed:", err));
+                return updated;
+              },
+              (err) => {
+                console.error("Transcription failed:", err);
+                if (session.interview) {
+                  options?.onNotice?.("The interview is saved, but its audio could not be transcribed, so feedback uses the chat and captions only.");
+                }
+                return session;
+              },
+            );
         }
         await refreshRecordings(session.canvasId).catch((err) => {
           if (!session.interview) throw err;
           console.error("Refreshing recordings failed:", err);
         });
         if (options?.awaitTranscription && transcribing) {
-          await transcribing;
-          // The interview is committed; if the reload fails, judge the session as saved rather than calling it unsaved.
-          return loadRecording(session.canvasId, session.sessionId).catch(() => session);
+          return transcribing;
         }
       }
       return session;
@@ -249,9 +259,8 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
           session.sessionId,
           setTranscriptionStatus,
         );
-        await persistTranscription(session.canvasId, session.sessionId, segments);
+        const updated = await persistTranscription(session.canvasId, session.sessionId, segments);
         await refreshRecordings(session.canvasId);
-        const updated = await loadRecording(session.canvasId, session.sessionId);
         setLastSession((prev) =>
           prev?.sessionId === session.sessionId ? updated : prev,
         );

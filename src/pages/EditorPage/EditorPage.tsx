@@ -108,7 +108,9 @@ export function EditorPage() {
     },
   });
 
+  const [practiceClosing, setPracticeClosing] = useState(false);
   const liveInterview = useLiveInterview({
+    closingReason: practiceClosing ? "The interview is ending. Wait until it is saved." : undefined,
     provider: settings.liveProvider,
     onProviderChange: (liveProvider) => updateSettings({ liveProvider }),
     geminiKeySet: settings.geminiApiKey.trim() !== "",
@@ -134,6 +136,7 @@ export function EditorPage() {
     chat: chatbot,
     live: liveInterview,
     onError: (message) => addToast({ title: "Interview", message, variant: "error" }),
+    onClosingChange: setPracticeClosing,
   });
   const [startOpen, setStartOpen] = useState(false);
 
@@ -384,10 +387,11 @@ export function EditorPage() {
           hasRecording={Boolean(recording.lastSession)}
           onThemeChange={handleThemeChange}
           startDisabledReason={
-            settings.enableAudioRecording &&
-            liveInterview.live.status !== "idle"
-              ? "End the live interview before recording with audio"
-              : undefined
+            practiceClosing
+              ? "The interview is ending. Wait until it is saved."
+              : settings.enableAudioRecording && liveInterview.live.status !== "idle"
+                ? "End the live interview before recording with audio"
+                : undefined
           }
           onStart={() => {
             if (canvas.activeCanvas) {
