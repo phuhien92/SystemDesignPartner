@@ -100,6 +100,9 @@ export function EditorPage() {
   });
 
   const liveInterview = useLiveInterview({
+    provider: settings.liveProvider,
+    onProviderChange: (liveProvider) => updateSettings({ liveProvider }),
+    geminiKeySet: settings.geminiApiKey.trim() !== "",
     model: settings.realtimeModel,
     scope: `${canvas.activeCanvasId}:${settings.enableChatbot}`,
     recordingWithAudio: recording.recordingHasAudio,

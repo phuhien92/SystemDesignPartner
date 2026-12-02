@@ -29,7 +29,7 @@ type Props = { liveInterview: LiveInterviewApi; question: string };
 // The spoken interview: the interviewer is the glowing orb at the bottom right of the
 // canvas, with a captions card beside it. Captions live only in memory.
 export function SpeakOverlay({ liveInterview, question }: Props) {
-  const { live, startBlockedReason } = liveInterview;
+  const { live, startBlockedReason, provider } = liveInterview;
   const rootRef = useRef<HTMLDivElement>(null);
   const captionsEndRef = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState(false);
@@ -97,6 +97,17 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
 
   const orbClick = live.status === "idle" ? liveInterview.requestStart : undefined;
 
+  const providerChoice = (
+    <div className="chatbot-live-row" role="group" aria-label="Voice provider">
+      <Button type="button" size="sm" variant={provider === "gemini" ? "secondary" : "ghost"} aria-pressed={provider === "gemini"} onClick={() => liveInterview.chooseProvider("gemini")}>
+        Gemini (free)
+      </Button>
+      <Button type="button" size="sm" variant={provider === "openai" ? "secondary" : "ghost"} aria-pressed={provider === "openai"} onClick={() => liveInterview.chooseProvider("openai")}>
+        OpenAI (paid)
+      </Button>
+    </div>
+  );
+
   return (
     <div className="speak-overlay" ref={rootRef} tabIndex={-1}>
       <div className="speak-captions" data-collapsed={collapsed} role="group" aria-label="Interview captions">
@@ -118,11 +129,27 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
           <>
             {live.status === "consent" ? (
               <div className="speak-captions-body">
-                <p>
-                  The interviewer is an AI voice. While the session runs, your microphone audio is sent to OpenAI,
-                  which replies in speech. OpenAI bills this to your API key by usage (audio and text tokens),
-                  separately from OpenRouter. Audio and captions are not saved or recorded.
-                </p>
+                {providerChoice}
+                {provider === "gemini" ? (
+                  <>
+                    <p>
+                      The interviewer is an AI voice. While the session runs, your microphone audio is sent to Google
+                      (Gemini), which replies in speech. This uses your Gemini API key and is free of charge on a free
+                      key. Audio and captions are not saved or recorded by this app.
+                    </p>
+                    <p>
+                      Google may use what you say and its replies to improve its products, and people may review it,
+                      when the key is on the free tier. Do not share anything sensitive. A free key may not be used for
+                      people in the European Economic Area, Switzerland or the United Kingdom: use a paid key there.
+                    </p>
+                  </>
+                ) : (
+                  <p>
+                    The interviewer is an AI voice. While the session runs, your microphone audio is sent to OpenAI,
+                    which replies in speech. OpenAI bills this to your API key by usage (audio and text tokens),
+                    separately from OpenRouter. Audio and captions are not saved or recorded.
+                  </p>
+                )}
                 {startBlockedReason && <span className="chatbot-live-error" role="alert">{startBlockedReason}</span>}
                 <div className="chatbot-live-row">
                   <Button type="button" size="sm" onClick={liveInterview.confirmStart} disabled={!!startBlockedReason}>
@@ -162,6 +189,7 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
               </div>
             )}
 
+            {live.status === "idle" && providerChoice}
             {live.status === "idle" && (
               <div className="chatbot-live-row">
                 <Button type="button" size="sm" onClick={liveInterview.requestStart} disabled={!!startBlockedReason}>
@@ -220,7 +248,7 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
                     </Button>
                   )}
                 </div>
-                {live.status === "live" && (
+                {live.status === "live" && provider === "openai" && (
                   <span className="chatbot-live-hint">Audio so far ≈ ${live.estimatedCostUsd.toFixed(2)}, estimate</span>
                 )}
                 {keyboard && (
