@@ -11,7 +11,8 @@ export type LiveCaption = {
   role: "user" | "assistant";
   text: string;
   final: boolean;
-  // The interviewer was cut off; the caption holds only what was said before that.
+  // The interviewer was cut off. The text may include a part that was never heard,
+  // because the transcript can finish before the audio does.
   interrupted?: boolean;
 };
 

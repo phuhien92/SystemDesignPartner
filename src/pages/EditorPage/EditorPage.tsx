@@ -102,7 +102,7 @@ export function EditorPage() {
   const liveInterview = useLiveInterview({
     model: settings.realtimeModel,
     scope: `${canvas.activeCanvasId}:${settings.enableChatbot}`,
-    recordingWithAudio: recording.isRecording && settings.enableAudioRecording,
+    recordingWithAudio: recording.recordingHasAudio,
     question: chatbot.chatbotState.interviewQuestionFull || chatbot.chatbotState.interviewQuestion,
   });
 
@@ -271,7 +271,7 @@ export function EditorPage() {
           onThemeChange={handleThemeChange}
           startDisabledReason={
             settings.enableAudioRecording &&
-            (liveInterview.live.status === "live" || liveInterview.live.status === "connecting")
+            liveInterview.live.status !== "idle"
               ? "End the live interview before recording with audio"
               : undefined
           }

@@ -116,7 +116,7 @@ export type LiveState = {
   audioSeenInResponse: boolean;
   // Set by the first session.updated only: later ones come from mode switches.
   openingSent: boolean;
-  // The interviewer caption currently streaming in.
+  // The interviewer caption whose audio has not finished playing; it can outlive its transcript.
   captionItemId: string | null;
   // Captions of replies cut short; later text for them was never heard.
   interruptedItems: string[];
