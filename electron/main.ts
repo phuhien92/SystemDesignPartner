@@ -1,7 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, safeStorage } from "electron";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createLiveBridge } from "./liveBridge";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultSettings, type Settings } from "../src/entities/settings/model/types";
@@ -320,7 +321,45 @@ function createWindow() {
   }
 }
 
+const liveKeyPath = () => path.join(app.getPath("userData"), "live-key.bin");
+
+const liveBridge = createLiveBridge({
+  safe: safeStorage,
+  file: {
+    read: async () => (existsSync(liveKeyPath()) ? readFile(liveKeyPath()) : null),
+    write: async (data) => {
+      await mkdir(app.getPath("userData"), { recursive: true });
+      await writeFile(liveKeyPath(), data, { mode: 0o600 });
+    },
+    remove: () => rm(liveKeyPath(), { force: true }),
+  },
+  fetch: (url, init) => fetch(url, init),
+});
+
+// Only the app's own page may use the key bridge.
+function isAppFrame(url: string | undefined): boolean {
+  if (!url) return false;
+  const dev = process.env.VITE_DEV_SERVER_URL;
+  if (dev) return url.startsWith(dev);
+  return url.startsWith("file://") && url.includes("/dist/index.html");
+}
+
+function guarded<A extends unknown[], R>(handler: (...args: A) => Promise<R>) {
+  return (event: Electron.IpcMainInvokeEvent, ...args: A) => {
+    if (!isAppFrame(event.senderFrame?.url)) throw new Error("Not allowed.");
+    return handler(...args);
+  };
+}
+
 app.whenReady().then(() => {
+  ipcMain.handle("live:key-status", guarded(() => liveBridge.status()));
+  ipcMain.handle("live:key-save", guarded((key: string) => liveBridge.saveKey(String(key))));
+  ipcMain.handle("live:key-clear", guarded(() => liveBridge.clearKey()));
+  ipcMain.handle(
+    "live:signal",
+    guarded((request: { offerSdp: string; model: string }) => liveBridge.signal(request)),
+  );
+
   ipcMain.handle("settings:load", readSettings);
   ipcMain.handle("settings:save", (_event, settings: Settings) => writeSettings(settings));
 

@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "../../../shared/components/ui/dialog";
 import { Input } from "../../../shared/components/ui/input";
+import { OpenAiKeyField } from "./OpenAiKeyField";
 import type { Settings, SettingsValidationError } from "../model/types";
 import { validateSettings } from "../model/types";
 
@@ -19,6 +20,7 @@ type SettingsDialogProps = {
   onOpenChange: (open: boolean) => void;
   settings: Settings;
   onUpdateSettings: (settings: Settings) => void;
+  onKeyChanged: () => void;
 };
 
 export function SettingsDialog({
@@ -26,6 +28,7 @@ export function SettingsDialog({
   onOpenChange,
   settings,
   onUpdateSettings,
+  onKeyChanged,
 }: SettingsDialogProps) {
   const [form, setForm] = useState<Settings>(settings);
   const [errors, setErrors] = useState<SettingsValidationError[]>([]);
@@ -104,6 +107,7 @@ export function SettingsDialog({
             )}
             <span className="settings-field-hint">Used for audio transcription via Google AI</span>
           </label>
+          <OpenAiKeyField onChanged={onKeyChanged} />
         </section>
 
         <section className="settings-section">
@@ -126,6 +130,14 @@ export function SettingsDialog({
               onChange={(e) => patch("smartModel", e.target.value)}
             />
             <span className="settings-field-hint">Used for judge evaluation</span>
+          </label>
+          <label className="settings-field">
+            Live voice model
+            <Input
+              value={form.realtimeModel}
+              onChange={(e) => patch("realtimeModel", e.target.value)}
+            />
+            <span className="settings-field-hint">OpenAI Realtime model for live spoken interviews</span>
           </label>
           <label className="settings-field">
             Fast model (quick tasks)

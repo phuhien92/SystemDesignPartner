@@ -17,6 +17,7 @@
     "install:mac": "npm run pack:mac && rm -rf \"/Applications/SystemDesign.ai.app\" && cp -R \"release/mac-arm64/SystemDesign.ai.app\" \"/Applications/\" && rm -rf \"release/mac-arm64\"",
     "pack:win": "npm run icon && npm run build && electron-builder --win --dir",
     "dist:win": "npm run icon && npm run build && electron-builder --win",
+    "test": "node --test --experimental-strip-types \"tests/**/*.test.ts\"",
     "preview": "vite preview"
   },
   "dependencies": {
