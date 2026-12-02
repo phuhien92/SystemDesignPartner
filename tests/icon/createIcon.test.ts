@@ -155,7 +155,7 @@ test("the icon maker refuses inherited colour interpolation on the root", (t) =>
 // The installer is a POSIX shell script for macOS; native Windows has no sh to run it.
 const posix = { skip: process.platform === "win32" && "needs a POSIX shell" };
 
-function install(t: TestContext, newApp: "good" | "missing", failMoves: "none" | "final" | "final and restore" = "none") {
+function install(t: TestContext, newApp: "good" | "missing", failMoves: "none" | "final" | "final and restore" | "interrupted" = "none") {
   const dir = scratch(t);
   const apps = join(dir, "Applications");
   for (const name of ["SystemDesign.ai.app", "SystemDesignPartner.app"]) {
@@ -167,12 +167,13 @@ function install(t: TestContext, newApp: "good" | "missing", failMoves: "none" |
     mkdirSync(src, { recursive: true });
     writeFileSync(join(src, "version"), "new");
   }
-  // A stand-in mv that refuses the final move of the new bundle into place and, when asked, the restore too.
+  // A stand-in mv that refuses the final move of the new bundle into place and, when asked, the restore too,
+  // or that terminates the installer at the moment of that move.
   const bin = join(dir, "bin");
   mkdirSync(bin);
   writeFileSync(
     join(bin, "mv"),
-    `#!/bin/sh\ncase "$1" in */new.app) exit 1 ;; */old.app) ${failMoves === "final and restore" ? "exit 1" : ":"} ;; esac\nexec /bin/mv "$@"\n`,
+    `#!/bin/sh\ncase "$1" in */new.app) ${failMoves === "interrupted" ? "kill -TERM $PPID; exit 0" : "exit 1"} ;; */old.app) ${failMoves === "final and restore" ? "exit 1" : ":"} ;; esac\nexec /bin/mv "$@"\n`,
     { mode: 0o755 },
   );
   const env = failMoves !== "none" ? { ...process.env, PATH: `${bin}:${process.env.PATH}` } : process.env;
@@ -212,5 +213,15 @@ test("when the restore also fails, the set-aside app is kept and its location is
   const [kept] = leftovers(r.apps);
   assert.ok(kept, "the install folder holding the backup should remain");
   assert.equal(readFileSync(join(r.apps, kept, "old.app", "version"), "utf8"), "old");
+  assert.ok(r.stderr.includes(join(r.apps, kept, "old.app")), r.stderr);
+});
+
+test("an interruption after the current app is set aside keeps it and prints its location", posix, (t) => {
+  const r = install(t, "good", "interrupted");
+  assert.notEqual(r.status, 0);
+  const [kept] = leftovers(r.apps);
+  assert.ok(kept, "the install folder holding the backup should remain");
+  assert.equal(readFileSync(join(r.apps, kept, "old.app", "version"), "utf8"), "old");
+  assert.equal(existsSync(join(r.apps, "SystemDesignPartner.app")), false);
   assert.ok(r.stderr.includes(join(r.apps, kept, "old.app")), r.stderr);
 });
