@@ -1,6 +1,9 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // `npm run build` emits .js files beside the sources; resolve .ts first so tests always
+  // exercise the source rather than a stale build output.
+  resolve: { extensions: [".ts", ".tsx", ".mjs", ".js", ".json"] },
   test: {
     environment: "node",
     include: ["tests/chatgpt-plan/**/*.test.ts"],
