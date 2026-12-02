@@ -21,7 +21,7 @@ SystemDesignPartner is an Electron desktop app for practicing system design inte
 ### Two-Process Model
 
 - **Main process** (`electron/main.ts`) — handles all file I/O via IPC handlers. Stores data in `app.getPath("userData")/canvases/`. No database — just JSON files and a canvas index.
-- **Renderer process** (`src/`) — React app. Communicates with main via `window.canvasAPI`, `window.recordingAPI`, `window.settingsAPI`, `window.recorderAPI` (exposed in `electron/preload.ts`).
+- **Renderer process** (`src/`) — React app. Communicates with main via `window.canvasAPI`, `window.recordingAPI`, `window.settingsAPI`, `window.recorderAPI`, `window.liveAPI` (exposed in `electron/preload.ts`).
 
 ### Key Modules
 

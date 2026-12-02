@@ -104,8 +104,9 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
                   which replies in speech. OpenAI bills this to your API key by usage (audio and text tokens),
                   separately from OpenRouter. Audio and captions are not saved or recorded.
                 </p>
+                {startBlockedReason && <span className="chatbot-live-error" role="alert">{startBlockedReason}</span>}
                 <div className="chatbot-live-row">
-                  <Button type="button" size="sm" onClick={liveInterview.confirmStart}>
+                  <Button type="button" size="sm" onClick={liveInterview.confirmStart} disabled={!!startBlockedReason}>
                     <Mic size={14} /> Allow microphone and start
                   </Button>
                   <Button type="button" variant="ghost" size="sm" onClick={liveInterview.cancelConsent}>
@@ -125,10 +126,13 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
                   </span>
                 )}
                 {live.captions.map((caption) => (
-                  <div key={`${caption.role}-${caption.id}`} className={caption.final ? "" : "speak-caption--live"}>
+                  <div
+                    key={`${caption.role}-${caption.id}`}
+                    className={caption.interrupted ? "speak-caption--cut" : caption.final ? "" : "speak-caption--live"}
+                  >
                     <span className="speak-caption-who">{caption.role === "user" ? "You" : "Interviewer"}</span>
                     {caption.text}
-                    {caption.interrupted ? " …" : ""}
+                    {caption.interrupted && <span className="speak-caption-cut">Cut off: the rest may not have been heard</span>}
                   </div>
                 ))}
                 <div ref={captionsEndRef} />

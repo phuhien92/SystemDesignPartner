@@ -47,6 +47,8 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
   const recorderRef = useRef(new Recorder());
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
+  // Audio capture is fixed when a recording starts; the setting can change while it runs.
+  const [audioAtStart, setAudioAtStart] = useState(false);
   const [durationMs, setDurationMs] = useState(0);
   const [startedAtMs, setStartedAtMs] = useState<number>();
   const [lastSession, setLastSession] = useState<RecordingSession>();
@@ -80,6 +82,7 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
         chatbotStateRef.current.interviewQuestionFull || undefined,
       );
       setIsRecording(true);
+      setAudioAtStart(enableAudioRecording);
       setIsPaused(false);
       setDurationMs(0);
       setStartedAtMs(recorderRef.current.startedAtMs);
@@ -223,6 +226,7 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
 
   return {
     isRecording,
+    recordingHasAudio: isRecording && audioAtStart,
     isPaused,
     durationMs,
     startedAtMs,

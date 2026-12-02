@@ -2967,3 +2967,14 @@ button {
   filter: brightness(1.25);
   transform: scale(1.04);
 }
+
+.speak-caption--cut {
+  opacity: 0.65;
+}
+
+.speak-caption-cut {
+  display: block;
+  margin-top: 2px;
+  color: #f0b429;
+  font-size: 11px;
+}
