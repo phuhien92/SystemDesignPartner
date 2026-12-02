@@ -356,7 +356,7 @@ export class Recorder {
             scene.appState?.viewBackgroundColor ||
               (scene.appState?.theme === "dark" ? "#121212" : "#ffffff"),
           ),
-          theme: String(scene.appState?.theme || "dark"),
+          theme: String(scene.appState?.theme || "light"),
         },
       },
       hasAudio: Boolean(audioBlob),

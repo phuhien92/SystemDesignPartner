@@ -42,6 +42,27 @@ export type LiveBridge = {
   geminiToken(): Promise<BridgeResult<{ token: string }>>;
 };
 
+function realtimeCallBody(offerSdp: string, model: string): { contentType: string; body: string } {
+  const boundary = `----SystemDesignAi${Math.random().toString(16).slice(2)}`;
+  const session = JSON.stringify({ type: "realtime", model, audio: { output: { voice: "marin" } } });
+  // Named fields, not file uploads. Electron's fetch drops FormData parts, so OpenAI reports sdp as missing.
+  const body = [
+    `--${boundary}`,
+    'Content-Disposition: form-data; name="sdp"',
+    "Content-Type: application/sdp",
+    "",
+    offerSdp,
+    `--${boundary}`,
+    'Content-Disposition: form-data; name="session"',
+    "Content-Type: application/json",
+    "",
+    session,
+    `--${boundary}--`,
+    "",
+  ].join("\r\n");
+  return { contentType: `multipart/form-data; boundary=${boundary}`, body };
+}
+
 function openAiSessionError(status: number, raw: string): string {
   let detail = "";
   try {
@@ -100,22 +121,13 @@ export function createLiveBridge(deps: { safe: SafeStorageLike; file: KeyFile; f
       }
       const key = await readKey();
       if (!key) return { ok: false, error: "Add an OpenAI API key in Settings to use live voice." };
-      // Each part needs its content type. A plain text field is rejected with 400.
-      const body = new FormData();
-      body.set("sdp", new Blob([offerSdp], { type: "application/sdp" }), "offer.sdp");
-      body.set(
-        "session",
-        new Blob([JSON.stringify({ type: "realtime", model, audio: { output: { voice: "marin" } } })], {
-          type: "application/json",
-        }),
-        "session.json",
-      );
+      const call = realtimeCallBody(offerSdp, model);
       let response;
       try {
         response = await fetch(CALLS_URL, {
           method: "POST",
-          headers: { Authorization: `Bearer ${key}` },
-          body,
+          headers: { Authorization: `Bearer ${key}`, "Content-Type": call.contentType },
+          body: call.body,
         });
       } catch {
         return { ok: false, error: "Could not reach OpenAI. Check your connection." };

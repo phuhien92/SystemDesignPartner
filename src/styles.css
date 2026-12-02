@@ -2979,6 +2979,29 @@ button {
   font-size: 11px;
 }
 
+:root[data-theme="light"] .speak-captions {
+  color: hsl(var(--card-foreground));
+  background: hsl(var(--card));
+  border-color: hsl(var(--border));
+  box-shadow: 0 12px 32px hsl(240 20% 20% / 0.12);
+}
+
+:root[data-theme="light"] .speak-captions-head {
+  color: hsl(var(--foreground));
+}
+
+:root[data-theme="light"] .speak-caption-who {
+  color: hsl(var(--muted-foreground));
+}
+
+:root[data-theme="light"] .speak-captions .chatbot-live-error {
+  color: hsl(var(--destructive));
+}
+
+:root[data-theme="light"] .speak-caption-cut {
+  color: #9a6700;
+}
+
 .speak-typed-row {
   flex-wrap: nowrap;
 }

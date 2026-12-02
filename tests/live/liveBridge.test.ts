@@ -62,20 +62,12 @@ test("signaling sends the stored key and the offer, and returns only the answer"
   assert.equal(calls[0].url, "https://api.openai.com/v1/realtime/calls");
   const headers = calls[0].init.headers as Record<string, string>;
   assert.equal(headers.Authorization, "Bearer sk-secret");
-  assert.equal(headers["Content-Type"], undefined);
-  const sent = calls[0].init.body as FormData;
-  const sdp = sent.get("sdp");
-  const session = sent.get("session");
-  assert.ok(sdp instanceof Blob);
-  assert.equal(sdp.type, "application/sdp");
-  assert.equal(await sdp.text(), "v=0\r\noffer");
-  assert.ok(session instanceof Blob);
-  assert.equal(session.type, "application/json");
-  assert.deepEqual(JSON.parse(await session.text()), {
-    type: "realtime",
-    model: "gpt-realtime-2.1-mini",
-    audio: { output: { voice: "marin" } },
-  });
+  assert.match(headers["Content-Type"], /^multipart\/form-data; boundary=/);
+  const sent = String(calls[0].init.body);
+  assert.match(sent, /name="sdp"/);
+  assert.match(sent, /name="session"/);
+  assert.ok(sent.includes("v=0\r\noffer"));
+  assert.ok(sent.includes('"model":"gpt-realtime-2.1-mini"'));
 });
 
 test("a rejected call includes OpenAI's message and not the key", async () => {

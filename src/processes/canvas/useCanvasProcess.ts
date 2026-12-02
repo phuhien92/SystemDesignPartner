@@ -34,14 +34,14 @@ export function useCanvasProcess(options?: CanvasProcessOptions) {
   const [canvases, setCanvases] = useState<CanvasMeta[]>([]);
   const [activeCanvasId, setActiveCanvasId] = useState<string>();
   const [initialData, setInitialData] = useState<ExcalidrawFile>();
-  const [activeTheme, setActiveTheme] = useState<CanvasTheme>("dark");
+  const [activeTheme, setActiveTheme] = useState<CanvasTheme>("light");
   const [nameDialog, setNameDialog] = useState<NameDialogState>();
   const [pendingSwitch, setPendingSwitch] = useState<CanvasMeta>();
   const [loading, setLoading] = useState(true);
 
   const sceneRef = useRef<SceneState>({
     elements: [],
-    appState: { theme: "dark", viewBackgroundColor: "#ffffff" },
+    appState: { theme: "light", viewBackgroundColor: "#ffffff" },
     files: {},
   });
   const saveTimerRef = useRef<number>();

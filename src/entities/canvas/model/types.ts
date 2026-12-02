@@ -24,5 +24,5 @@ export type ExcalidrawFile = {
 export type CanvasTheme = "light" | "dark";
 
 export function normalizeCanvasTheme(theme: unknown): CanvasTheme {
-  return theme === "light" || theme === "dark" ? theme : "dark";
+  return theme === "light" || theme === "dark" ? theme : "light";
 }

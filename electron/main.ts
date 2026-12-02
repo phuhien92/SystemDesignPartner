@@ -40,7 +40,7 @@ const blankExcalidrawFile = () => ({
   source: "system-design-ai",
   elements: [],
   appState: {
-    theme: "dark",
+    theme: "light",
     viewBackgroundColor: "#ffffff",
   },
   files: {},
