@@ -213,8 +213,10 @@ def parse_color(value: str) -> Color:
 
 
 def flatten_path(d: str) -> list[Point]:
-    """Polyline for the relative M/h/v/a commands the logo master uses (circular arcs, small, sweep 1)."""
-    tokens = re.findall(r"[MhvaZ]|-?\d*\.?\d+", d)
+    """Polyline for the logo master's path: relative M/h/v and circular `a r r 0 0 1 dx dy` arcs only."""
+    tokens = re.findall(r"[A-Za-z]|-?\d*\.?\d+", d)
+    if "".join(tokens) != re.sub(r"[\s,]", "", d):
+        raise ValueError(f"unsupported path data: {d!r}")
     pts: list[Point] = []
     x = y = 0.0
     i = 0
@@ -234,13 +236,18 @@ def flatten_path(d: str) -> list[Point]:
             i += 1
             pts.append((x, y))
         elif cmd == "a":
-            r = float(tokens[i])
+            rx, ry, rot, large, sweep = (float(t) for t in tokens[i : i + 5])
+            if rx != ry or rot != 0 or large != 0 or sweep != 1:
+                raise ValueError(f"unsupported arc in path: {d!r}")
+            r = rx
             dx, dy = float(tokens[i + 5]), float(tokens[i + 6])
             i += 7
             x1, y1 = x + dx, y + dy
             mx, my = (x + x1) / 2, (y + y1) / 2
             half = math.hypot(dx, dy) / 2
-            h = math.sqrt(max(r * r - half * half, 0))
+            if half == 0 or half > r:
+                raise ValueError(f"unsupported arc in path: {d!r}")
+            h = math.sqrt(r * r - half * half)
             ux, uy = -dy / (2 * half), dx / (2 * half)
             for sign in (1, -1):
                 cx, cy = mx + sign * h * ux, my + sign * h * uy
@@ -253,13 +260,28 @@ def flatten_path(d: str) -> list[Point]:
                 (cx + r * math.cos(a0 + delta * t / 16), cy + r * math.sin(a0 + delta * t / 16)) for t in range(1, 17)
             )
             x, y = x1, y1
+        else:
+            raise ValueError(f"unsupported path command {cmd!r} in {d!r}")
     return pts
+
+
+SUPPORTED_ATTRS = {
+    "rect": {"x", "y", "width", "height", "rx", "fill", "stroke", "stroke-width"},
+    "path": {"d", "fill", "stroke", "stroke-width", "stroke-linecap"},
+}
 
 
 def draw_mark() -> None:
     root = ET.parse(MASTER).getroot()
     for el in root:
         tag = el.tag.split("}")[1]
+        if tag not in SUPPORTED_ATTRS:
+            raise ValueError(f"unsupported element <{tag}> in {MASTER}")
+        unsupported = set(el.attrib) - SUPPORTED_ATTRS[tag]
+        if unsupported:
+            raise ValueError(f"unsupported attributes {sorted(unsupported)} on <{tag}> in {MASTER}")
+        if tag == "path" and (el.get("fill") != "none" or el.get("stroke-linecap") != "round"):
+            raise ValueError("path must be an unfilled round-capped stroke")
         fill = el.get("fill", "none")
         stroke = el.get("stroke", "none")
         sw = float(el.get("stroke-width", "0"))
@@ -277,7 +299,7 @@ def draw_mark() -> None:
                 parse_color(stroke) if stroke != "none" else NONE,
                 sw * UNIT,
             )
-        elif tag == "path":
+        else:
             draw_line([(px(a), px(b)) for a, b in flatten_path(el.get("d"))], sw / 2 * UNIT, parse_color(stroke))
 
 
