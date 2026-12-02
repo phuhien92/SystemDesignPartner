@@ -115,7 +115,7 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
                 </div>
               </div>
             ) : (
-              <div className="speak-captions-body" aria-label="Live captions" aria-live="polite">
+              <div className="speak-captions-body" aria-label="Live captions">
                 {live.captions.length === 0 && (
                   <span className="chatbot-live-hint">
                     {live.status === "idle"
@@ -136,6 +136,10 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
                   </div>
                 ))}
                 <div ref={captionsEndRef} />
+                {/* Announce a caption once it is complete, not every word as it streams in. */}
+                <div className="sr-only" aria-live="polite">
+                  {[...live.captions].reverse().find((c) => c.final)?.text ?? ""}
+                </div>
               </div>
             )}
 
@@ -201,7 +205,7 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
                   <span className="chatbot-live-hint">Audio so far ≈ ${live.estimatedCostUsd.toFixed(2)}, estimate</span>
                 )}
                 {keyboard && (
-                  <div className="chatbot-live-row">
+                  <div className="chatbot-live-row speak-typed-row">
                     <Input
                       value={text}
                       onChange={(e) => setText(e.target.value)}
@@ -211,7 +215,7 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
                           send();
                         }
                       }}
-                      placeholder="Type a line; the interviewer answers aloud"
+                      placeholder="Type a line to say aloud"
                       aria-label="Type to the interviewer"
                     />
                     <Button type="button" variant="ghost" size="icon" aria-label="Send" disabled={!text.trim()} onClick={send}>
