@@ -2356,35 +2356,11 @@ button {
   white-space: nowrap;
 }
 
-.chatbot-live {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 16px;
-  border-bottom: 1px solid hsl(var(--border));
-}
-
-.chatbot-live p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: hsl(var(--muted-foreground));
-}
-
 .chatbot-live-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-}
-
-.chatbot-live-status {
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.chatbot-live-status--speaking {
-  color: hsl(var(--primary));
 }
 
 .chatbot-live-hint {
@@ -2399,17 +2375,6 @@ button {
 
 .chatbot-live-hold--held {
   outline: 2px solid hsl(var(--primary));
-}
-
-.chatbot-live-captions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.chatbot-live-captions-label {
-  font-size: 11px;
-  color: hsl(var(--muted-foreground));
 }
 
 .chatbot-messages {

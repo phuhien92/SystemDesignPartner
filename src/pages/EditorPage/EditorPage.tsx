@@ -101,6 +101,8 @@ export function EditorPage() {
 
   const liveInterview = useLiveInterview({
     model: settings.realtimeModel,
+    scope: `${canvas.activeCanvasId}:${settings.enableChatbot}`,
+    recordingWithAudio: recording.isRecording && settings.enableAudioRecording,
     question: chatbot.chatbotState.interviewQuestionFull || chatbot.chatbotState.interviewQuestion,
   });
 
@@ -268,8 +270,9 @@ export function EditorPage() {
           hasRecording={Boolean(recording.lastSession)}
           onThemeChange={handleThemeChange}
           startDisabledReason={
-            liveInterview.live.status === "live" || liveInterview.live.status === "connecting"
-              ? "End the live interview before recording"
+            settings.enableAudioRecording &&
+            (liveInterview.live.status === "live" || liveInterview.live.status === "connecting")
+              ? "End the live interview before recording with audio"
               : undefined
           }
           onStart={() => {
@@ -399,6 +402,7 @@ export function EditorPage() {
           onOpenChange={setSettingsOpen}
           settings={settings}
           onUpdateSettings={updateSettings}
+          onKeyChanged={() => void liveInterview.refreshKey()}
         />
 
         <QuestionDialog

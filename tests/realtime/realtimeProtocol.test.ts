@@ -4,9 +4,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  SESSION_CAP_MS,
-  SESSION_IDLE_MS,
-  SESSION_WARN_MS,
   buildSessionUpdate,
   buildTurnModeUpdate,
   estimateAudioCostUsd,
@@ -52,6 +49,20 @@ test("text that arrives after an interruption is dropped", () => {
   assert.deepEqual(done.effects, []);
   const next = handleServerEvent(cut, { type: "assistant_text_delta", itemId: "item_8", text: "Hi" });
   assert.equal(next.effects.length, 1);
+});
+
+test("an interruption after the transcript finished, while audio still plays, marks the reply as cut off", () => {
+  const done = handleServerEvent(speaking, { type: "assistant_text_done", itemId: "item_7", text: "Full reply" });
+  assert.equal(done.state.captionItemId, "item_7");
+  const cut = handleServerEvent(done.state, { type: "speech_started" });
+  assert.ok(cut.effects.some((e) => e.kind === "markInterrupted" && e.itemId === "item_7"));
+});
+
+test("a reply whose audio finished playing is not marked cut off by a later interruption", () => {
+  const done = handleServerEvent(speaking, { type: "assistant_text_done", itemId: "item_7", text: "Full reply" }).state;
+  const finished = handleServerEvent({ ...done, responseActive: false }, { type: "output_stopped" }).state;
+  const later = handleServerEvent(finished, { type: "speech_started" });
+  assert.deepEqual(later.effects, []);
 });
 
 test("speech while in press-to-talk mode does not interrupt", () => {
@@ -148,9 +159,13 @@ test("service events parse; malformed input is ignored", () => {
 
 test("a session warns at 25 minutes, ends at 30 minutes or after 5 idle minutes", () => {
   assert.equal(lifetimeAction(1000, 1000), "none");
-  assert.equal(lifetimeAction(SESSION_WARN_MS, 0), "warn");
-  assert.equal(lifetimeAction(SESSION_CAP_MS, 0), "end-cap");
-  assert.equal(lifetimeAction(60_000, SESSION_IDLE_MS), "end-idle");
+  const minute = 60_000;
+  assert.equal(lifetimeAction(24 * minute, 0), "none");
+  assert.equal(lifetimeAction(25 * minute, 0), "warn");
+  assert.equal(lifetimeAction(29 * minute, 0), "warn");
+  assert.equal(lifetimeAction(30 * minute, 0), "end-cap");
+  assert.equal(lifetimeAction(minute, 4 * minute), "none");
+  assert.equal(lifetimeAction(minute, 5 * minute), "end-idle");
 });
 
 test("audio cost estimate: one minute each way is 3 cents", () => {

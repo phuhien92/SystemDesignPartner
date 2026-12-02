@@ -41,7 +41,8 @@ const idleState: LiveInterviewState = {
   estimatedCostUsd: 0,
 };
 
-type Options = { model: string; question: string };
+// scope changes (canvas switch, chatbot turned off) end the session; recordingWithAudio blocks starting one.
+type Options = { model: string; question: string; scope: string; recordingWithAudio: boolean };
 
 function mergeCaption(captions: LiveCaption[], effect: CaptionEffect): LiveCaption[] {
   const index = captions.findIndex((c) => c.id === effect.itemId && c.role === effect.role);
@@ -55,7 +56,7 @@ function mergeCaption(captions: LiveCaption[], effect: CaptionEffect): LiveCapti
 
 // Live captions live only in this hook's memory: they are never written to the
 // chat history, the recording, or the judge input.
-export function useLiveInterview({ model, question }: Options) {
+export function useLiveInterview({ model, question, scope, recordingWithAudio }: Options) {
   const [live, setLive] = useState<LiveInterviewState>(idleState);
   const [keyStored, setKeyStored] = useState(false);
   const sessionRef = useRef<RealtimeSession | null>(null);
@@ -83,16 +84,19 @@ export function useLiveInterview({ model, question }: Options) {
     void refreshKey();
   }, [refreshKey]);
 
-  const startBlockedReason = !keyStored
-    ? "Add an OpenAI API key in Settings to use live voice."
-    : !question.trim()
-      ? "Generate a question first."
-      : undefined;
+  const startBlockedReason = recordingWithAudio
+    ? "End the recording first: an audio recording would capture the live conversation."
+    : !keyStored
+      ? "Add an OpenAI API key in Settings to use live voice."
+      : !question.trim()
+        ? "Generate a question first."
+        : undefined;
 
   const requestStart = useCallback(() => {
     if (startBlockedReason) return;
+    void refreshKey();
     setLive({ ...idleState, status: "consent", mode: modeRef.current });
-  }, [startBlockedReason]);
+  }, [startBlockedReason, refreshKey]);
 
   const cancelConsent = useCallback(() => {
     setLive((prev) => (prev.status === "consent" ? { ...idleState, mode: prev.mode } : prev));
@@ -234,6 +238,15 @@ export function useLiveInterview({ model, question }: Options) {
   }, []);
 
   useEffect(() => () => sessionRef.current?.end(), []);
+
+  // A new canvas or a disabled chatbot leaves no controls to end the session with, so end it and clear captions.
+  const scopeRef = useRef(scope);
+  useEffect(() => {
+    if (scopeRef.current === scope) return;
+    scopeRef.current = scope;
+    sessionRef.current?.end();
+    setLive((prev) => ({ ...idleState, mode: prev.mode }));
+  }, [scope]);
 
   return {
     live,
