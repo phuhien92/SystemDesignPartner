@@ -43,7 +43,8 @@ const idleState: LiveInterviewState = {
 };
 
 // scope changes (canvas switch, chatbot turned off) end the session; recordingWithAudio blocks starting one.
-type Options = { model: string; question: string; scope: string; recordingWithAudio: boolean };
+// chatMicActive: the typed chat's own voice input is listening or transcribing; two microphones would mix the conversations.
+type Options = { model: string; question: string; scope: string; recordingWithAudio: boolean; chatMicActive: boolean };
 
 function mergeCaption(captions: LiveCaption[], effect: CaptionEffect): LiveCaption[] {
   const index = captions.findIndex((c) => c.id === effect.itemId && c.role === effect.role);
@@ -57,7 +58,7 @@ function mergeCaption(captions: LiveCaption[], effect: CaptionEffect): LiveCapti
 
 // Live captions live only in this hook's memory: they are never written to the
 // chat history, the recording, or the judge input.
-export function useLiveInterview({ model, question, scope, recordingWithAudio }: Options) {
+export function useLiveInterview({ model, question, scope, recordingWithAudio, chatMicActive }: Options) {
   const [live, setLive] = useState<LiveInterviewState>(idleState);
   const [keyStored, setKeyStored] = useState(false);
   const sessionRef = useRef<RealtimeSession | null>(null);
@@ -87,7 +88,9 @@ export function useLiveInterview({ model, question, scope, recordingWithAudio }:
 
   const startBlockedReason = recordingWithAudio
     ? "End the recording first: an audio recording would capture the live conversation."
-    : !keyStored
+    : chatMicActive
+      ? "Stop the chat microphone first."
+      : !keyStored
       ? "Add an OpenAI API key in Settings to use live voice."
       : !question.trim()
         ? "Generate a question first."
