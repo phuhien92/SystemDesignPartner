@@ -1,0 +1,86 @@
+// Intent source: the review of the first build — the OpenAI key must live in OS secure storage,
+// never reach the renderer, and never appear in errors.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createLiveBridge } from "../../electron/liveBridge.ts";
+
+function setup(opts: { secure?: boolean; plaintextBackend?: boolean; status?: number; body?: string } = {}) {
+  let stored: Buffer | null = null;
+  const calls: { url: string; init: RequestInit }[] = [];
+  const bridge = createLiveBridge({
+    safe: {
+      isEncryptionAvailable: () => opts.secure !== false,
+      getSelectedStorageBackend: () => (opts.secure === false || opts.plaintextBackend ? "basic_text" : "keychain"),
+      encryptString: (s: string) => Buffer.from(`enc:${s}`),
+      decryptString: (b: Buffer) => b.toString().slice(4),
+    },
+    file: {
+      read: async () => stored,
+      write: async (b: Buffer) => {
+        stored = b;
+      },
+      remove: async () => {
+        stored = null;
+      },
+    },
+    fetch: (async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(opts.body ?? "v=0\r\nanswer", { status: opts.status ?? 201 });
+    }) as unknown as typeof fetch,
+  });
+  return { bridge, calls, stored: () => stored };
+}
+
+test("a key is saved encrypted and reported as stored without revealing it", async () => {
+  const { bridge, stored } = setup();
+  assert.deepEqual(await bridge.saveKey("sk-secret"), { ok: true });
+  assert.deepEqual(await bridge.status(), { stored: true, secure: true });
+  assert.equal(stored()!.toString(), "enc:sk-secret");
+});
+
+test("a key is refused when only plain-text storage exists", async () => {
+  const { bridge, stored } = setup({ secure: false });
+  const result = await bridge.saveKey("sk-secret");
+  assert.equal(result.ok, false);
+  assert.equal(stored(), null);
+});
+
+test("a key is refused when encryption reports available but the backend is plain text", async () => {
+  const { bridge, stored } = setup({ plaintextBackend: true });
+  assert.equal((await bridge.saveKey("sk-secret")).ok, false);
+  assert.equal(stored(), null);
+  assert.equal((await bridge.status()).secure, false);
+});
+
+test("signaling sends the stored key and the offer, and returns only the answer", async () => {
+  const { bridge, calls } = setup();
+  await bridge.saveKey("sk-secret");
+  const result = await bridge.signal({ offerSdp: "v=0\r\noffer", model: "gpt-realtime-2.1-mini" });
+  assert.deepEqual(result, { ok: true, sdp: "v=0\r\nanswer" });
+  assert.equal(calls[0].url, "https://api.openai.com/v1/realtime/calls?model=gpt-realtime-2.1-mini");
+  assert.equal((calls[0].init.headers as Record<string, string>).Authorization, "Bearer sk-secret");
+});
+
+test("a rejected key gives a plain message that does not contain the key", async () => {
+  const { bridge } = setup({ status: 401, body: "bad key sk-secret" });
+  await bridge.saveKey("sk-secret");
+  const result = await bridge.signal({ offerSdp: "v=0\r\noffer", model: "m" });
+  assert.equal(result.ok, false);
+  assert.ok(!JSON.stringify(result).includes("sk-secret"));
+});
+
+test("a bad model name or a non-SDP offer is refused before any request", async () => {
+  const { bridge, calls } = setup();
+  await bridge.saveKey("sk-secret");
+  assert.equal((await bridge.signal({ offerSdp: "v=0\r\noffer", model: "a&b=c" })).ok, false);
+  assert.equal((await bridge.signal({ offerSdp: "hello", model: "m" })).ok, false);
+  assert.equal(calls.length, 0);
+});
+
+test("signaling without a saved key fails and removing the key clears it", async () => {
+  const { bridge } = setup();
+  assert.equal((await bridge.signal({ offerSdp: "v=0\r\noffer", model: "m" })).ok, false);
+  await bridge.saveKey("sk-secret");
+  await bridge.clearKey();
+  assert.deepEqual(await bridge.status(), { stored: false, secure: true });
+});

@@ -15,7 +15,7 @@ SystemDesignPartner — an Electron + React + TypeScript desktop app for system 
 ```
 electron/
   main.ts          # Main process — all file I/O via IPC handlers
-  preload.ts       # Context bridge — exposes canvasAPI, recordingAPI, settingsAPI, recorderAPI
+  preload.ts       # Context bridge — exposes canvasAPI, recordingAPI, settingsAPI, recorderAPI, liveAPI
 src/
   App.tsx           # Root component, all app state lives here
   canvas/           # Canvas CRUD & Excalidraw serialization
@@ -48,6 +48,7 @@ npm run dev          # Dev server + Electron
 npm run build        # TS compile + Vite production build
 npm run dist:mac     # Package macOS .dmg
 npm run dist:linux   # Package Linux .AppImage
+npm test             # Unit tests for pure modules (node --test, no Electron needed)
 ```
 
 ## How to Add Things

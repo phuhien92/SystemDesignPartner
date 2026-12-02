@@ -4,6 +4,8 @@ import type { ChatbotMessage, ChatbotState } from "../../entities/chatbot";
 import { Button } from "../../shared/components/ui/button";
 import { Input } from "../../shared/components/ui/input";
 import { ScrollArea } from "../../shared/components/ui/scroll-area";
+import type { LiveInterviewApi } from "../../processes/chatbot/useLiveInterview";
+import { SpeakOverlay } from "./SpeakOverlay";
 
 type ChatbotPanelProps = {
   state: ChatbotState;
@@ -12,6 +14,7 @@ type ChatbotPanelProps = {
   onStopListening: () => void;
   onToggle: () => void;
   onClear: () => void;
+  liveInterview: LiveInterviewApi;
 };
 
 function MessageBubble({ message }: { message: ChatbotMessage }) {
@@ -50,13 +53,26 @@ export function ChatbotPanel({
   onStopListening,
   onToggle,
   onClear,
+  liveInterview,
 }: ChatbotPanelProps) {
+  const { live } = liveInterview;
+  const liveActive = live.status === "live" || live.status === "connecting";
+  const [mode, setMode] = useState<"typed" | "speak">("typed");
   const [input, setInput] = useState("");
   const scrollEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [state.messages.length, state.isThinking]);
+
+  // Leaving Speak ends the live session so nothing keeps listening or billing unseen.
+  function chooseMode(next: "typed" | "speak") {
+    if (next === "typed") {
+      liveInterview.end();
+      liveInterview.cancelConsent();
+    }
+    setMode(next);
+  }
 
   function handleSend() {
     const trimmed = input.trim();
@@ -74,8 +90,14 @@ export function ChatbotPanel({
 
   if (!state.isOpen) {
     return (
-      <button type="button" className="chatbot-fab" onClick={onToggle} aria-label="Open interviewer chat">
+      <button
+        type="button"
+        className="chatbot-fab"
+        onClick={onToggle}
+        aria-label={liveActive ? "Open interviewer chat, live interview running" : "Open interviewer chat"}
+      >
         <MessageCircle size={22} />
+        {liveActive && <span className="chatbot-fab-live" role="status">Live</span>}
         {state.messages.length > 0 && (
           <span className="chatbot-fab-badge">{state.messages.length}</span>
         )}
@@ -85,10 +107,36 @@ export function ChatbotPanel({
 
   const hasMessages = state.messages.length > 0 || state.isThinking || ((state.isListening || state.isTranscribing) && !!state.voiceTranscript);
 
+  const modeToggle = (
+    <div className="chatbot-mode-toggle" role="group" aria-label="Interview mode">
+      <Button type="button" size="sm" variant={mode === "typed" ? "secondary" : "ghost"} aria-pressed={mode === "typed"} onClick={() => chooseMode("typed")}>
+        Typed
+      </Button>
+      <Button type="button" size="sm" variant={mode === "speak" ? "secondary" : "ghost"} aria-pressed={mode === "speak"} onClick={() => chooseMode("speak")}>
+        Speak
+      </Button>
+    </div>
+  );
+
+  if (mode === "speak") {
+    return (
+      <>
+        <div className="chatbot-speak-switch">
+          {modeToggle}
+          <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={onToggle}>
+            <X size={15} />
+          </Button>
+        </div>
+        <SpeakOverlay liveInterview={liveInterview} question={state.interviewQuestionFull || state.interviewQuestion} />
+      </>
+    );
+  }
+
   return (
     <div className="chatbot-panel" role="dialog" aria-label="Interviewer chat">
       <div className="chatbot-header">
         <div className="chatbot-header-title">Interviewer Chat</div>
+        {modeToggle}
         <div className="chatbot-header-actions">
           <Button
             type="button"

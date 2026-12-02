@@ -22,6 +22,8 @@ type ToolbarProps = {
   onGenerateQuestion: () => void;
   questionGenStatus: QuestionGenStatus;
   enableQuestionGen: boolean;
+  // Set while something else holds the microphone, such as a live interview.
+  startDisabledReason?: string;
 };
 
 export function Toolbar({
@@ -41,6 +43,7 @@ export function Toolbar({
   onGenerateQuestion,
   questionGenStatus,
   enableQuestionGen,
+  startDisabledReason,
 }: ToolbarProps) {
   return (
     <div className="toolbar" role="group" aria-label="Canvas controls">
@@ -134,8 +137,9 @@ export function Toolbar({
               variant="ghost"
               size="icon"
               onClick={onStart}
+              disabled={startDisabledReason !== undefined}
               aria-label="Start recording"
-              title="Start recording"
+              title={startDisabledReason ?? "Start recording"}
               className="record-button"
             >
               <Circle aria-hidden="true" size={12} fill="currentColor" />

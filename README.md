@@ -76,6 +76,8 @@ A simulated interviewer that sits alongside your canvas in a chat panel. It beha
 
 Supports both **text and voice input**. Use the microphone button to speak your question — it's transcribed in real time and sent to the interviewer. Voice input supports two modes: fast **Gemini Live** (WebSocket streaming for low-latency real-time transcription) and fallback **REST** transcription. The full conversation is saved as part of your recording session.
 
+**Speak interview (optional).** The interviewer panel has a **Typed / Speak** toggle in its header, set to Typed by default. Typed interviews use OpenRouter as before. With an OpenAI API key (add it in Settings), **Speak** hides the chat panel, leaves the whole canvas to you and shows a glowing orb at the bottom right for the interviewer, with a collapsible captions card beside it. Press the orb or **Start speaking**, read the notice and allow the microphone; the interviewer opens with the question, listens hands-free and asks one follow-up at a time. Interrupt by speaking or press **Stop reply**; use **Mute**, **Keyboard** to type a line, or **Press to talk** (hold the **Hold to talk** button, or hold Space or Enter while it has focus, or Space after clicking the captions card). A session ends after 30 minutes or after 5 idle minutes, and when you leave Speak, switch canvases or turn the chatbot off. Live audio and captions are never saved: they are not part of the recording, chat history, or judge input. Because an audio recording would capture the conversation, you cannot start speaking during a recording with audio (end the recording first), and Start recording is disabled while speaking if audio recording is on; canvas-only recording works alongside. The OpenAI key is kept in your operating system's secure storage (never in the settings file or the app window), and OpenAI bills live voice to it by usage (audio and text tokens), separately from OpenRouter.
+
 <p align="center">
   <img src="./media/chatbot.gif" alt="Interviewer Chatbot" />
   <br/><sub>AI interviewer chat with voice input — ask clarifying questions just like a real interview</sub>
@@ -217,6 +219,7 @@ All settings are accessible from the **Settings** dialog (⚙️):
 |---|---|
 | OpenRouter API Key | Judge evaluation, question generation, interviewer chatbot |
 | Gemini API Key | Audio transcription (speech → text) |
+| OpenAI API Key | Optional. Live spoken interviews (OpenAI Realtime, billed separately by OpenAI) |
 
 ### Models
 | Model Slot | Default | Purpose |
@@ -224,6 +227,7 @@ All settings are accessible from the **Settings** dialog (⚙️):
 | Audio Model | `gemini-3.1-flash-live-preview` | Audio → text transcription via Google AI |
 | Smart Model | `nvidia/nemotron-3-ultra-550b-a55b:free` | Judge evaluation (needs strong reasoning) |
 | Fast Model | `google/gemini-3.1-flash-lite` | Question gen & chatbot (speed matters) |
+| Live Voice Model | `gpt-realtime-2.1-mini` | Live spoken interviews via OpenAI Realtime |
 
 > 💡 You can swap in **any model** available on OpenRouter — including free open-source models like Llama and Gemma. Browse models at [openrouter.ai/models](https://openrouter.ai/models).
 

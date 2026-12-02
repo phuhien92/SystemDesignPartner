@@ -25,7 +25,7 @@ import { useToast } from "../../app/providers/ToastProvider";
 import type { ChatbotState } from "../../entities/chatbot";
 import { useRecordingProcess } from "../../processes/recording";
 import { useCanvasProcess } from "../../processes/canvas";
-import { useChatbotProcess } from "../../processes/chatbot";
+import { useChatbotProcess, useLiveInterview } from "../../processes/chatbot";
 import type { ExcalidrawElementData } from "../../shared/types";
 
 type ExcalidrawApi = {
@@ -97,6 +97,14 @@ export function EditorPage() {
         recording.recordCustomEvent(action, summary);
       }
     },
+  });
+
+  const liveInterview = useLiveInterview({
+    model: settings.realtimeModel,
+    scope: `${canvas.activeCanvasId}:${settings.enableChatbot}`,
+    recordingWithAudio: recording.recordingHasAudio,
+    chatMicActive: chatbot.chatbotState.isListening || chatbot.chatbotState.isTranscribing,
+    question: chatbot.chatbotState.interviewQuestionFull || chatbot.chatbotState.interviewQuestion,
   });
 
   useEffect(() => {
@@ -262,6 +270,12 @@ export function EditorPage() {
           theme={canvas.activeTheme}
           hasRecording={Boolean(recording.lastSession)}
           onThemeChange={handleThemeChange}
+          startDisabledReason={
+            settings.enableAudioRecording &&
+            liveInterview.live.status !== "idle"
+              ? "End the live interview before recording with audio"
+              : undefined
+          }
           onStart={() => {
             if (canvas.activeCanvas) {
               void recording.startRecording(canvas.activeCanvas.id, canvas.activeCanvas.name, canvas.sceneRef.current);
@@ -318,6 +332,7 @@ export function EditorPage() {
               onStopListening={() => void chatbot.handleStopListening()}
               onToggle={chatbot.toggleOpen}
               onClear={chatbot.clearMessages}
+              liveInterview={liveInterview}
             />
           )}
         </section>
@@ -388,6 +403,7 @@ export function EditorPage() {
           onOpenChange={setSettingsOpen}
           settings={settings}
           onUpdateSettings={updateSettings}
+          onKeyChanged={() => void liveInterview.refreshKey()}
         />
 
         <QuestionDialog
