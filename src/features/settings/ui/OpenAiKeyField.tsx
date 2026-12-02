@@ -4,7 +4,7 @@ import { Input } from "../../../shared/components/ui/input";
 
 // The OpenAI key is stored by the main process in the operating system's secure
 // storage and never returns to this window, so it is saved on its own, not with the other settings.
-export function OpenAiKeyField() {
+export function OpenAiKeyField({ onChanged }: { onChanged: () => void }) {
   const [status, setStatus] = useState<{ stored: boolean; secure: boolean } | null>(null);
   const [draft, setDraft] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -19,6 +19,7 @@ export function OpenAiKeyField() {
       setDraft("");
       setMessage("Saved in secure storage.");
       setStatus(await window.liveAPI.keyStatus());
+      onChanged();
     } else {
       setMessage(result.error);
     }
@@ -28,6 +29,7 @@ export function OpenAiKeyField() {
     await window.liveAPI.clearKey();
     setMessage("Removed.");
     setStatus(await window.liveAPI.keyStatus());
+    onChanged();
   }
 
   return (

@@ -190,13 +190,19 @@ export function handleServerEvent(state: LiveState, event: ServerEvent): Step {
       return { state: { ...state, playing: true, audioSeenInResponse: true }, send: [], effects };
     }
     case "output_stopped":
-      return { state: { ...state, playing: false }, send: [], effects: [{ kind: "playbackStopped" }] };
+      return {
+        state: { ...state, playing: false, captionItemId: null },
+        send: [],
+        effects: [{ kind: "playbackStopped" }],
+      };
     case "assistant_text_delta":
     case "assistant_text_done": {
       if (state.interruptedItems.includes(event.itemId)) return { state, send: [], effects: [] };
       const final = event.type === "assistant_text_done";
       return {
-        state: { ...state, captionItemId: final ? null : event.itemId },
+        // Over WebRTC the transcript can finish while audio is still playing; keep the item
+        // until playback stops so a late interruption still marks it as cut off.
+        state: { ...state, captionItemId: final && !state.playing ? null : event.itemId },
         send: [],
         effects: [{ kind: "caption", role: "assistant", itemId: event.itemId, text: event.text, final }],
       };

@@ -20,6 +20,7 @@ type SettingsDialogProps = {
   onOpenChange: (open: boolean) => void;
   settings: Settings;
   onUpdateSettings: (settings: Settings) => void;
+  onKeyChanged: () => void;
 };
 
 export function SettingsDialog({
@@ -27,6 +28,7 @@ export function SettingsDialog({
   onOpenChange,
   settings,
   onUpdateSettings,
+  onKeyChanged,
 }: SettingsDialogProps) {
   const [form, setForm] = useState<Settings>(settings);
   const [errors, setErrors] = useState<SettingsValidationError[]>([]);
@@ -105,7 +107,7 @@ export function SettingsDialog({
             )}
             <span className="settings-field-hint">Used for audio transcription via Google AI</span>
           </label>
-          <OpenAiKeyField />
+          <OpenAiKeyField onChanged={onKeyChanged} />
         </section>
 
         <section className="settings-section">

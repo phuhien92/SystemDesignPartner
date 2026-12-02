@@ -177,6 +177,17 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
                       onPointerDown={liveInterview.pushToTalkStart}
                       onPointerUp={liveInterview.pushToTalkEnd}
                       onPointerLeave={() => live.pushHeld && liveInterview.pushToTalkEnd()}
+                      onKeyDown={(e) => {
+                        if (e.code !== "Space" && e.code !== "Enter") return;
+                        e.preventDefault();
+                        if (!e.repeat) liveInterview.pushToTalkStart();
+                      }}
+                      onKeyUp={(e) => {
+                        if (e.code !== "Space" && e.code !== "Enter") return;
+                        e.preventDefault();
+                        liveInterview.pushToTalkEnd();
+                      }}
+                      onBlur={() => live.pushHeld && liveInterview.pushToTalkEnd()}
                     >
                       Hold to talk
                     </Button>
