@@ -35,10 +35,27 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
   const [text, setText] = useState("");
+  const announcedRef = useRef(new Set<string>());
+  const [announcement, setAnnouncement] = useState<{ key: string; text: string } | null>(null);
   const state = orbState(live);
   const active = live.status === "live" || live.status === "connecting";
   const holdToTalk = live.status === "live" && live.mode === "push";
   const { pushToTalkStart, pushToTalkEnd } = liveInterview;
+
+  // The newest caption to become complete is announced, whatever its place in the list: the candidate's
+  // transcript can finish after the reply it preceded has started streaming.
+  useEffect(() => {
+    if (live.captions.length === 0) {
+      announcedRef.current.clear();
+      setAnnouncement(null);
+      return;
+    }
+    const fresh = live.captions.filter((c) => c.final && !announcedRef.current.has(`${c.role}-${c.id}`));
+    if (fresh.length === 0) return;
+    fresh.forEach((c) => announcedRef.current.add(`${c.role}-${c.id}`));
+    const last = fresh[fresh.length - 1];
+    setAnnouncement({ key: `${last.role}-${last.id}`, text: last.text });
+  }, [live.captions]);
 
   useEffect(() => {
     captionsEndRef.current?.scrollIntoView({ block: "end" });
@@ -136,9 +153,9 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
                   </div>
                 ))}
                 <div ref={captionsEndRef} />
-                {/* Announce a caption once it is complete, not every word as it streams in. */}
+                {/* A new child per completed caption, so equal text twice is announced twice. */}
                 <div className="sr-only" aria-live="polite">
-                  {[...live.captions].reverse().find((c) => c.final)?.text ?? ""}
+                  {announcement && <div key={announcement.key}>{announcement.text}</div>}
                 </div>
               </div>
             )}
