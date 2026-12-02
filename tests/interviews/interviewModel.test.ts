@@ -1,0 +1,190 @@
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { listInterviewSummaries } from "../../electron/interviewIndex";
+import type { JudgeReport } from "../../src/entities/recording/model/types";
+import { activeElapsedMs } from "../../src/features/recorder/model/clock";
+import { hasHireCall, parseInterviewFeedback, RUBRIC_VERSION } from "../../src/features/interviews/model/feedback";
+import { summarizeInterviews } from "../../src/features/interviews/model/summary";
+import { assembleTranscript } from "../../src/features/interviews/model/transcript";
+
+// Intent source: approved SYST-34 piece 2 checks - unit tests own transcript assembly on one
+// pause-free clock, feedback parsing including an old report, and dashboard counts.
+
+const T0 = Date.parse("2026-12-01T18:00:00.000Z");
+const minute = 60_000;
+
+describe("session clock", () => {
+  // A 40-minute practice that was paused for 5 minutes after the first 2.
+  const paused = { startedAtMs: T0, totalPausedMs: 5 * minute };
+
+  it("leaves a closed pause out of every later time", () => {
+    expect(activeElapsedMs(paused, T0 + 12 * minute)).toBe(7 * minute);
+  });
+
+  it("holds still while a pause is open", () => {
+    const open = { startedAtMs: T0, pausedAtMs: T0 + 2 * minute, totalPausedMs: 0 };
+    expect(activeElapsedMs(open, T0 + 9 * minute)).toBe(2 * minute);
+  });
+});
+
+describe("transcript assembly", () => {
+  const messages = [
+    { role: "user" as const, text: "  Who are the users?  ", timestamp: "t", elapsedMs: 95_400, source: "text" as const },
+    { role: "assistant" as const, text: "Shoppers on web and mobile.", timestamp: "t", elapsedMs: 97_000, source: "text" as const },
+    { role: "user" as const, text: "Let me dictate this part.", timestamp: "t", elapsedMs: 400_000, source: "voice" as const },
+  ];
+  const captions = [
+    { role: "assistant" as const, text: "Walk me through checkout.", startMs: 200_000, endMs: 206_500 },
+    { role: "user" as const, text: "First the cart service", startMs: 210_000, endMs: 216_000 },
+    { role: "assistant" as const, text: "Go on, and tell me about stock", startMs: 220_000, endMs: 224_000, interrupted: true },
+    { role: "user" as const, text: "   ", startMs: 230_000, endMs: 231_000 },
+  ];
+
+  it("merges typed, dictated and Speak turns in time order with how each was said", () => {
+    const turns = assembleTranscript(messages, captions);
+    expect(turns.map((t) => [t.startMs, t.source, t.role])).toEqual([
+      [95_400, "text", "user"],
+      [97_000, "text", "assistant"],
+      [200_000, "speak", "assistant"],
+      [210_000, "speak", "user"],
+      [220_000, "speak", "assistant"],
+      [400_000, "voice", "user"],
+    ]);
+    expect(turns[0].text).toBe("Who are the users?");
+    expect(turns[4].interrupted).toBe(true);
+    expect(turns[3].endMs).toBe(216_000);
+  });
+});
+
+const rawFeedback = {
+  decision: "lean_no_hire",
+  confidence: "high",
+  summary: "You never reached an end-to-end flow.",
+  dimensions: [{ name: "Requirements & Scope", score: 3, observations: ["Asked about users at 1:35."] }],
+  overallScore: 2.5,
+  takeaways: [
+    {
+      title: "Follow the framework",
+      detail: "You spent long on field types.",
+      moments: [{ at: "31:08", label: "Cache drawn" }, { atMs: 33_000 }, { at: "soon" }],
+    },
+  ],
+  doDifferently: [
+    {
+      title: "Walk the buyer flow first",
+      whatHappened: "Entities came before the flow.",
+      example: "Shopper loads PLP, adds to cart, checks out.",
+      drill: "Redo it in eight minutes.",
+      moments: [{ at: "11:51", label: "Entities" }],
+    },
+  ],
+  keepDoing: [{ title: "Matched rendering to page", detail: "SSR for SEO pages.", moments: [] }],
+};
+
+describe("feedback parsing", () => {
+  const context = { sessionId: "s1", model: "m", judgedAt: "2026-12-01T19:00:00.000Z", level: "Mid-level" as const };
+
+  it("reads a version 2 report and keeps the old fields for the old dialog", () => {
+    const report = parseInterviewFeedback(rawFeedback, context);
+    expect(report.decision).toBe("lean_no_hire");
+    expect(report.reportVersion).toBe(2);
+    expect(report.rubricVersion).toBe(RUBRIC_VERSION);
+    expect(report.level).toBe("Mid-level");
+    expect(report.takeaways?.[0].moments).toEqual([{ atMs: 31 * 60_000 + 8_000, label: "Cache drawn" }, { atMs: 33_000, label: "" }]);
+    expect(report.improvements).toEqual([
+      "Walk the buyer flow first: Entities came before the flow. Next time: Shopper loads PLP, adds to cart, checks out.",
+    ]);
+    expect(report.strengths).toEqual(["Matched rendering to page: SSR for SEO pages."]);
+    expect(report.overallScore).toBe(2.5);
+  });
+
+  it("refuses an answer with no hire call so the page can offer Try again", () => {
+    expect(() => parseInterviewFeedback({ ...rawFeedback, decision: "maybe" }, context)).toThrow(/hire call/);
+  });
+
+  it("tells an old judge report from a new one", () => {
+    const old: JudgeReport = {
+      sessionId: "old",
+      model: "m",
+      judgedAt: "2026-10-01T00:00:00.000Z",
+      dimensions: [],
+      overallScore: 3,
+      strengths: ["Clear"],
+      improvements: ["Estimate load"],
+    };
+    expect(hasHireCall(old)).toBe(false);
+    expect(hasHireCall(parseInterviewFeedback(rawFeedback, context))).toBe(true);
+  });
+});
+
+describe("dashboard counts", () => {
+  const row = (decision: "hire" | "lean_no_hire" | undefined, durationMs: number) => ({
+    sessionId: String(Math.random()),
+    canvasId: "c",
+    questionTitle: "q",
+    startedAt: "2026-12-01T18:00:00.000Z",
+    durationMs,
+    level: "Senior" as const,
+    mode: "typed" as const,
+    ...(decision ? { decision } : {}),
+  });
+
+  it("counts practices, rounded minutes and each hire call; unscored interviews count as practices only", () => {
+    const stats = summarizeInterviews([row("lean_no_hire", 40 * minute), row("hire", 25 * minute + 40_000), row(undefined, 5 * minute)]);
+    expect(stats).toEqual({
+      count: 3,
+      minutes: 71,
+      decisions: { no_hire: 0, lean_no_hire: 1, lean_hire: 0, hire: 1 },
+    });
+  });
+
+  it("is empty with no interviews", () => {
+    expect(summarizeInterviews([]).count).toBe(0);
+  });
+});
+
+describe("interview scan across canvases", () => {
+  let root: string | undefined;
+  afterEach(async () => {
+    if (root) await rm(root, { recursive: true, force: true });
+    root = undefined;
+  });
+
+  async function put(canvas: string, name: string, value: unknown) {
+    const dir = path.join(root!, canvas, "recordings");
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, name), typeof value === "string" ? value : JSON.stringify(value));
+  }
+
+  const interview = (id: string, startedAt: string, level: string) => ({
+    schemaVersion: "1.4",
+    sessionId: id,
+    startedAt,
+    durationMs: 40 * minute,
+    kind: "interview",
+    interview: { questionTitle: `Q ${id}`, question: "Design it", level, mode: "speak" },
+  });
+
+  it("lists interviews newest first with their hire call, and skips plain recordings and unreadable files", async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), "sdp-interviews-"));
+    await put("a", "i1.json", interview("i1", "2026-11-30T10:00:00.000Z", "Mid-level"));
+    await put("a", "i1.judge.json", { sessionId: "i1", decision: "lean_no_hire", dimensions: [], overallScore: 2 });
+    await put("a", "plain.json", { schemaVersion: "1.3", sessionId: "plain", startedAt: "2026-12-01T10:00:00.000Z" });
+    await put("b", "i2.json", interview("i2", "2026-12-01T09:00:00.000Z", "Staff"));
+    await put("b", "i2.judge.json", { sessionId: "i2", dimensions: [], overallScore: 3 });
+    await put("b", "broken.json", "{not json");
+
+    const rows = await listInterviewSummaries(root);
+    expect(rows.map((r) => [r.sessionId, r.canvasId, r.level, r.decision])).toEqual([
+      ["i2", "b", "Staff", undefined],
+      ["i1", "a", "Mid-level", "lean_no_hire"],
+    ]);
+  });
+
+  it("returns an empty list when nothing has been saved yet", async () => {
+    root = path.join(os.tmpdir(), "sdp-interviews-missing");
+    expect(await listInterviewSummaries(root)).toEqual([]);
+  });
+});

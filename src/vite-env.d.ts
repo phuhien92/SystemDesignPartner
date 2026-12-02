@@ -2,6 +2,7 @@
 
 import type { RecordingSession, RecordingSummary } from "./entities/recording";
 import type { JudgeReport } from "./entities/recording";
+import type { InterviewSummary } from "./entities/interview";
 import type { ChatgptPlanAPI } from "./entities/chatgpt-plan/model/types";
 import type { Settings } from "./entities/settings/model/types";
 import type { CanvasMeta, CanvasIndex, ExcalidrawFile } from "./entities/canvas";
@@ -25,6 +26,9 @@ declare global {
       loadAudio: (canvasId: string, sessionId: string) => Promise<ArrayBuffer | null>;
       saveJudge: (canvasId: string, sessionId: string, report: JudgeReport) => Promise<void>;
       loadJudge: (canvasId: string, sessionId: string) => Promise<JudgeReport | null>;
+    };
+    interviewAPI: {
+      list: () => Promise<InterviewSummary[]>;
     };
     recorderAPI: {
       export: (

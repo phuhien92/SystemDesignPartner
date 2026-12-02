@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createLiveBridge } from "./liveBridge";
+import { listInterviewSummaries } from "./interviewIndex";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultSettings, type Settings } from "../src/entities/settings/model/types";
@@ -31,6 +32,7 @@ type RecordingSummary = {
   eventCount: number;
   hasAudio?: boolean;
   hasTranscription?: boolean;
+  kind?: "interview";
 };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -224,6 +226,7 @@ async function listRecordings(canvasId: string): Promise<RecordingSummary[]> {
           eventCount: session.eventCount,
           hasAudio: session.hasAudio,
           hasTranscription: Boolean(session.transcription && session.transcription.length > 0),
+          ...(session.kind === "interview" ? { kind: "interview" as const } : {}),
         };
       }),
   );
@@ -378,6 +381,7 @@ app.whenReady().then(() => {
   ipcMain.handle("canvas:delete", (_event, canvasId: string) => deleteCanvas(canvasId));
 
   ipcMain.handle("recording:list", (_event, canvasId: string) => listRecordings(canvasId));
+  ipcMain.handle("interview:list", () => listInterviewSummaries(canvasesRoot()));
   ipcMain.handle("recording:load", (_event, canvasId: string, sessionId: string) =>
     loadRecording(canvasId, sessionId),
   );

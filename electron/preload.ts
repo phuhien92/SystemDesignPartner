@@ -33,6 +33,10 @@ contextBridge.exposeInMainWorld("recordingAPI", {
     ipcRenderer.invoke("recording:load-judge", canvasId, sessionId),
 });
 
+contextBridge.exposeInMainWorld("interviewAPI", {
+  list: () => ipcRenderer.invoke("interview:list"),
+});
+
 contextBridge.exposeInMainWorld("settingsAPI", {
   load: () => ipcRenderer.invoke("settings:load"),
   save: (settings: Settings) => ipcRenderer.invoke("settings:save", settings),

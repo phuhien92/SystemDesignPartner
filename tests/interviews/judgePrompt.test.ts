@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import type { RecordingSession } from "../../src/entities/recording/model/types";
+import { buildJudgePrompt } from "../../src/features/judge/api/buildJudgePrompt";
+
+// Intent source: approved SYST-34 piece 2 - the feedback prompt names the level chosen at start and gets the
+// full transcript as its own section; the rubric text and old (plain recording) prompts stay as they were.
+
+const base: RecordingSession = {
+  schemaVersion: "1.4",
+  app: "system-design-ai",
+  sessionId: "s1",
+  canvasId: "c1",
+  canvasName: "Design an E-commerce Service",
+  startedAt: "2026-12-01T18:00:00.000Z",
+  endedAt: "2026-12-01T18:40:00.000Z",
+  durationMs: 40 * 60_000,
+  eventCount: 0,
+  events: [],
+  finalScene: { elements: [] },
+  question: "Design an online store.",
+};
+
+describe("judge prompt", () => {
+  it("asks an interview for a hire call at its level and includes the whole transcript", () => {
+    const turns = Array.from({ length: 300 }, (_, i) => ({
+      role: (i % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
+      text: `turn ${i}`,
+      startMs: i * 5000,
+      endMs: i * 5000,
+      source: "speak" as const,
+    }));
+    const [system, user] = buildJudgePrompt({
+      ...base,
+      kind: "interview",
+      interview: { questionTitle: "E-commerce", question: "Design an online store.", level: "Senior", mode: "speak" },
+      transcript: turns,
+    });
+    expect(system.content).toContain("hire call for Senior");
+    expect(system.content).toContain('"decision": "no_hire" | "lean_no_hire" | "lean_hire" | "hire"');
+    expect(user.content).toContain("## Candidate Level\n\nSenior");
+    expect(user.content).toContain("[0:00] Candidate: turn 0");
+    expect(user.content).toContain("[24:55] Interviewer: turn 299");
+    expect(user.content.match(/Candidate: turn|Interviewer: turn/g)).toHaveLength(300);
+  });
+
+  it("leaves the prompt for a plain recording as it was: old schema, no level, no transcript section", () => {
+    const [system, user] = buildJudgePrompt(base);
+    expect(system.content).toContain('"improvements": [string, string, ...]');
+    expect(system.content).not.toContain("hire call");
+    expect(user.content).not.toContain("## Candidate Level");
+    expect(user.content).not.toContain("## Transcript");
+  });
+});

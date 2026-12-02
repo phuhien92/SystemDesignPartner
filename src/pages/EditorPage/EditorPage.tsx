@@ -1,10 +1,17 @@
 import { Excalidraw, hashElementsVersion } from "@excalidraw/excalidraw";
 import logoUrl from "../../../docs/logo.svg";
 import { PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
+import {
+  FeedbackPage,
+  InterviewBar,
+  PracticeDashboard,
+  StartPracticeDialog,
+} from "../../features/interviews";
 import { createTextElement } from "../../features/canvas";
 import { generateQuestion } from "../../features/questions";
 import type { QuestionGenStatus } from "../../features/questions";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useInterviewProcess } from "../../processes/interview";
 import { ChatbotPanel } from "../../widgets/ChatbotPanel";
 import { ConfirmDialog } from "../../shared/components/ConfirmDialog";
 import { JudgeReportDialog } from "../../features/judge";
@@ -91,7 +98,7 @@ export function EditorPage() {
   const chatbot = useChatbotProcess({
     settings,
     chatbotStateRef,
-    startedAtMs: recording.startedAtMs,
+    getElapsedMs: recording.getElapsedMs,
     onRecordCustomEvent: (action, summary) => {
       if (recording.isRecording) {
         recording.recordCustomEvent(action, summary);
@@ -108,7 +115,56 @@ export function EditorPage() {
     recordingWithAudio: recording.recordingHasAudio,
     chatMicActive: chatbot.chatbotState.isListening || chatbot.chatbotState.isTranscribing,
     question: chatbot.chatbotState.interviewQuestionFull || chatbot.chatbotState.interviewQuestion,
+    getElapsedMs: recording.getElapsedMs,
   });
+
+  const interview = useInterviewProcess({
+    openRouterApiKey: settings.openRouterApiKey,
+    smartModel: settings.smartModel,
+    enableJudge: settings.enableJudge,
+    chatbotStateRef,
+    theme: canvas.activeTheme,
+    sceneRef: canvas.sceneRef,
+    flushSave: canvas.flushSave,
+    openCanvas: canvas.openCanvas,
+    recording,
+    chat: chatbot,
+    live: liveInterview,
+    onError: (message) => addToast({ title: "Interview", message, variant: "error" }),
+  });
+  const [startOpen, setStartOpen] = useState(false);
+  const [modeRequest, setModeRequest] = useState<{ mode: "typed" | "speak"; nonce: number }>();
+  const workspaceRef = useRef<HTMLElement>(null);
+  const interviewActive = interview.active !== undefined;
+
+  // A saved interview chose Typed or Speak at Start: switch the panel there, and in Speak ask consent once the question is set.
+  useEffect(() => {
+    if (interview.active) setModeRequest({ mode: interview.active.meta.mode, nonce: Date.now() });
+  }, [interview.active?.canvasId]);
+
+  useEffect(() => {
+    if (!interview.speakRequested || !recording.isRecording || liveInterview.live.status !== "idle") return;
+    if (!chatbot.chatbotState.interviewQuestionFull) return;
+    if (liveInterview.startBlockedReason) {
+      addToast({ title: "Speak interview", message: liveInterview.startBlockedReason, variant: "error" });
+    } else {
+      liveInterview.requestStart();
+    }
+    interview.clearSpeakRequest();
+  }, [interview.speakRequested, recording.isRecording, chatbot.chatbotState.interviewQuestionFull, liveInterview.live.status]);
+
+  // Free drawing, the dashboard and the feedback page share one window; the editor stays mounted so an interview keeps running behind them.
+  const editorHidden = interview.screen !== "editor";
+  useEffect(() => {
+    if (workspaceRef.current) workspaceRef.current.inert = editorHidden;
+  }, [editorHidden]);
+
+  // The first launch has no canvas; the dashboard is home, so the forced Create Canvas prompt waits until the editor is opened.
+  useEffect(() => {
+    if (canvas.activeCanvasId && canvas.nameDialog?.mode === "create" && canvas.nameDialog.forced) {
+      canvas.setNameDialog(undefined);
+    }
+  }, [canvas.activeCanvasId, canvas.nameDialog]);
 
   useEffect(() => {
     localStorage.setItem(storageKey, String(sidebarCollapsed));
@@ -116,6 +172,7 @@ export function EditorPage() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = canvas.activeTheme;
+    document.documentElement.dataset.keenMode = canvas.activeTheme;
   }, [canvas.activeTheme]);
 
   useEffect(() => {
@@ -242,8 +299,16 @@ export function EditorPage() {
 
   const showCanvas = canvas.activeCanvasId && canvas.initialData;
 
+  function blockWhileInterviewing() {
+    addToast({
+      title: "Interview running",
+      message: "End the interview before switching or deleting canvases.",
+      variant: "error",
+    });
+  }
+
   return (
-      <div className="app-shell">
+      <div className={`app-shell${interviewActive ? " has-interview-bar" : ""}`}>
         <header className="top-bar">
           <div className="brand">
             <Button
@@ -268,6 +333,9 @@ export function EditorPage() {
               aria-label="Settings"
             >
               <Settings aria-hidden="true" size={16} />
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => interview.setScreen("dashboard")}>
+              Practice
             </Button>
             <img className="brand-mark" src={logoUrl} alt="" width={24} height={24} />
             <div>
@@ -297,7 +365,9 @@ export function EditorPage() {
           }}
           onPause={recording.pauseRecording}
           onResume={recording.resumeRecording}
-          onStop={() => void recording.stopRecording(canvas.sceneRef.current)}
+          onStop={() =>
+            interviewActive ? void interview.endInterview() : void recording.stopRecording(canvas.sceneRef.current)
+          }
           onJudge={() => void handleJudge()}
           judgeStatus={recording.judgeStatus}
           enableJudge={settings.enableJudge}
@@ -310,7 +380,18 @@ export function EditorPage() {
         />
       </header>
 
-      <main className={`workspace ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+      {interview.active ? (
+        <InterviewBar
+          meta={interview.active.meta}
+          durationMs={recording.durationMs}
+          isPaused={recording.isPaused}
+          ending={interview.ending}
+          onEnd={() => void interview.endInterview()}
+          onShowPractices={() => interview.setScreen("dashboard")}
+        />
+      ) : null}
+
+      <main ref={workspaceRef} className={`workspace ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
         <Sidebar
           canvases={canvas.canvases}
           activeCanvasId={canvas.activeCanvasId}
@@ -318,8 +399,11 @@ export function EditorPage() {
           recordings={recordings}
           onCreateCanvas={() => canvas.setNameDialog({ mode: "create" })}
           onRenameCanvas={(c) => canvas.setNameDialog({ mode: "rename", canvas: c })}
-          onDeleteCanvas={(c) => void canvas.handleDeleteCanvas(c)}
-          onSelectCanvas={canvas.requestCanvasSwitch}
+          onDeleteCanvas={(c) => {
+            if (interviewActive) return blockWhileInterviewing();
+            void canvas.handleDeleteCanvas(c);
+          }}
+          onSelectCanvas={(c) => (interviewActive ? blockWhileInterviewing() : canvas.requestCanvasSwitch(c))}
           onOpenRecording={(recordingSummary) => void handleOpenRecording(recordingSummary)}
         />
 
@@ -347,6 +431,8 @@ export function EditorPage() {
               onToggle={chatbot.toggleOpen}
               onClear={chatbot.clearMessages}
               liveInterview={liveInterview}
+              modeRequest={modeRequest}
+              savesCaptions={interviewActive}
               usingChatgptPlan={chatbot.usingChatgptPlan}
               onManageUsage={() => void window.chatgptPlanAPI.openManageUsage()}
               canvasEditedAtRef={canvasEditedAtRef}
@@ -355,7 +441,51 @@ export function EditorPage() {
         </section>
       </main>
 
-      {canvas.nameDialog?.mode === "create" ? (
+      {interview.screen === "dashboard" ? (
+        <div className="practice-layer">
+          <PracticeDashboard
+            interviews={interview.interviews}
+            listState={interview.listState}
+            runningTitle={interview.active?.meta.questionTitle}
+            onStart={() => setStartOpen(true)}
+            onReturnToInterview={() => interview.setScreen("editor")}
+            onOpenFeedback={(row) => void interview.openFeedback(row)}
+            onOpenCanvases={() => interview.setScreen("editor")}
+            onRetryLoad={() => void interview.refreshInterviews()}
+          />
+        </div>
+      ) : null}
+
+      {interview.screen === "feedback" && interview.feedback ? (
+        <div className="practice-layer">
+          <FeedbackPage
+            view={interview.feedback}
+            onBack={() => interview.setScreen("dashboard")}
+            onTryAgain={() => void interview.retryFeedback()}
+          />
+        </div>
+      ) : null}
+
+      <StartPracticeDialog
+        open={startOpen}
+        onOpenChange={setStartOpen}
+        blockedReason={
+          interviewActive
+            ? "An interview is already running. End it before starting another."
+            : recording.isRecording
+              ? "Stop the current recording before starting a practice."
+              : !settings.enableChatbot
+                ? "Turn on the interviewer in Settings to practice."
+                : undefined
+        }
+        speakBlockedReason={liveInterview.keyBlockedReason}
+        canGenerate={Boolean(settings.openRouterApiKey) && settings.enableQuestionGen}
+        starting={interview.starting}
+        onGenerate={() => generateQuestion(settings.openRouterApiKey, settings.fastModel, { domain: null, context: "" })}
+        onStart={(request) => void interview.startInterview(request).then(() => setStartOpen(false))}
+      />
+
+      {canvas.nameDialog?.mode === "create" && !(editorHidden && canvas.nameDialog.forced) ? (
         <NameDialog
           title="Create Canvas"
           actionLabel="Create"

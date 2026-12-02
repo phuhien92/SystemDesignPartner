@@ -19,12 +19,12 @@ const defaultChatbotState: ChatbotState = {
 type ChatbotProcessOptions = {
   settings: Settings;
   chatbotStateRef: React.MutableRefObject<ChatbotState>;
-  startedAtMs?: number;
+  getElapsedMs?: () => number;
   onRecordCustomEvent?: (action: RecordedAction, summary: string) => void;
 };
 
 export function useChatbotProcess(options: ChatbotProcessOptions) {
-  const { settings, chatbotStateRef, startedAtMs, onRecordCustomEvent } = options;
+  const { settings, chatbotStateRef, getElapsedMs, onRecordCustomEvent } = options;
   const [chatbotState, setChatbotState] = useState<ChatbotState>(defaultChatbotState);
   const voiceInputRef = useRef<VoiceInput>();
 
@@ -43,7 +43,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
         role: "user",
         text: question,
         timestamp: new Date().toISOString(),
-        elapsedMs: startedAtMs ? Date.now() - startedAtMs : 0,
+        elapsedMs: getElapsedMs?.() ?? 0,
         source,
       };
 
@@ -71,7 +71,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
           role: "assistant",
           text: response,
           timestamp: new Date().toISOString(),
-          elapsedMs: startedAtMs ? Date.now() - startedAtMs : 0,
+          elapsedMs: getElapsedMs?.() ?? 0,
           source: "text",
         };
 
@@ -91,7 +91,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
         }));
       }
     },
-    [settings, chatbotStateRef, startedAtMs, onRecordCustomEvent, updateChatbotState],
+    [settings, chatbotStateRef, getElapsedMs, onRecordCustomEvent, updateChatbotState],
   );
 
   const handleStartListening = useCallback(() => {
@@ -139,6 +139,10 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
     updateChatbotState((prev) => ({ ...prev, isOpen: !prev.isOpen }));
   }, [updateChatbotState]);
 
+  const openChat = useCallback(() => {
+    updateChatbotState((prev) => ({ ...prev, isOpen: true }));
+  }, [updateChatbotState]);
+
   const setQuestion = useCallback((full: string, short: string) => {
     updateChatbotState((prev) => ({ ...prev, interviewQuestion: short, interviewQuestionFull: full }));
   }, [updateChatbotState]);
@@ -149,6 +153,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
     handleStartListening,
     handleStopListening,
     toggleOpen,
+    openChat,
     setQuestion,
     clearMessages,
     usingChatgptPlan: settings.typedInterviewProvider === "chatgpt-plan",

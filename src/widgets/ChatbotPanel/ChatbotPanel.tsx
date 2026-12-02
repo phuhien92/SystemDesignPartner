@@ -18,6 +18,9 @@ type ChatbotPanelProps = {
   usingChatgptPlan: boolean;
   onManageUsage: () => void;
   canvasEditedAtRef: MutableRefObject<number>;
+  // A saved interview chose its mode at Start; each new nonce switches the panel to that mode.
+  modeRequest?: { mode: "typed" | "speak"; nonce: number };
+  savesCaptions?: boolean;
 };
 
 function MessageBubble({ message }: { message: ChatbotMessage }) {
@@ -60,12 +63,18 @@ export function ChatbotPanel({
   usingChatgptPlan,
   onManageUsage,
   canvasEditedAtRef,
+  modeRequest,
+  savesCaptions,
 }: ChatbotPanelProps) {
   const { live } = liveInterview;
   const liveActive = live.status === "live" || live.status === "connecting";
   const [mode, setMode] = useState<"typed" | "speak">("typed");
   const [input, setInput] = useState("");
   const scrollEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (modeRequest) setMode(modeRequest.mode);
+  }, [modeRequest]);
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -133,7 +142,12 @@ export function ChatbotPanel({
             <X size={15} />
           </Button>
         </div>
-        <SpeakOverlay liveInterview={liveInterview} question={state.interviewQuestionFull || state.interviewQuestion} canvasEditedAtRef={canvasEditedAtRef} />
+        <SpeakOverlay
+          liveInterview={liveInterview}
+          question={state.interviewQuestionFull || state.interviewQuestion}
+          savesCaptions={savesCaptions}
+          canvasEditedAtRef={canvasEditedAtRef}
+        />
       </>
     );
   }

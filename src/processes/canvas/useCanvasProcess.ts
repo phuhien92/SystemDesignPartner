@@ -151,10 +151,16 @@ export function useCanvasProcess(options?: CanvasProcessOptions) {
 
   const handleDeleteCanvas = useCallback(
     async (canvas: CanvasMeta) => {
+      const saved = await window.recordingAPI.list(canvas.id).catch(() => []);
+      const interviewCount = saved.filter((r) => r.kind === "interview").length;
+      const interviewNote =
+        interviewCount > 0
+          ? ` ${interviewCount} saved ${interviewCount === 1 ? "interview" : "interviews"} and their feedback will be deleted with it, and will leave your practice dashboard.`
+          : "";
       const message =
-        canvas.id === activeCanvasId && isRecording
+        (canvas.id === activeCanvasId && isRecording
           ? "Delete this canvas? The active recording will be stopped first."
-          : "Delete this canvas and all of its recordings?";
+          : "Delete this canvas and all of its recordings?") + interviewNote;
       if (!window.confirm(message)) return;
 
       if (canvas.id === activeCanvasId && isRecording && stopRecording) {

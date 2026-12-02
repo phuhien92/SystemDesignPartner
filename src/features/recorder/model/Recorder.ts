@@ -6,7 +6,9 @@ import {
   type InternalInteractionEvent,
   type SceneSnapshot,
 } from "./diff";
+import { activeElapsedMs } from "./clock";
 import { saveRecording } from "./RecordingStore";
+import type { InterviewMeta } from "../../../entities/interview/model/types";
 import type { InteractionEvent, RecordingSession, RecordedAction } from "./types";
 import type { ExcalidrawElementData } from "../../../shared/types";
 
@@ -20,6 +22,7 @@ type ActiveSession = {
   canvasId: string;
   canvasName: string;
   question?: string;
+  interview?: InterviewMeta;
   startedAt: string;
   startedAtMs: number;
   events: InternalInteractionEvent[];
@@ -30,7 +33,7 @@ type ActiveSession = {
 
 const SNAPSHOT_INTERVAL = 10;
 
-const RECORDING_SCHEMA_VERSION = "1.3";
+const RECORDING_SCHEMA_VERSION = "1.4";
 
 const makeId = () =>
   globalThis.crypto?.randomUUID?.() ?? `session-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -236,13 +239,26 @@ export class Recorder {
     return this.activeSession.totalPausedMs + currentPauseMs;
   }
 
-  async start(canvasId: string, canvasName: string, scene: SceneInput, enableAudio = false, question?: string) {
+  /** Milliseconds on the session clock, which leaves paused time out. */
+  elapsedMs() {
+    return this.activeSession ? activeElapsedMs(this.activeSession, Date.now()) : 0;
+  }
+
+  async start(
+    canvasId: string,
+    canvasName: string,
+    scene: SceneInput,
+    enableAudio = false,
+    question?: string,
+    interview?: InterviewMeta,
+  ) {
     const now = Date.now();
     this.activeSession = {
       sessionId: makeId(),
       canvasId,
       canvasName,
       question,
+      interview,
       startedAt: new Date(now).toISOString(),
       startedAtMs: now,
       events: [],
@@ -276,7 +292,7 @@ export class Recorder {
       ...draft,
       seq: this.activeSession!.events.length + index + 1,
       timestamp: new Date(now).toISOString(),
-      elapsedMs: now - this.activeSession!.startedAtMs,
+      elapsedMs: activeElapsedMs(this.activeSession!, now),
     }));
 
     this.activeSession.events = coalesceInteractionEvents([
@@ -308,16 +324,18 @@ export class Recorder {
       action,
       summary,
       timestamp: new Date(now).toISOString(),
-      elapsedMs: now - this.activeSession.startedAtMs,
+      elapsedMs: activeElapsedMs(this.activeSession, now),
     });
   }
 
-  async stop(scene: SceneInput) {
+  /** extras are merged into the session before it is saved, so an interview is written once. */
+  async stop(scene: SceneInput, extras?: Partial<RecordingSession>) {
     if (!this.activeSession) {
       return undefined;
     }
 
-    if (this.activeSession.events.length === 0) {
+    // An interview with nothing drawn is still an interview: it has a transcript and gets feedback.
+    if (this.activeSession.events.length === 0 && !this.activeSession.interview) {
       this.activeSession = undefined;
       this.previousSnapshot = snapshot(scene);
       return undefined;
@@ -361,6 +379,10 @@ export class Recorder {
       },
       hasAudio: Boolean(audioBlob),
       audioMimeType: audioBlob?.type,
+      ...(this.activeSession.interview
+        ? { kind: "interview" as const, interview: this.activeSession.interview }
+        : {}),
+      ...extras,
     };
 
     this.activeSession = undefined;

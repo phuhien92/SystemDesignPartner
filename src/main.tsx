@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "@excalidraw/excalidraw/index.css";
+import "@keen/design-system/styles.css";
 import "./styles.css";
 import { App } from "./App";
 import { ensureSharedCtx } from "./shared/lib/audio/pcmCapture";
