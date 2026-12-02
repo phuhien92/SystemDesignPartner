@@ -9,9 +9,10 @@ import math
 import os
 import re
 import struct
+import sys
 import xml.etree.ElementTree as ET
 import zlib
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Optional
 
 SIZE = 1024
 SCALE = 2
@@ -22,12 +23,12 @@ pixels = bytearray(W * H * 4)
 
 Color = tuple[int, int, int, int]
 Point = tuple[float, float]
+Paint = Callable[[float, float], Color]
 
 # The mark is read from the 32-unit master docs/logo.svg and centered in a 40-unit
 # frame so the desktop icon keeps transparent padding on every platform.
-MASTER = os.path.join(os.path.dirname(__file__), "..", "docs", "logo.svg")
+MASTER = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "docs", "logo.svg")
 UNIT = SIZE / 40
-NONE: Color = (0, 0, 0, 0)
 PAD = 4
 
 
@@ -85,9 +86,10 @@ def fill_sdf(
 ) -> None:
     bx0, by0, bx1, by1 = logical_bounds(x0, y0, x1, y1)
     for yy in range(by0, by1):
-        y = yy / SCALE
+        # Sample at the sub-pixel centre; sampling its corner shifts the whole mark by a quarter pixel.
+        y = (yy + 0.5) / SCALE
         for xx in range(bx0, bx1):
-            x = xx / SCALE
+            x = (xx + 0.5) / SCALE
             coverage = coverage_from_sdf(distance_at(x, y))
             if coverage <= 0:
                 continue
@@ -109,17 +111,17 @@ def rounded_rect(
     w: float,
     h: float,
     r: float,
-    fill: Color,
-    stroke: Color,
+    fill: Optional[Paint],
+    stroke: Optional[Paint],
     stroke_width: float,
 ) -> None:
     def fill_distance(x: float, y: float) -> float:
         return rounded_rect_sdf(x, y, cx, cy, w, h, r)
 
-    if fill[3] > 0:
-        fill_sdf(cx - w / 2 - 2, cy - h / 2 - 2, cx + w / 2 + 2, cy + h / 2 + 2, fill_distance, lambda _x, _y: fill)
+    if fill is not None:
+        fill_sdf(cx - w / 2 - 2, cy - h / 2 - 2, cx + w / 2 + 2, cy + h / 2 + 2, fill_distance, fill)
 
-    if stroke[3] <= 0 or stroke_width <= 0:
+    if stroke is None or stroke_width <= 0:
         return
 
     def stroke_distance(x: float, y: float) -> float:
@@ -132,7 +134,7 @@ def rounded_rect(
         cx + w / 2 + 3,
         cy + h / 2 + 3,
         stroke_distance,
-        lambda _x, _y: stroke,
+        stroke,
     )
 
 
@@ -148,7 +150,7 @@ def distance_to_segment(px: float, py: float, a: Point, b: Point) -> float:
     return math.hypot(px - x, py - y)
 
 
-def draw_line(points: Iterable[Point], radius: float, color: Color) -> None:
+def draw_line(points: Iterable[Point], radius: float, paint: Paint) -> None:
     pts = list(points)
     for a, b in zip(pts, pts[1:]):
         x0, y0 = min(a[0], b[0]) - radius - 2, min(a[1], b[1]) - radius - 2
@@ -157,7 +159,7 @@ def draw_line(points: Iterable[Point], radius: float, color: Color) -> None:
         def distance_at(x: float, y: float) -> float:
             return distance_to_segment(x, y, a, b) - radius
 
-        fill_sdf(x0, y0, x1, y1, distance_at, lambda _x, _y: color)
+        fill_sdf(x0, y0, x1, y1, distance_at, paint)
 
 
 def png_chunk(name: bytes, data: bytes) -> bytes:
@@ -206,7 +208,10 @@ def write_png(path: str, width: int, height: int, rgba: bytearray) -> None:
 
 
 def parse_color(value: str) -> Color:
-    h = value.lstrip("#")
+    # 4- and 8-digit hex carry alpha, which this reader does not draw.
+    if not re.fullmatch(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})", value):
+        raise ValueError(f"unsupported color {value!r}: use #rgb or #rrggbb")
+    h = value[1:]
     if len(h) == 3:
         h = "".join(c * 2 for c in h)
     return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), 255)
@@ -265,7 +270,99 @@ def flatten_path(d: str) -> list[Point]:
     return pts
 
 
-PRESENTATION_ATTRS = {"fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "opacity", "transform", "style", "class"}
+SVG_NS = "{http://www.w3.org/2000/svg}"
+
+GRADIENT_ATTRS = {"id", "gradientUnits", "x1", "y1", "x2", "y2"}
+STOP_ATTRS = {"offset", "stop-color"}
+
+
+def local_name(el: ET.Element) -> str:
+    if not el.tag.startswith(SVG_NS):
+        raise ValueError(f"unsupported element {el.tag!r}")
+    return el.tag[len(SVG_NS) :]
+
+
+def parse_number(value: str, what: str) -> float:
+    if not re.fullmatch(r"-?(?:\d+\.?\d*|\.\d+)", value):
+        raise ValueError(f"{what} must be a plain number, got {value!r}")
+    return float(value)
+
+
+def parse_gradient(el: ET.Element) -> Callable[[float, float], Color]:
+    """A <linearGradient> in user space (logo units), drawn as a browser does: sRGB stops, pad spread.
+
+    Anything that would change the result in a browser but is not modelled here is refused.
+    """
+    unsupported = set(el.attrib) - GRADIENT_ATTRS
+    if unsupported:
+        raise ValueError(f"unsupported attributes {sorted(unsupported)} on <linearGradient>")
+    if el.get("gradientUnits") != "userSpaceOnUse":
+        raise ValueError('<linearGradient> needs gradientUnits="userSpaceOnUse"')
+    x1, y1, x2, y2 = (parse_number(el.get(k, ""), k) for k in ("x1", "y1", "x2", "y2"))
+    stops: list[tuple[float, Color]] = []
+    for stop in el:
+        if local_name(stop) != "stop":
+            raise ValueError("<linearGradient> may only contain <stop>")
+        unsupported = set(stop.attrib) - STOP_ATTRS
+        if unsupported or len(stop):
+            raise ValueError(f"unsupported content on <stop>: {sorted(unsupported)}")
+        offset = parse_number(stop.get("offset", ""), "offset")
+        # Equal offsets make a hard stop, whose colour at the shared offset this reader does not model.
+        if not 0 <= offset <= 1 or (stops and offset <= stops[-1][0]):
+            raise ValueError("stop offsets must be 0..1 and strictly increase")
+        stops.append((offset, parse_color(stop.get("stop-color", ""))))
+    if len(stops) < 2:
+        raise ValueError("<linearGradient> needs at least two stops")
+    dx, dy = x2 - x1, y2 - y1
+    length_sq = dx * dx + dy * dy
+    if length_sq == 0:
+        raise ValueError("<linearGradient> vector must not be zero length")
+
+    def color_at(u: float, v: float) -> Color:
+        t = clamp(((u - x1) * dx + (v - y1) * dy) / length_sq)
+        if t <= stops[0][0]:
+            return stops[0][1]
+        for (o0, c0), (o1, c1) in zip(stops, stops[1:]):
+            if t <= o1:
+                f = 0.0 if o1 == o0 else (t - o0) / (o1 - o0)
+                return tuple(round(a + (b - a) * f) for a, b in zip(c0, c1))  # type: ignore[return-value]
+        return stops[-1][1]
+
+    return color_at
+
+
+def parse_gradients(root: ET.Element) -> dict[str, Callable[[float, float], Color]]:
+    gradients: dict[str, Callable[[float, float], Color]] = {}
+    for defs in root.findall(SVG_NS + "defs"):
+        if defs.attrib:
+            raise ValueError("<defs> takes no attributes")
+        for el in defs:
+            if local_name(el) != "linearGradient":
+                raise ValueError(f"unsupported <{local_name(el)}> in <defs>")
+            gid = el.get("id")
+            if not gid or gid in gradients:
+                raise ValueError("<linearGradient> needs a unique id")
+            gradients[gid] = parse_gradient(el)
+    return gradients
+
+
+def parse_paint(value: str, gradients: dict[str, Callable[[float, float], Color]]) -> Optional[Paint]:
+    """Paint in icon pixels: a flat hex color, a url(#id) gradient, or None for 'none'."""
+    if value == "none":
+        return None
+    match = re.fullmatch(r"url\(#([^)\s]+)\)", value)
+    if match:
+        if match.group(1) not in gradients:
+            raise ValueError(f"unknown gradient {value!r}")
+        gradient = gradients[match.group(1)]
+        return lambda x, y: gradient(x / UNIT - PAD, y / UNIT - PAD)
+    color = parse_color(value)
+    return lambda _x, _y: color
+
+
+# Root attributes this reader does not model (fill, color-interpolation, transform, style...) can change how
+# the whole graphic renders, by inheritance or, for transform, by acting on all of it.
+ROOT_ATTRS = {"viewBox", "width", "height", "role", "aria-label"}
 
 SUPPORTED_ATTRS = {
     "rect": {"x", "y", "width", "height", "rx", "fill", "stroke", "stroke-width"},
@@ -275,16 +372,21 @@ SUPPORTED_ATTRS = {
 
 def draw_mark() -> None:
     root = ET.parse(MASTER).getroot()
-    # PAD and UNIT assume a 32-unit master, and inherited presentation attributes would change every shape.
+    # PAD and UNIT assume a 32-unit master.
     if root.get("viewBox") != "0 0 32 32":
         raise ValueError(f"{MASTER} must have viewBox '0 0 32 32'")
-    inherited = set(root.attrib) & PRESENTATION_ATTRS
-    if inherited:
-        raise ValueError(f"unsupported presentation attributes {sorted(inherited)} on the root of {MASTER}")
+    unsupported_root = set(root.attrib) - ROOT_ATTRS
+    if unsupported_root:
+        raise ValueError(f"unsupported attributes {sorted(unsupported_root)} on the root of {MASTER}")
+    gradients = parse_gradients(root)
     for el in root:
-        tag = el.tag.split("}")[1]
+        tag = local_name(el)
+        if tag == "defs":
+            continue
         if tag not in SUPPORTED_ATTRS:
             raise ValueError(f"unsupported element <{tag}> in {MASTER}")
+        if len(el):
+            raise ValueError(f"unsupported child elements inside <{tag}> in {MASTER}")
         unsupported = set(el.attrib) - SUPPORTED_ATTRS[tag]
         if unsupported:
             raise ValueError(f"unsupported attributes {sorted(unsupported)} on <{tag}> in {MASTER}")
@@ -293,8 +395,8 @@ def draw_mark() -> None:
             raise ValueError(f"<{tag}> needs an explicit fill, and a stroke-width beside any stroke")
         if tag == "path" and (el.get("fill") != "none" or el.get("stroke-linecap") != "round"):
             raise ValueError("path must be an unfilled round-capped stroke")
-        fill = el.get("fill", "none")
-        stroke = el.get("stroke", "none")
+        fill = parse_paint(el.get("fill", "none"), gradients)
+        stroke = parse_paint(el.get("stroke", "none"), gradients)
         sw = float(el.get("stroke-width", "0"))
         if tag == "rect":
             x, y, w, h = (float(el.get(k)) for k in ("x", "y", "width", "height"))
@@ -306,12 +408,14 @@ def draw_mark() -> None:
                 (w + sw) * UNIT,
                 (h + sw) * UNIT,
                 (rx + sw / 2) * UNIT,
-                parse_color(fill) if fill != "none" else NONE,
-                parse_color(stroke) if stroke != "none" else NONE,
+                fill,
+                stroke,
                 sw * UNIT,
             )
         else:
-            draw_line([(px(a), px(b)) for a, b in flatten_path(el.get("d"))], sw / 2 * UNIT, parse_color(stroke))
+            if stroke is None:
+                raise ValueError("path must be stroked")
+            draw_line([(px(a), px(b)) for a, b in flatten_path(el.get("d"))], sw / 2 * UNIT, stroke)
 
 
 def main() -> None:

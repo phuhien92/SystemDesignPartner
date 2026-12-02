@@ -76,7 +76,7 @@ npm run dev          # Start dev server + Electron
 npm run build        # TypeScript compile + Vite build
 npm run dist:mac     # Build + package for macOS
 npm run dist:linux   # Build + package for Linux
-npm test             # Unit tests for pure modules (node --test, no Electron needed)
+npm test             # Unit tests for pure modules (node --test, no Electron needed; needs python3 for the icon script tests and a POSIX sh for the Mac installer tests, skipped on Windows)
 ```
 
 ## Important Patterns

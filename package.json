@@ -14,7 +14,7 @@
     "pack:linux": "npm run icon && npm run build && electron-builder --linux --dir",
     "dist:linux": "npm run icon && npm run build && electron-builder --linux AppImage tar.xz",
     "dist:linux:pacman": "npm run icon && npm run build && electron-builder --linux pacman",
-    "install:mac": "npm run pack:mac && rm -rf \"/Applications/SystemDesign.ai.app\" && cp -R \"release/mac-arm64/SystemDesign.ai.app\" \"/Applications/\" && rm -rf \"release/mac-arm64\"",
+    "install:mac": "npm run pack:mac && sh scripts/install-mac.sh release/mac-arm64/SystemDesignPartner.app /Applications && rm -rf release/mac-arm64",
     "pack:win": "npm run icon && npm run build && electron-builder --win --dir",
     "dist:win": "npm run icon && npm run build && electron-builder --win",
     "test": "node --test --experimental-strip-types \"tests/**/*.test.ts\"",
@@ -44,7 +44,7 @@
   },
   "build": {
     "appId": "com.local.system-design-ai",
-    "productName": "SystemDesign.ai",
+    "productName": "SystemDesignPartner",
     "directories": {
       "output": "release"
     },

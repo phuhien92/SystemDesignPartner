@@ -29,7 +29,9 @@
   --input: 0 0% 18%;
   --ring: 243 64% 63%;
   --radius: 0.5rem;
-  --gradient-accent: linear-gradient(135deg, #7c3aed, #db2777);
+  --gradient-accent: linear-gradient(135deg, #7c3aed, #0891b2);
+  --gradient-brand-name: linear-gradient(90deg, #b4a3ff, #5ee0f5);
+  --brand-glow: #7c8cff;
 }
 
 :root[data-theme="light"] {
@@ -54,6 +56,7 @@
   --border: 240 8% 82%;
   --input: 240 8% 80%;
   --ring: 243 64% 56%;
+  --gradient-brand-name: linear-gradient(90deg, #6d28d9, #0e7490);
 }
 
 * {
@@ -131,7 +134,7 @@ button {
 }
 
 .brand h1 {
-  background: var(--gradient-accent);
+  background: var(--gradient-brand-name);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -148,6 +151,8 @@ button {
 
 .brand-mark {
   flex: 0 0 auto;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--brand-glow) 80%, transparent))
+    drop-shadow(0 0 10px color-mix(in srgb, var(--brand-glow) 40%, transparent));
 }
 
 .collapse-button {
