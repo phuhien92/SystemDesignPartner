@@ -213,7 +213,7 @@ def parse_color(value: str) -> Color:
 
 
 def flatten_path(d: str) -> list[Point]:
-    """Polyline for the logo master's path: relative M/h/v and circular `a r r 0 0 1 dx dy` arcs only."""
+    """Polyline for the logo master's path: absolute M, then relative h/v and circular `a r r 0 0 1 dx dy` arcs."""
     tokens = re.findall(r"[A-Za-z]|-?\d*\.?\d+", d)
     if "".join(tokens) != re.sub(r"[\s,]", "", d):
         raise ValueError(f"unsupported path data: {d!r}")
@@ -245,7 +245,7 @@ def flatten_path(d: str) -> list[Point]:
             x1, y1 = x + dx, y + dy
             mx, my = (x + x1) / 2, (y + y1) / 2
             half = math.hypot(dx, dy) / 2
-            if half == 0 or half > r:
+            if half == 0 or half >= r:
                 raise ValueError(f"unsupported arc in path: {d!r}")
             h = math.sqrt(r * r - half * half)
             ux, uy = -dy / (2 * half), dx / (2 * half)
@@ -265,6 +265,8 @@ def flatten_path(d: str) -> list[Point]:
     return pts
 
 
+PRESENTATION_ATTRS = {"fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "opacity", "transform", "style", "class"}
+
 SUPPORTED_ATTRS = {
     "rect": {"x", "y", "width", "height", "rx", "fill", "stroke", "stroke-width"},
     "path": {"d", "fill", "stroke", "stroke-width", "stroke-linecap"},
@@ -273,6 +275,12 @@ SUPPORTED_ATTRS = {
 
 def draw_mark() -> None:
     root = ET.parse(MASTER).getroot()
+    # PAD and UNIT assume a 32-unit master, and inherited presentation attributes would change every shape.
+    if root.get("viewBox") != "0 0 32 32":
+        raise ValueError(f"{MASTER} must have viewBox '0 0 32 32'")
+    inherited = set(root.attrib) & PRESENTATION_ATTRS
+    if inherited:
+        raise ValueError(f"unsupported presentation attributes {sorted(inherited)} on the root of {MASTER}")
     for el in root:
         tag = el.tag.split("}")[1]
         if tag not in SUPPORTED_ATTRS:
@@ -280,6 +288,9 @@ def draw_mark() -> None:
         unsupported = set(el.attrib) - SUPPORTED_ATTRS[tag]
         if unsupported:
             raise ValueError(f"unsupported attributes {sorted(unsupported)} on <{tag}> in {MASTER}")
+        # SVG defaults (black fill, 1-unit stroke) differ from this reader's, so require both explicitly.
+        if el.get("fill") is None or (el.get("stroke") is not None and el.get("stroke-width") is None):
+            raise ValueError(f"<{tag}> needs an explicit fill, and a stroke-width beside any stroke")
         if tag == "path" and (el.get("fill") != "none" or el.get("stroke-linecap") != "round"):
             raise ValueError("path must be an unfilled round-capped stroke")
         fill = el.get("fill", "none")
