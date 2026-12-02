@@ -1,23 +1,15 @@
 <p align="center">
-  <img src="./media/icon.png" width="128" alt="SystemDesign.ai" />
+  <img src="./docs/logo.svg" width="128" alt="SystemDesignPartner" />
 </p>
 
-<h1 align="center">SystemDesign.ai</h1>
+<h1 align="center">SystemDesignPartner</h1>
 
 <p align="center">
   <strong>AI-powered system design mock interviewer.<br/>Draw. Explain. Get scored — completely free.</strong>
 </p>
 
 <p align="center">
-  <a href="https://ccd97.github.io/SystemDesign.ai/">↓ Download & setup</a>
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/github/v/release/ccd97/SystemDesign.ai?style=flat-square" alt="Latest Release" />
-  <img alt="GitHub package.json dev/peer/optional dependency version" src="https://img.shields.io/github/package-json/dependency-version/ccd97/SystemDesign.ai/dev/typescript">
-  <img alt="GitHub Downloads (all assets, all releases)" src="https://img.shields.io/github/downloads/ccd97/SystemDesign.ai/total">
-  <img src="https://img.shields.io/github/stars/ccd97/SystemDesign.ai?style=flat-square" alt="Stars" />
-  <img src="https://img.shields.io/github/license/ccd97/SystemDesign.ai?style=flat-square" alt="License" />
+  <a href="#-quick-start">↓ Install &amp; setup</a> · <a href="https://github.com/phuhien92/SystemDesignPartner/releases">Releases</a>
 </p>
 
 ---
@@ -146,8 +138,8 @@ Open any past recording from the sidebar to review your performance in detail:
 
 ```bash
 # Clone the repository
-git clone https://github.com/ccd97/SystemDesign.ai.git
-cd SystemDesign.ai
+git clone https://github.com/phuhien92/SystemDesignPartner.git
+cd SystemDesignPartner
 
 # Install dependencies
 npm install
