@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """
-Create the app icon from hand-authored drawing primitives.
-
-The icon follows the app UI instead of the previous glossy/liquid material:
-dark shadcn-style surfaces, a single clear recording accent, and a minimal
-canvas glyph that stays legible at small sizes.
+Create the desktop app icon: the linked-nodes SystemDesignPartner mark.
 """
 
 from __future__ import annotations
 
 import math
 import os
+import re
 import struct
+import xml.etree.ElementTree as ET
 import zlib
 from typing import Callable, Iterable
 
@@ -25,36 +23,20 @@ pixels = bytearray(W * H * 4)
 Color = tuple[int, int, int, int]
 Point = tuple[float, float]
 
-BACKGROUND: Color = (18, 18, 19, 255)
-CARD: Color = (32, 32, 36, 255)
-CARD_DARK: Color = (24, 24, 27, 255)
-BORDER: Color = (69, 69, 78, 255)
-BORDER_SOFT: Color = (69, 69, 78, 128)
-FOREGROUND: Color = (232, 232, 236, 255)
-MUTED: Color = (190, 190, 200, 255)
-ACCENT: Color = (113, 106, 221, 255)
-RECORDING: Color = (250, 82, 82, 255)
+# The mark is read from the 32-unit master docs/logo.svg and centered in a 40-unit
+# frame so the desktop icon keeps transparent padding on every platform.
+MASTER = os.path.join(os.path.dirname(__file__), "..", "docs", "logo.svg")
+UNIT = SIZE / 40
+NONE: Color = (0, 0, 0, 0)
+PAD = 4
+
+
+def px(v: float) -> float:
+    return (v + PAD) * UNIT
 
 
 def clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
     return max(low, min(high, value))
-
-
-def mix(a: int, b: int, t: float) -> int:
-    return round(a + (b - a) * clamp(t))
-
-
-def mix_color(a: Color, b: Color, t: float) -> Color:
-    return (
-        mix(a[0], b[0], t),
-        mix(a[1], b[1], t),
-        mix(a[2], b[2], t),
-        mix(a[3], b[3], t),
-    )
-
-
-def with_alpha(color: Color, alpha: int) -> Color:
-    return (color[0], color[1], color[2], alpha)
 
 
 def blend_pixel(x: int, y: int, color: Color) -> None:
@@ -113,36 +95,6 @@ def fill_sdf(
             blend_pixel(xx, yy, (r, g, b, round(a * coverage)))
 
 
-def superellipse_value(x: float, y: float, cx: float, cy: float, rx: float, ry: float, n: float = 5.0) -> float:
-    return abs((x - cx) / rx) ** n + abs((y - cy) / ry) ** n
-
-
-def fill_superellipse(
-    cx: float,
-    cy: float,
-    rx: float,
-    ry: float,
-    color_at: Callable[[float, float], Color],
-    n: float = 5.0,
-) -> None:
-    def distance_at(x: float, y: float) -> float:
-        value = superellipse_value(x, y, cx, cy, rx, ry, n)
-        return (value - 1) * min(rx, ry) / n
-
-    fill_sdf(cx - rx - 2, cy - ry - 2, cx + rx + 2, cy + ry + 2, distance_at, color_at)
-
-
-def stroke_superellipse(cx: float, cy: float, rx: float, ry: float, width: float, color: Color, n: float = 5.0) -> None:
-    def distance_at(x: float, y: float) -> float:
-        outer = superellipse_value(x, y, cx, cy, rx, ry, n)
-        inner = superellipse_value(x, y, cx, cy, rx - width, ry - width, n)
-        outer_distance = (outer - 1) * min(rx, ry) / n
-        inner_distance = (1 - inner) * min(rx - width, ry - width) / n
-        return max(outer_distance, inner_distance)
-
-    fill_sdf(cx - rx - 2, cy - ry - 2, cx + rx + 2, cy + ry + 2, distance_at, lambda _x, _y: color)
-
-
 def rounded_rect_sdf(x: float, y: float, cx: float, cy: float, w: float, h: float, r: float) -> float:
     qx = abs(x - cx) - (w / 2 - r)
     qy = abs(y - cy) - (h / 2 - r)
@@ -184,27 +136,6 @@ def rounded_rect(
     )
 
 
-def fill_circle(cx: float, cy: float, radius: float, color: Color) -> None:
-    def distance_at(x: float, y: float) -> float:
-        return math.hypot(x - cx, y - cy) - radius
-
-    fill_sdf(cx - radius - 2, cy - radius - 2, cx + radius + 2, cy + radius + 2, distance_at, lambda _x, _y: color)
-
-
-def stroke_circle(cx: float, cy: float, radius: float, width: float, color: Color) -> None:
-    def distance_at(x: float, y: float) -> float:
-        return abs(math.hypot(x - cx, y - cy) - radius) - width / 2
-
-    fill_sdf(
-        cx - radius - width,
-        cy - radius - width,
-        cx + radius + width,
-        cy + radius + width,
-        distance_at,
-        lambda _x, _y: color,
-    )
-
-
 def distance_to_segment(px: float, py: float, a: Point, b: Point) -> float:
     ax, ay = a
     bx, by = b
@@ -227,67 +158,6 @@ def draw_line(points: Iterable[Point], radius: float, color: Color) -> None:
             return distance_to_segment(x, y, a, b) - radius
 
         fill_sdf(x0, y0, x1, y1, distance_at, lambda _x, _y: color)
-
-
-def point_in_polygon(x: float, y: float, pts: list[Point]) -> bool:
-    inside = False
-    j = len(pts) - 1
-    for i, point in enumerate(pts):
-        xi, yi = point
-        xj, yj = pts[j]
-        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
-            inside = not inside
-        j = i
-    return inside
-
-
-def polygon(pts: list[Point], fill: Color, stroke: Color, stroke_width: float) -> None:
-    min_x = min(p[0] for p in pts) - stroke_width - 3
-    max_x = max(p[0] for p in pts) + stroke_width + 3
-    min_y = min(p[1] for p in pts) - stroke_width - 3
-    max_y = max(p[1] for p in pts) + stroke_width + 3
-    bx0, by0, bx1, by1 = logical_bounds(min_x, min_y, max_x, max_y)
-
-    for yy in range(by0, by1):
-        y = yy / SCALE
-        for xx in range(bx0, bx1):
-            x = xx / SCALE
-            inside = point_in_polygon(x, y, pts)
-            dist = min(distance_to_segment(x, y, pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts)))
-
-            if inside and fill[3] > 0:
-                blend_pixel(xx, yy, fill)
-            if stroke[3] > 0 and dist <= stroke_width:
-                edge = clamp(stroke_width - dist + 0.5)
-                blend_pixel(xx, yy, (stroke[0], stroke[1], stroke[2], round(stroke[3] * edge)))
-
-
-def draw_base() -> None:
-    fill_superellipse(512, 546, 400, 374, lambda _x, _y: (0, 0, 0, 82), 5.0)
-
-    def tile_color(_x: float, y: float) -> Color:
-        vertical = clamp((y - 120) / 780)
-        return mix_color(CARD, CARD_DARK, vertical)
-
-    fill_superellipse(512, 512, 392, 392, tile_color, 5.0)
-    stroke_superellipse(512, 512, 392, 392, 7, BORDER, 5.0)
-    stroke_superellipse(512, 512, 366, 366, 2.5, with_alpha(FOREGROUND, 24), 5.0)
-
-
-def draw_canvas_card() -> None:
-    rounded_rect(512, 512, 520, 520, 92, with_alpha(BACKGROUND, 196), with_alpha(BORDER, 118), 6)
-
-
-def draw_flow_mark() -> None:
-    polygon([(512, 330), (694, 512), (512, 694), (330, 512)], CARD_DARK, FOREGROUND, 18)
-    polygon([(512, 430), (594, 512), (512, 594), (430, 512)], with_alpha(FOREGROUND, 0), with_alpha(ACCENT, 190), 8)
-
-
-def draw_recording_dot() -> None:
-    fill_circle(670, 354, 54, with_alpha(RECORDING, 34))
-    stroke_circle(670, 354, 49, 10, with_alpha(BACKGROUND, 230))
-    fill_circle(670, 354, 36, RECORDING)
-    stroke_circle(670, 354, 36, 3, with_alpha(FOREGROUND, 104))
 
 
 def png_chunk(name: bytes, data: bytes) -> bytes:
@@ -335,12 +205,118 @@ def write_png(path: str, width: int, height: int, rgba: bytearray) -> None:
         file.write(png_chunk(b"IEND", b""))
 
 
+def parse_color(value: str) -> Color:
+    h = value.lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), 255)
+
+
+def flatten_path(d: str) -> list[Point]:
+    """Polyline for the logo master's path: absolute M, then relative h/v and circular `a r r 0 0 1 dx dy` arcs."""
+    tokens = re.findall(r"[A-Za-z]|-?\d*\.?\d+", d)
+    if "".join(tokens) != re.sub(r"[\s,]", "", d):
+        raise ValueError(f"unsupported path data: {d!r}")
+    pts: list[Point] = []
+    x = y = 0.0
+    i = 0
+    while i < len(tokens):
+        cmd = tokens[i]
+        i += 1
+        if cmd == "M":
+            x, y = float(tokens[i]), float(tokens[i + 1])
+            i += 2
+            pts.append((x, y))
+        elif cmd == "h":
+            x += float(tokens[i])
+            i += 1
+            pts.append((x, y))
+        elif cmd == "v":
+            y += float(tokens[i])
+            i += 1
+            pts.append((x, y))
+        elif cmd == "a":
+            rx, ry, rot, large, sweep = (float(t) for t in tokens[i : i + 5])
+            if rx != ry or rot != 0 or large != 0 or sweep != 1:
+                raise ValueError(f"unsupported arc in path: {d!r}")
+            r = rx
+            dx, dy = float(tokens[i + 5]), float(tokens[i + 6])
+            i += 7
+            x1, y1 = x + dx, y + dy
+            mx, my = (x + x1) / 2, (y + y1) / 2
+            half = math.hypot(dx, dy) / 2
+            if half == 0 or half >= r:
+                raise ValueError(f"unsupported arc in path: {d!r}")
+            h = math.sqrt(r * r - half * half)
+            ux, uy = -dy / (2 * half), dx / (2 * half)
+            for sign in (1, -1):
+                cx, cy = mx + sign * h * ux, my + sign * h * uy
+                a0 = math.atan2(y - cy, x - cx)
+                a1 = math.atan2(y1 - cy, x1 - cx)
+                delta = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi
+                if delta > 0:
+                    break
+            pts.extend(
+                (cx + r * math.cos(a0 + delta * t / 16), cy + r * math.sin(a0 + delta * t / 16)) for t in range(1, 17)
+            )
+            x, y = x1, y1
+        else:
+            raise ValueError(f"unsupported path command {cmd!r} in {d!r}")
+    return pts
+
+
+PRESENTATION_ATTRS = {"fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "opacity", "transform", "style", "class"}
+
+SUPPORTED_ATTRS = {
+    "rect": {"x", "y", "width", "height", "rx", "fill", "stroke", "stroke-width"},
+    "path": {"d", "fill", "stroke", "stroke-width", "stroke-linecap"},
+}
+
+
+def draw_mark() -> None:
+    root = ET.parse(MASTER).getroot()
+    # PAD and UNIT assume a 32-unit master, and inherited presentation attributes would change every shape.
+    if root.get("viewBox") != "0 0 32 32":
+        raise ValueError(f"{MASTER} must have viewBox '0 0 32 32'")
+    inherited = set(root.attrib) & PRESENTATION_ATTRS
+    if inherited:
+        raise ValueError(f"unsupported presentation attributes {sorted(inherited)} on the root of {MASTER}")
+    for el in root:
+        tag = el.tag.split("}")[1]
+        if tag not in SUPPORTED_ATTRS:
+            raise ValueError(f"unsupported element <{tag}> in {MASTER}")
+        unsupported = set(el.attrib) - SUPPORTED_ATTRS[tag]
+        if unsupported:
+            raise ValueError(f"unsupported attributes {sorted(unsupported)} on <{tag}> in {MASTER}")
+        # SVG defaults (black fill, 1-unit stroke) differ from this reader's, so require both explicitly.
+        if el.get("fill") is None or (el.get("stroke") is not None and el.get("stroke-width") is None):
+            raise ValueError(f"<{tag}> needs an explicit fill, and a stroke-width beside any stroke")
+        if tag == "path" and (el.get("fill") != "none" or el.get("stroke-linecap") != "round"):
+            raise ValueError("path must be an unfilled round-capped stroke")
+        fill = el.get("fill", "none")
+        stroke = el.get("stroke", "none")
+        sw = float(el.get("stroke-width", "0"))
+        if tag == "rect":
+            x, y, w, h = (float(el.get(k)) for k in ("x", "y", "width", "height"))
+            rx = float(el.get("rx", "0"))
+            # SVG strokes straddle the edge; rounded_rect strokes inward from the outer edge.
+            rounded_rect(
+                px(x + w / 2),
+                px(y + h / 2),
+                (w + sw) * UNIT,
+                (h + sw) * UNIT,
+                (rx + sw / 2) * UNIT,
+                parse_color(fill) if fill != "none" else NONE,
+                parse_color(stroke) if stroke != "none" else NONE,
+                sw * UNIT,
+            )
+        else:
+            draw_line([(px(a), px(b)) for a, b in flatten_path(el.get("d"))], sw / 2 * UNIT, parse_color(stroke))
+
+
 def main() -> None:
     os.makedirs("build", exist_ok=True)
-    draw_base()
-    draw_canvas_card()
-    draw_flow_mark()
-    draw_recording_dot()
+    draw_mark()
 
     icon = downsample_2x()
     write_png("build/icon.png", SIZE, SIZE, icon)

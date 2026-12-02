@@ -1,4 +1,5 @@
 import { Excalidraw } from "@excalidraw/excalidraw";
+import logoUrl from "../../../docs/logo.svg";
 import { PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import { createTextElement } from "../../features/canvas";
 import { generateQuestion } from "../../features/questions";
@@ -246,9 +247,10 @@ export function EditorPage() {
             >
               <Settings aria-hidden="true" size={16} />
             </Button>
+            <img className="brand-mark" src={logoUrl} alt="" width={24} height={24} />
             <div>
               <div className="title-line">
-                <h1>SystemDesign.ai</h1>
+                <h1>SystemDesignPartner</h1>
               </div>
               <p>{canvas.activeCanvas?.name ?? "No canvas selected"}</p>
             </div>

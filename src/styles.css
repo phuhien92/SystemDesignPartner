@@ -146,6 +146,10 @@ button {
   font-size: 11px;
 }
 
+.brand-mark {
+  flex: 0 0 auto;
+}
+
 .collapse-button {
   flex: 0 0 auto;
 }
