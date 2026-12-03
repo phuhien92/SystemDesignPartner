@@ -140,7 +140,7 @@ Open any past recording from the sidebar to review your performance in detail:
 
 ### Prerequisites
 
-- **Node.js** 18+ and **npm**
+- **Node.js** 22.6+ (the tests strip TypeScript types natively) and **pnpm** 10
 - An **OpenRouter API key** — [setup guide](./docs/API_SETUP.md#openrouter)
 - A **Google AI Studio API key** — [setup guide](./docs/API_SETUP.md#google-ai-studio-gemini)
 
@@ -152,10 +152,10 @@ git clone https://github.com/phuhien92/SystemDesignPartner.git
 cd SystemDesignPartner
 
 # Install dependencies
-npm install
+pnpm install
 
 # Start the app
-npm run dev
+pnpm run dev
 ```
 
 ---
@@ -256,11 +256,11 @@ Toggle any feature on/off based on your needs.
 ### Build Commands
 
 ```bash
-npm run dev           # Dev server + Electron
-npm run build         # TypeScript compile + Vite production build
-npm run dist:mac      # macOS → release/*.dmg + .zip
-npm run dist:linux    # Linux → release/*.AppImage + .tar.xz
-npm run dist:win      # Windows → release/*.exe (NSIS installer + portable)
+pnpm run dev          # Dev server + Electron
+pnpm run build        # TypeScript compile + Vite production build
+pnpm run dist:mac     # macOS → release/*.dmg + .zip
+pnpm run dist:linux   # Linux → release/*.AppImage + .tar.xz
+pnpm run dist:win     # Windows → release/*.exe (NSIS installer + portable)
 ```
 
 ### Tech Stack

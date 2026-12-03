@@ -10,7 +10,7 @@ SystemDesignPartner is an Electron desktop app for practising system design inte
 
 - Electron 32, React 18, TypeScript (strict), Vite with `vite-plugin-electron`, Excalidraw 0.18
 - Radix UI primitives, Lucide icons, vanilla CSS in one file (`src/styles.css`)
-- npm only (`package-lock.json`). No Tailwind, no state management library, no utility libraries
+- pnpm only (`pnpm-lock.yaml`, version pinned in `package.json`). No Tailwind, no state management library, no utility libraries
 
 ## Structure
 
@@ -48,12 +48,12 @@ tests/               # node --test suites by area; Vitest for the ChatGPT plan f
 ## Commands
 
 ```
-npm run dev          # Dev server + Electron
-npm run typecheck    # tsc --noEmit for the renderer and node configs
-npm run build        # Compile + Vite production build
-npm run icon         # App icon from docs/logo.svg (needs a display; see docs/adr/0004)
-npm run dist:mac     # Package macOS (also dist:linux, dist:win)
-npm test             # node --test for pure modules (the app-icon tests start Electron, under xvfb-run on a headless Linux box; the Mac installer tests need a POSIX sh and are skipped on Windows), then Vitest for the ChatGPT plan flow against a fake OpenAI server
+pnpm run dev         # Dev server + Electron
+pnpm run typecheck   # tsc --noEmit for the renderer and node configs
+pnpm run build       # Compile + Vite production build
+pnpm run icon        # App icon from docs/logo.svg (needs a display; see docs/adr/0004)
+pnpm run dist:mac    # Package macOS (also dist:linux, dist:win)
+pnpm test            # node --test for pure modules (the app-icon tests start Electron, under xvfb-run on a headless Linux box; the Mac installer tests need a POSIX sh and are skipped on Windows), then Vitest for the ChatGPT plan flow against a fake OpenAI server
 ```
 
 CI (`.github/workflows/ci.yml`) runs typecheck and tests on every pull request and push to main, plus a secret scan.
@@ -64,7 +64,7 @@ CI (`.github/workflows/ci.yml`) runs typecheck and tests on every pull request a
 - **Setting**: field and default in `src/entities/settings/model/types.ts`, UI in `src/features/settings/ui/SettingsDialog.tsx`
 - **Recorded action**: add to the `RecordedAction` union in `src/entities/recording/model/types.ts`, emit with `recorder.recordCustomEvent()`
 - **AI prompt change**: `src/features/judge/api/buildJudgePrompt.ts`, `src/features/chatbot/api/buildChatbotPrompt.ts` or `src/features/questions/api/generateQuestion.ts`
-- **Logo change**: geometry in `scripts/make-logo.mjs`, then `node scripts/make-logo.mjs` and `npm run icon`
+- **Logo change**: geometry in `scripts/make-logo.mjs`, then `node scripts/make-logo.mjs` and `pnpm run icon`
 
 ## Rules
 
