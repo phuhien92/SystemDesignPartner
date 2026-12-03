@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  buildResumeMessages,
+  buildResumeInstructions,
   buildSessionUpdate,
   buildTurnModeUpdate,
   estimateAudioCostUsd,
@@ -184,23 +184,17 @@ test("a committed candidate turn gets an empty caption slot that the later trans
   assert.deepEqual(filled.effects, [{ kind: "caption", role: "user", itemId: "item_u1", text: "Let us assume 100 million links", final: true }]);
 });
 
-// SYST-60 part 6: a replacement connection carries the conversation so far.
-test("resume messages replay each non-empty turn in order as typed items, then ask to continue", () => {
-  assert.deepEqual(
-    buildResumeMessages(
-      [
-        { role: "assistant", text: "What is the scale?" },
-        { role: "user", text: "   " },
-        { role: "user", text: "100 million links" },
-      ],
-      "Carry on.",
-    ),
-    [
-      { type: "conversation.item.create", item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "What is the scale?" }] } },
-      { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "100 million links" }] } },
-      { type: "response.create", response: { instructions: "Carry on." } },
-    ],
+// SYST-60 part 6: a replacement connection carries the captions so far in its instructions.
+test("resume instructions append each non-empty turn in order after the interviewer's own", () => {
+  assert.equal(
+    buildResumeInstructions("You are the interviewer.", [
+      { role: "assistant", text: "What is the scale?" },
+      { role: "user", text: "   " },
+      { role: "user", text: "100 million links" },
+    ]),
+    "You are the interviewer.\n\nThe interview so far, before the connection dropped:\nInterviewer: What is the scale?\nCandidate: 100 million links",
   );
+  assert.equal(buildResumeInstructions("You are the interviewer.", []), "You are the interviewer.");
 });
 
 test("recordTurn extends a turn with deltas and replaces it with a final text", () => {

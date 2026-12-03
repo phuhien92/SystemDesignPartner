@@ -60,6 +60,8 @@ export type Net = {
   channel: FakeChannel | null;
   // Every data channel the session opened, oldest first: one per connection to the service.
   channels: FakeChannel[];
+  // Every peer connection, oldest first; a test sets connectionState and calls onconnectionstatechange.
+  peers: { connectionState: string; onconnectionstatechange: unknown }[];
   socket: FakeSocket | null;
   sources: FakeSource[];
   // What window.liveAPI.geminiToken answers; a test swaps it to script network trouble.
@@ -92,6 +94,7 @@ export async function startHarness(provider: "openai" | "gemini"): Promise<Harne
   const net: Net = {
     channel: null,
     channels: [],
+    peers: [],
     socket: null,
     sources: [],
     geminiToken: async () => ({ ok: true, token: "t" }),
@@ -121,6 +124,9 @@ export async function startHarness(provider: "openai" | "gemini"): Promise<Harne
     }
     async setLocalDescription() {}
     channel: FakeChannel | null = null;
+    constructor() {
+      net.peers.push(this);
+    }
     async setRemoteDescription() {
       const channel = this.channel;
       if (channel) {

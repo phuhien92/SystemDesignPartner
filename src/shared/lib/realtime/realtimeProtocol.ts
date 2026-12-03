@@ -19,6 +19,10 @@ export const SESSION_IDLE_MS = 5 * 60 * 1000;
 export const START_TIMEOUT_MS = 20 * 1000;
 // Every reconnect opens a new paid session, so a session gets one reconnect in its whole life, never more.
 export const MAX_RECONNECTS = 1;
+// A connection reported "disconnected" often recovers on its own; give it this long before replacing it.
+export const DISCONNECT_GRACE_MS = 3 * 1000;
+// A replacement made at the instant of a drop, or on waking from sleep, meets a network that is not back yet.
+export const RECONNECT_DELAY_MS = 2 * 1000;
 
 export type TurnMode = "auto" | "push";
 
@@ -288,20 +292,14 @@ export function estimateAudioCostUsd(candidateMs: number, interviewerMs: number)
 
 export type HistoryTurn = { role: "user" | "assistant"; text: string };
 
-// The turns of a session that dropped, in order, as the items a new session needs to carry on, then one
-// request to continue. Turns with no text are skipped: the service never heard them out.
-export function buildResumeMessages(history: HistoryTurn[], continueInstruction: string): Raw[] {
-  const items: Raw[] = history
+// The session instructions of a replacement connection: the interviewer's own, then the interview so far.
+// Turns with no text are skipped: the service never heard them out.
+export function buildResumeInstructions(instructions: string, history: HistoryTurn[]): string {
+  const lines = history
     .filter((turn) => turn.text.trim() !== "")
-    .map((turn) => ({
-      type: "conversation.item.create",
-      item: {
-        type: "message",
-        role: turn.role,
-        content: [{ type: turn.role === "user" ? "input_text" : "output_text", text: turn.text }],
-      },
-    }));
-  return [...items, { type: "response.create", response: { instructions: continueInstruction } }];
+    .map((turn) => `${turn.role === "user" ? "Candidate" : "Interviewer"}: ${turn.text.trim()}`);
+  if (lines.length === 0) return instructions;
+  return `${instructions}\n\nThe interview so far, before the connection dropped:\n${lines.join("\n")}`;
 }
 
 // Keeps the turns of a session in order as caption effects arrive: a delta extends its turn, a final text replaces it.

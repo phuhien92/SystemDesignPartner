@@ -1,8 +1,10 @@
 import {
+  DISCONNECT_GRACE_MS,
   MAX_RECONNECTS,
+  RECONNECT_DELAY_MS,
   PUSH_TO_TALK_TAIL_MS,
   START_TIMEOUT_MS,
-  buildResumeMessages,
+  buildResumeInstructions,
   buildSessionUpdate,
   buildTurnModeUpdate,
   handleServerEvent,
@@ -35,7 +37,7 @@ export type RealtimeCallbacks = {
   // The candidate cut off reply audio that was playing.
   onCutIn: () => void;
   onFirstAudio: (millisAfterTurnEnd: number) => void;
-  // A service error after the session is up; the session keeps running.
+  // A service error or a reconnect after the session is up; the session keeps running. An empty message clears it.
   onNotice: (message: string) => void;
   // Called once when the session ends for any reason; error is set when it was not the candidate's choice.
   onClosed: (error?: string) => void;
@@ -45,7 +47,7 @@ export type RealtimeOptions = {
   model: string;
   instructions: string;
   openingInstruction: string;
-  // Sent after the earlier turns when a dropped connection is replaced.
+  // Asks the interviewer to carry on when a dropped connection is replaced; the earlier turns ride in its instructions.
   resumeInstruction: string;
   mode: TurnMode;
 };
@@ -68,6 +70,8 @@ export class RealtimeSession {
   private attempt = 0;
   private reconnects = 0;
   private startTimer: ReturnType<typeof setTimeout> | null = null;
+  private graceTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private history: (HistoryTurn & { itemId: string })[] = [];
   private resolveReady: (() => void) | null = null;
   private rejectReady: ((error: Error) => void) | null = null;
@@ -203,7 +207,7 @@ export class RealtimeSession {
     const attempt = ++this.attempt;
     const current = () => !this.closed && attempt === this.attempt;
     this.startTimer = setTimeout(() => {
-      if (current()) this.lose("Could not start the live connection in time.");
+      if (current()) this.fail("The live connection did not start within 20 seconds. Check your connection and try again.");
     }, START_TIMEOUT_MS);
     try {
       const pc = new RTCPeerConnection();
@@ -219,7 +223,9 @@ export class RealtimeSession {
       const channel = pc.createDataChannel("oai-events");
       this.channel = channel;
       channel.onopen = () => {
-        if (current()) this.send(buildSessionUpdate(this.options.instructions, this.state.mode));
+        if (!current()) return;
+        const instructions = this.reconnects > 0 ? buildResumeInstructions(this.options.instructions, this.history) : this.options.instructions;
+        this.send(buildSessionUpdate(instructions, this.state.mode));
       };
       channel.onmessage = (event) => {
         if (current()) this.onMessage(String(event.data));
@@ -228,8 +234,14 @@ export class RealtimeSession {
         if (current()) this.lose("The live connection closed.");
       };
       pc.onconnectionstatechange = () => {
-        if (current() && (pc.connectionState === "failed" || pc.connectionState === "closed")) {
-          this.lose("The live connection closed.");
+        if (!current()) return;
+        if (this.graceTimer) clearTimeout(this.graceTimer);
+        this.graceTimer = null;
+        if (pc.connectionState === "failed" || pc.connectionState === "closed") this.lose("The live connection closed.");
+        else if (pc.connectionState === "disconnected") {
+          this.graceTimer = setTimeout(() => {
+            if (current()) this.lose("The live connection closed.");
+          }, DISCONNECT_GRACE_MS);
         }
       };
 
@@ -239,7 +251,7 @@ export class RealtimeSession {
       const answer = await window.liveAPI.signal(pc.localDescription?.sdp ?? "", this.options.model);
       if (!current()) return;
       if (!answer.ok) {
-        // A refusal such as a bad key would be refused again: a new connection only bills.
+        // A refusal such as a bad key would be refused again; only a lost connection earns the one reconnect.
         this.fail(answer.error);
         return;
       }
@@ -252,6 +264,8 @@ export class RealtimeSession {
   // The connection is gone or never came up. One replacement per session, carrying the conversation so far.
   private lose(error: string): void {
     if (this.closed) return;
+    // A reply cut off by the drop is marked as such, as when the candidate cuts it off.
+    this.apply(stopReply(this.state));
     if (this.reconnects >= MAX_RECONNECTS) {
       this.fail(error);
       return;
@@ -259,13 +273,20 @@ export class RealtimeSession {
     this.reconnects += 1;
     this.dropConnection();
     this.callbacks.onNotice("Reconnecting the live connection…");
-    void this.openConnection();
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (!this.closed) void this.openConnection();
+    }, RECONNECT_DELAY_MS);
   }
 
   // Closes the current connection and silences its callbacks; the microphone stream stays for the next one.
   private dropConnection(): void {
     if (this.startTimer) clearTimeout(this.startTimer);
     this.startTimer = null;
+    if (this.graceTimer) clearTimeout(this.graceTimer);
+    this.graceTimer = null;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
     this.attempt += 1;
     this.cancelPushRelease();
     this.pushHeld = false;
@@ -324,8 +345,9 @@ export class RealtimeSession {
         if (this.startTimer) clearTimeout(this.startTimer);
         this.startTimer = null;
         this.turnEndedAt = performance.now();
+        if (this.reconnects > 0) this.callbacks.onNotice("");
         if (this.reconnects > 0 && this.history.some((turn) => turn.text.trim() !== "")) {
-          for (const message of buildResumeMessages(this.history, this.options.resumeInstruction)) this.send(message);
+          this.send({ type: "response.create", response: { instructions: this.options.resumeInstruction } });
         } else {
           this.send({ type: "response.create", response: { instructions: this.options.openingInstruction } });
         }
