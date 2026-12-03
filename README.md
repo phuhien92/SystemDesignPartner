@@ -91,7 +91,7 @@ When you end a practice, the app writes feedback automatically: a **hire call** 
 
 Press **Tutor** on an interview's feedback or replay to open **Your personal tutor** beside it. Ask why the feedback says what it says, what happened at a moment in the replay, or for a system design idea in plain words. It has read the feedback, the transcript and the board, and a question asked from the replay tells it where the replay stood. It answers with your OpenRouter key and Smart Model, and the conversation stays in memory until you close the app.
 
-The Judge model does not pick the scores. It answers a fixed checklist of 40 yes/no checks (five per dimension), each with a quote from you or your board, three times independently. A check counts when at least two of the three runs say yes, and at least two runs must answer or you are asked to try again. The app then turns the checks into **8 dimension scores**, each from 1 to 5 (a check you reached only after an interviewer hint counts half), averages them into the overall score, and applies a written rule for your level to get the hire call. Confidence is high when the three runs' own hire calls agree, medium when they differ by one step, and lower when they differ more or a run failed. Each observation shows the quote (with its time when it comes from what was said or a recorded drawing event), or "Not seen". Typing and speaking count the same. Another model call then writes the summary and what to change from those results; it cannot change a score.
+The Judge model does not pick the scores. It answers a fixed checklist of 40 yes/no checks (five per dimension), each with a quote from you or your board, three times independently. A check counts when more than half of the runs that answered say yes (two of three when all three answer), and at least two runs must answer or you are asked to try again. The app then turns the checks into **8 dimension scores**, each from 1 to 5 (a check you reached only after an interviewer hint counts half), averages them into the overall score, and applies a written rule for your level to get the hire call. Confidence is high when the three runs' own hire calls agree, medium when they differ by one step, and lower when they differ more or a run failed. Each observation shows the quote (with its time when it comes from what was said or a recorded drawing event), or "Not seen". Typing and speaking count the same. Another model call then writes the summary and what to change from those results; it cannot change a score.
 
 The 8 dimensions:
 
@@ -136,8 +136,9 @@ Open any past recording from the sidebar to review your performance in detail:
 
 - **Multiple canvases** — create, rename, and delete canvases, each with their own recordings
 - **Auto-save** — your work is saved automatically as you draw, never lose progress
-- **Collapsible sidebar** — toggle the canvas list and recordings panel
-- **Dark & light mode** — full theme support, toggle directly from the toolbar
+- **Collapsible sidebar** — toggle the canvas list and recordings panel (on the canvas screen)
+- **Per-screen top bar** — Settings is always there, and **Practice** returns to the dashboard from any other screen. The canvas name, theme toggle, question generation, record, timer and Judge appear only on the canvas screen. During an interview, the interview bar below the top bar shows the timer, **Pause** / **Resume** and **End interview**
+- **Dark & light mode** — full theme support, toggle from the canvas toolbar
 - **Configurable models** — swap in any model from OpenRouter or change the transcription model
 - **Feature toggles** — enable/disable audio recording, judge, question gen, or chatbot independently
 
@@ -238,7 +239,7 @@ Under **Settings → Typed interview billing** you can choose **ChatGPT plan** i
 ### Models
 | Model Slot | Default | Purpose |
 |---|---|---|
-| Audio Model | `gemini-3.1-flash-live-preview` | Audio → text transcription via Google AI |
+| Audio Model | `gemini-3.5-transcribe-live` | Audio → text transcription via Google AI |
 | Smart Model | `nvidia/nemotron-3-ultra-550b-a55b:free` | Judge evaluation (needs strong reasoning) and the tutor |
 | Fast Model | `google/gemini-3.1-flash-lite` | Question gen & chatbot (speed matters) |
 | Live Voice Model | `gpt-realtime-2.1-mini` | Live spoken interviews via OpenAI Realtime |
@@ -277,6 +278,7 @@ pnpm run dist:win     # Windows → release/*.exe (NSIS installer + portable)
 - **Vite** — build tool
 - **Excalidraw** — canvas engine
 - **Radix UI** — accessible dialog & scroll components
+- **Keen** design system stylesheet, themed in ink
 - **Lucide** — icons
 - **CVA** — component styling
 
@@ -287,17 +289,18 @@ Organized using [Feature-Sliced Design](https://feature-sliced.design/) architec
 ```
 src/
 ├── app/           # Providers (Settings, Toast)
-├── entities/      # Domain types (canvas, chatbot, recording, settings)
-├── features/      # Feature modules (canvas, chatbot, judge, questions, recorder, settings)
-├── pages/         # EditorPage — main app view
-├── processes/     # Business logic hooks (canvas, chatbot, recording)
-├── shared/        # Components, lib (ai, audio, canvas, gemini), types, utils
+├── entities/      # Domain types (canvas, chatbot, chatgpt-plan, interview, recording, settings)
+├── features/      # Feature modules (canvas, chatbot, interviews, judge, questions, recorder, settings, tutor)
+├── pages/         # EditorPage — the one screen; owns app state
+├── processes/     # Flows across features (canvas, chatbot, interview, recording)
+├── shared/        # Components, lib (ai, audio, canvas, gemini, geminiLive, orb, realtime), utils
 ├── widgets/       # Composite blocks (Sidebar, Toolbar, ChatbotPanel, ToastContainer)
 ├── styles.css     # All styles (single file)
 └── vite-env.d.ts  # Window API type declarations
 electron/
 ├── main.ts        # Electron main process — all file I/O via IPC handlers
-└── preload.ts     # Context bridge — exposes canvasAPI, recordingAPI, settingsAPI, recorderAPI
+├── preload.ts     # Context bridge — exposes canvasAPI, recordingAPI, settingsAPI, recorderAPI, liveAPI, chatgptPlanAPI
+└── chatgptPlan/   # ChatGPT plan sign-in and token storage (tokens never leave the main process)
 ```
 
 ---
