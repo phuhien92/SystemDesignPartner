@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#-quick-start">↓ Install &amp; setup</a> · <a href="https://github.com/phuhien92/SystemDesignPartner/releases">Releases</a>
+  <a href="#quick-start">Install &amp; setup</a> · <a href="https://github.com/phuhien92/SystemDesignPartner/releases">Releases</a>
 </p>
 
 ---
@@ -30,7 +30,7 @@ An Electron desktop app that turns [Excalidraw](https://excalidraw.com) into a f
 
 ## Features
 
-### 🎲 AI Interview Question Generator
+### AI Interview Question Generator
 
 One-click generation of realistic HLD interview questions across **14+ domains** — Messaging & Social, Media & Streaming, Commerce & Payments, Transportation, Cloud Infrastructure, AI/ML, Security, and more.
 
@@ -45,7 +45,7 @@ You can optionally provide context or hints to steer the question in a specific 
 
 ---
 
-### ⏺️ Session Recording with Audio
+### Session Recording with Audio
 
 Hit record and start designing. The recorder captures everything happening on the canvas in real time:
 
@@ -64,7 +64,7 @@ After you stop recording, your audio is **automatically transcribed** using Goog
 
 ---
 
-### 🤖 AI Interviewer Chatbot
+### AI Interviewer Chatbot
 
 A simulated interviewer that sits alongside your canvas in a chat panel. It behaves like a real interviewer — answers your clarifying questions with realistic numbers and constraints, but **never gives away the solution**.
 
@@ -85,7 +85,7 @@ Supports both **text and voice input**. Use the microphone button to speak your 
 
 ---
 
-### ⚖️ AI Judge & Scoring
+### AI Judge & Scoring
 
 When you end a practice, the app writes feedback automatically: a **hire call** for the level you chose at the start (no hire, lean no hire, lean hire or hire) with its confidence, a summary, an **overall score**, and what to keep doing and do differently, with the moments in the interview that show each point. The **Judge model** reads the whole interview: a transcript of everything said, the drawing timeline, and your board as a list of boxes and the arrows between them (taken from the saved board; it does not see a picture, and your question text is left out). The same feedback is on the practice dashboard whenever you want to revisit it.
 
@@ -115,7 +115,7 @@ Plain recordings (made with the record button outside a practice) keep the manua
 
 ---
 
-### 🎬 Recording Playback & Review
+### Recording Playback & Review
 
 Open any past recording from the sidebar to review your performance in detail:
 
@@ -132,7 +132,7 @@ Open any past recording from the sidebar to review your performance in detail:
 
 ---
 
-### 📁 Multi-Canvas Workspace & More
+### Multi-Canvas Workspace & More
 
 - **Multiple canvases** — create, rename, and delete canvases, each with their own recordings
 - **Auto-save** — your work is saved automatically as you draw, never lose progress
@@ -144,7 +144,7 @@ Open any past recording from the sidebar to review your performance in detail:
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Prerequisites
 
@@ -168,14 +168,14 @@ pnpm run dev
 
 ---
 
-## 🎯 How to Use
+## How to Use
 
 <table>
 <tr>
 <td width="60"><h3>1</h3></td>
 <td>
 <strong>Add your API keys</strong><br/>
-Open <strong>⚙️ Settings</strong> (gear icon in the top bar) → paste your OpenRouter and Gemini keys.<br/>
+Open <strong>Settings</strong> (gear icon in the top bar) → paste your OpenRouter and Gemini keys.<br/>
 <sub>→ <a href="./docs/API_SETUP.md">Step-by-step API setup guide</a> (5 min, both can be free)</sub>
 </td>
 </tr>
@@ -197,7 +197,7 @@ The app opens to your practice dashboard. Click <strong>Start a practice</strong
 <td><h3>4</h3></td>
 <td>
 <strong>Design and talk it through</strong><br/>
-The whole interview is saved from Start to End. Draw your architecture and use the 💬 <strong>Interviewer Chat</strong> (typed or Speak) to ask clarifying questions. Free drawing and plain recording (⏺️) are still available from the canvas.
+The whole interview is saved from Start to End. Draw your architecture and use the <strong>Interviewer Chat</strong> (typed or Speak) to ask clarifying questions. Free drawing and plain recording are still available from the canvas.
 </td>
 </tr>
 <tr>
@@ -218,9 +218,9 @@ Every interview is listed on the dashboard. Open one to read its hire call, scor
 
 ---
 
-## ⚙️ Configuration
+## Configuration
 
-All settings are accessible from the **Settings** dialog (⚙️):
+All settings are accessible from the **Settings** dialog:
 
 ### API Keys
 | Key | Used For |
@@ -244,22 +244,22 @@ Under **Settings → Typed interview billing** you can choose **ChatGPT plan** i
 | Fast Model | `google/gemini-3.1-flash-lite` | Question gen & chatbot (speed matters) |
 | Live Voice Model | `gpt-realtime-2.1-mini` | Live spoken interviews via OpenAI Realtime |
 
-> 💡 You can swap in **any model** available on OpenRouter — including free open-source models like Llama and Gemma. Browse models at [openrouter.ai/models](https://openrouter.ai/models).
+> You can swap in **any model** available on OpenRouter — including free open-source models like Llama and Gemma. Browse models at [openrouter.ai/models](https://openrouter.ai/models).
 
 ### Feature Toggles
 | Feature | Default |
 |---|---|
-| Audio Recording | ✅ On |
-| Audio Transcription | ✅ On |
-| Judge | ✅ On |
-| Question Generation | ✅ On |
-| Chatbot | ✅ On |
+| Audio Recording | On |
+| Audio Transcription | On |
+| Judge | On |
+| Question Generation | On |
+| Chatbot | On |
 
 Toggle any feature on/off based on your needs.
 
 ---
 
-## 🏗️ Building from Source
+## Building from Source
 
 ### Build Commands
 
@@ -305,12 +305,12 @@ electron/
 
 ---
 
-## 🤝 Contributing
+## Contributing
 
 Contributions are welcome! Feel free to open issues, suggest features, or submit pull requests.
 
 ---
 
-## 📄 License
+## License
 
 MIT — use it, modify it, ship it.
