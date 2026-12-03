@@ -38,6 +38,7 @@ src/
 - **No database**: JSON files stored in `userData/canvases/`. Canvas index at `index.json`, canvas data as `.excalidraw`, recordings as `{sessionId}.json`, audio as `.webm`, judge reports as `.judge.json`. ChatGPT plan credentials live in `userData/chatgpt-plan.json` (owner-only, main process only).
 - **Recording engine**: `Recorder` class diffs Excalidraw scene snapshots to produce semantic events (element_created, element_moved, text_edited, etc.). Coalesces rapid changes. Periodic snapshots every 10 events.
 - **AI calls**: OpenRouter calls go through `chatCompletion()` in `src/openrouter/chatCompletion.ts` (3 retries, exponential backoff, 2min timeout). The one exception is typed interviewer replies when Settings selects "ChatGPT plan": they go through `window.chatgptPlanAPI` to `electron/chatgptPlan/` and never fall back to OpenRouter on failure. Audio transcription uses Gemini directly in `src/gemini/client.ts`.
+- **Saved interviews**: Practice runs an interview from Start to End, saved as a recording with kind "interview", the level chosen at start and a transcript (Speak keeps captions only, never voice); End writes judge feedback with a hire call. The app opens to the practice dashboard (src/features/interviews, src/processes/interview), styled by Keen's stylesheet (@keen/design-system, pinned release tarball) themed in ink in src/styles.css.
 - **Named exports only** — no default exports anywhere.
 - **Type imports** — always use `import type` for type-only imports.
 - **State management** — all state in `AppContent` component via `useState`/`useRef`. No Redux/Zustand.
@@ -68,7 +69,7 @@ npm test             # node --test for pure modules (no Electron needed; needs p
 - TypeScript strict mode — no `any` unless unavoidable (Excalidraw types are loose)
 - Canvas theme must go through `normalizeCanvasTheme()` — only "dark" or "light"
 - Excalidraw component is keyed by `activeCanvasId` to force remount on switch
-- Recording schema version is "1.3" — bump if changing the session format
+- Recording schema version is "1.4" — bump if changing the session format
 
 ## Behavioral Guidelines
 
