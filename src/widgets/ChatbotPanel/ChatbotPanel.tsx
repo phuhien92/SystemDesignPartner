@@ -4,7 +4,7 @@ import type { ChatbotMessage, ChatbotState } from "../../entities/chatbot";
 import { Button } from "../../shared/components/ui/button";
 import { Input } from "../../shared/components/ui/input";
 import { ScrollArea } from "../../shared/components/ui/scroll-area";
-import { GlassFace } from "../../shared/components";
+import { GlassFace, Message, MessageMeta, MessageBody } from "../../shared/components";
 import type { LiveInterviewApi } from "../../processes/chatbot/useLiveInterview";
 import { SpeakOverlay } from "./SpeakOverlay";
 
@@ -29,28 +29,19 @@ type ChatbotPanelProps = {
 function MessageBubble({ message }: { message: ChatbotMessage }) {
   const isUser = message.role === "user";
   return (
-    <div
-      className={`chatbot-message ${isUser ? "chatbot-message--user" : "chatbot-message--assistant"}`}
-    >
-      <span className="chatbot-message-label">{isUser ? "You" : "Interviewer"}</span>
-      <span>{message.text}</span>
-      {isUser && message.source && (
-        <span className="chatbot-message-source-tag">
-          {message.source === "voice" ? "voice" : "typed"}
-        </span>
-      )}
-    </div>
+    <Message from={message.role}>
+      <MessageMeta who={isUser ? "You" : "Interviewer"} detail={isUser ? message.source : undefined} />
+      <MessageBody>{message.text}</MessageBody>
+    </Message>
   );
 }
 
 function TypingIndicator() {
   return (
-    <div className="chatbot-message chatbot-message--assistant">
-      <div className="chatbot-typing">
-        <span className="chatbot-typing-dot chatbot-typing-dot--1" />
-        <span className="chatbot-typing-dot chatbot-typing-dot--2" />
-        <span className="chatbot-typing-dot chatbot-typing-dot--3" />
-      </div>
+    <div className="chatbot-typing">
+      <span className="chatbot-typing-dot chatbot-typing-dot--1" />
+      <span className="chatbot-typing-dot chatbot-typing-dot--2" />
+      <span className="chatbot-typing-dot chatbot-typing-dot--3" />
     </div>
   );
 }
@@ -197,17 +188,16 @@ export function ChatbotPanel({
           <MessageBubble key={`${msg.timestamp}-${i}`} message={msg} />
         ))}
         {(state.isListening || state.isTranscribing) && state.voiceTranscript && (
-          <div className="chatbot-message chatbot-message--user chatbot-message--live">
-            <span className="chatbot-message-label">
-              You
+          <Message from="user" className="chatbot-message--live">
+            <MessageMeta who="You" detail="voice">
               {state.isListening && (
                 <span className="chatbot-voice-dots">
                   <span /><span /><span />
                 </span>
               )}
-            </span>
-            <span>{state.voiceTranscript}</span>
-          </div>
+            </MessageMeta>
+            <MessageBody>{state.voiceTranscript}</MessageBody>
+          </Message>
         )}
         {state.isThinking && <TypingIndicator />}
         <div ref={scrollEndRef} />
