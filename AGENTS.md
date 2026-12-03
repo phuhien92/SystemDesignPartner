@@ -29,7 +29,7 @@ src/
   processes/         # Hooks that run a flow across features (useCanvasProcess, useChatbotProcess, useLiveInterview, useInterviewProcess, useRecordingProcess)
   widgets/           # ChatbotPanel, Sidebar, Toolbar, ToastContainer
   pages/EditorPage/  # The one screen; owns app state with the process hooks
-  shared/            # components/ (ui primitives, GlassFace), lib/ (ai, audio, canvas, gemini, geminiLive, orb, realtime)
+  shared/            # components/ (ui primitives, GlassFace, shared chat message parts), lib/ (ai, audio, canvas, gemini, geminiLive, orb, realtime)
   styles.css         # All CSS
   vite-env.d.ts      # window.*API types
 docs/adr/            # Architecture decision records
