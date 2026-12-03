@@ -1,14 +1,21 @@
 import {
+  DISCONNECT_GRACE_MS,
+  MAX_RECONNECTS,
+  RECONNECT_DELAY_MS,
   PUSH_TO_TALK_TAIL_MS,
+  START_TIMEOUT_MS,
+  buildResumeInstructions,
   buildSessionUpdate,
   buildTurnModeUpdate,
   handleServerEvent,
   initialLiveState,
   parseServerEvent,
+  recordTurn,
   releasePushToTalk,
   shouldSendAudio,
   stopReply,
   typedMessage,
+  type HistoryTurn,
   type LiveEffect,
   type LiveState,
   type Step,
@@ -30,7 +37,7 @@ export type RealtimeCallbacks = {
   // The candidate cut off reply audio that was playing.
   onCutIn: () => void;
   onFirstAudio: (millisAfterTurnEnd: number) => void;
-  // A service error after the session is up; the session keeps running.
+  // A service error or a reconnect after the session is up; the session keeps running. An empty message clears it.
   onNotice: (message: string) => void;
   // Called once when the session ends for any reason; error is set when it was not the candidate's choice.
   onClosed: (error?: string) => void;
@@ -40,6 +47,8 @@ export type RealtimeOptions = {
   model: string;
   instructions: string;
   openingInstruction: string;
+  // Asks the interviewer to carry on when a dropped connection is replaced; the earlier turns ride in its instructions.
+  resumeInstruction: string;
   mode: TurnMode;
 };
 
@@ -57,6 +66,13 @@ export class RealtimeSession {
   private pushReleaseTimer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
   private turnEndedAt: number | null = null;
+  // Bumped for every connection; a callback of an abandoned one sees an older number and does nothing.
+  private attempt = 0;
+  private reconnects = 0;
+  private startTimer: ReturnType<typeof setTimeout> | null = null;
+  private graceTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private history: (HistoryTurn & { itemId: string })[] = [];
   private resolveReady: (() => void) | null = null;
   private rejectReady: ((error: Error) => void) | null = null;
   private readonly options: RealtimeOptions;
@@ -129,7 +145,9 @@ export class RealtimeSession {
     this.markStaleIfReplying();
     this.apply(typedMessage(this.state, text));
     if (open) this.callbacks.onTurnSubmitted();
-    this.callbacks.onCaption({ kind: "caption", role: "user", itemId: `typed-${Date.now()}`, text, final: true });
+    const caption: CaptionEffect = { kind: "caption", role: "user", itemId: `typed-${Date.now()}`, text, final: true };
+    this.history = recordTurn(this.history, caption);
+    this.callbacks.onCaption(caption);
   }
 
   end(): void {
@@ -173,47 +191,129 @@ export class RealtimeSession {
       }
       this.stream = stream;
       this.applyMicrophone();
-
-      const pc = new RTCPeerConnection();
-      this.pc = pc;
-      const replyAudio = new Audio();
-      replyAudio.autoplay = true;
-      this.replyAudio = replyAudio;
-      pc.ontrack = (event) => {
-        replyAudio.srcObject = event.streams[0];
-      };
-      stream.getAudioTracks().forEach((track) => pc.addTrack(track, stream));
-
-      const channel = pc.createDataChannel("oai-events");
-      this.channel = channel;
-      channel.onopen = () => {
-        this.send(buildSessionUpdate(this.options.instructions, this.options.mode));
-      };
-      channel.onmessage = (event) => this.onMessage(String(event.data));
-      channel.onclose = () => this.fail("The live connection closed.");
-      pc.onconnectionstatechange = () => {
-        if (pc.connectionState === "failed" || pc.connectionState === "closed") {
-          this.fail("The live connection closed.");
-        }
-      };
-
-      await pc.setLocalDescription(await pc.createOffer());
-      await waitForIceCandidates(pc);
-      if (this.closed) return;
-      const answer = await window.liveAPI.signal(pc.localDescription?.sdp ?? "", this.options.model);
-      if (this.closed) return;
-      if (!answer.ok) {
-        this.fail(answer.error);
-        return;
-      }
-      await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
     } catch (err) {
       this.fail(
         err instanceof Error && err.name === "NotAllowedError"
           ? "Microphone access was denied."
           : "Could not start the live connection.",
       );
+      return;
     }
+    await this.openConnection();
+  }
+
+  // One connection to the service. It must report session.updated within START_TIMEOUT_MS or the session ends.
+  private async openConnection(): Promise<void> {
+    const attempt = ++this.attempt;
+    const current = () => !this.closed && attempt === this.attempt;
+    this.startTimer = setTimeout(() => {
+      if (current()) this.fail("The live connection did not start within 20 seconds. Check your connection and try again.");
+    }, START_TIMEOUT_MS);
+    try {
+      const pc = new RTCPeerConnection();
+      this.pc = pc;
+      const replyAudio = new Audio();
+      replyAudio.autoplay = true;
+      this.replyAudio = replyAudio;
+      pc.ontrack = (event) => {
+        if (current()) replyAudio.srcObject = event.streams[0];
+      };
+      this.stream?.getAudioTracks().forEach((track) => pc.addTrack(track, this.stream as MediaStream));
+
+      const channel = pc.createDataChannel("oai-events");
+      this.channel = channel;
+      channel.onopen = () => {
+        if (!current()) return;
+        const instructions = this.reconnects > 0 ? buildResumeInstructions(this.options.instructions, this.history) : this.options.instructions;
+        this.send(buildSessionUpdate(instructions, this.state.mode));
+      };
+      channel.onmessage = (event) => {
+        if (current()) this.onMessage(String(event.data));
+      };
+      channel.onclose = () => {
+        if (current()) this.lose("The live connection closed.");
+      };
+      pc.onconnectionstatechange = () => {
+        if (!current()) return;
+        if (this.graceTimer) clearTimeout(this.graceTimer);
+        this.graceTimer = null;
+        if (pc.connectionState === "failed" || pc.connectionState === "closed") this.lose("The live connection closed.");
+        else if (pc.connectionState === "disconnected") {
+          this.graceTimer = setTimeout(() => {
+            if (current()) this.lose("The live connection closed.");
+          }, DISCONNECT_GRACE_MS);
+        }
+      };
+
+      await pc.setLocalDescription(await pc.createOffer());
+      await waitForIceCandidates(pc);
+      if (!current()) return;
+      const answer = await window.liveAPI.signal(pc.localDescription?.sdp ?? "", this.options.model);
+      if (!current()) return;
+      if (!answer.ok) {
+        // A refusal such as a bad key would be refused again; only a lost connection earns the one reconnect.
+        this.fail(answer.error);
+        return;
+      }
+      await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
+    } catch {
+      if (current()) this.fail("Could not start the live connection.");
+    }
+  }
+
+  // The connection is gone or never came up. One replacement per session, carrying the conversation so far.
+  private lose(error: string): void {
+    if (this.closed) return;
+    // A reply cut off by the drop is marked as such, as when the candidate cuts it off.
+    this.apply(stopReply(this.state));
+    if (this.reconnects >= MAX_RECONNECTS) {
+      this.fail(error);
+      return;
+    }
+    this.reconnects += 1;
+    this.dropConnection();
+    this.callbacks.onNotice("Reconnecting the live connection…");
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (!this.closed) void this.openConnection();
+    }, RECONNECT_DELAY_MS);
+  }
+
+  // Closes the current connection and silences its callbacks; the microphone stream stays for the next one.
+  private dropConnection(): void {
+    if (this.startTimer) clearTimeout(this.startTimer);
+    this.startTimer = null;
+    if (this.graceTimer) clearTimeout(this.graceTimer);
+    this.graceTimer = null;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.attempt += 1;
+    this.cancelPushRelease();
+    this.pushHeld = false;
+    this.callbacks.onInterviewerSpeaking(false);
+    if (this.replyAudio) {
+      this.replyAudio.pause();
+      this.replyAudio.srcObject = null;
+      this.replyAudio = null;
+    }
+    const channel = this.channel;
+    this.channel = null;
+    if (channel) {
+      channel.onopen = null;
+      channel.onclose = null;
+      channel.onmessage = null;
+      channel.close();
+    }
+    const pc = this.pc;
+    this.pc = null;
+    if (pc) {
+      pc.onconnectionstatechange = null;
+      pc.ontrack = null;
+      pc.close();
+    }
+    this.staleReply = false;
+    this.state = { ...initialLiveState(this.state.mode), muted: this.state.muted };
+    this.applyMicrophone();
   }
 
   private onMessage(raw: string): void {
@@ -242,8 +342,18 @@ export class RealtimeSession {
   private runEffect(effect: LiveEffect): void {
     switch (effect.kind) {
       case "sendOpening":
+        if (this.startTimer) clearTimeout(this.startTimer);
+        this.startTimer = null;
         this.turnEndedAt = performance.now();
-        this.send({ type: "response.create", response: { instructions: this.options.openingInstruction } });
+        if (this.reconnects > 0) this.callbacks.onNotice("");
+        if (this.reconnects > 0 && this.history.some((turn) => turn.text.trim() !== "")) {
+          // Instructions on a single request may stand in for the session's, so this one repeats the interviewer's
+          // role, the question and the interview so far beside the guidance to carry on.
+          const instructions = `${buildResumeInstructions(this.options.instructions, this.history)}\n\n${this.options.resumeInstruction}`;
+          this.send({ type: "response.create", response: { instructions } });
+        } else {
+          this.send({ type: "response.create", response: { instructions: this.options.openingInstruction } });
+        }
         this.resolveReady?.();
         this.resolveReady = null;
         this.rejectReady = null;
@@ -269,6 +379,7 @@ export class RealtimeSession {
         this.callbacks.onCaptionInterrupted(effect.itemId);
         break;
       case "caption":
+        this.history = recordTurn(this.history, effect);
         this.callbacks.onCaption(effect);
         break;
       case "error":
@@ -285,29 +396,9 @@ export class RealtimeSession {
   private finish(error?: string): void {
     if (this.closed) return;
     this.closed = true;
-    this.cancelPushRelease();
-    this.callbacks.onInterviewerSpeaking(false);
+    this.dropConnection();
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = null;
-    if (this.replyAudio) {
-      this.replyAudio.pause();
-      this.replyAudio.srcObject = null;
-      this.replyAudio = null;
-    }
-    const channel = this.channel;
-    this.channel = null;
-    if (channel) {
-      channel.onclose = null;
-      channel.onmessage = null;
-      channel.close();
-    }
-    const pc = this.pc;
-    this.pc = null;
-    if (pc) {
-      pc.onconnectionstatechange = null;
-      pc.ontrack = null;
-      pc.close();
-    }
     if (error) this.rejectReady?.(new Error(error));
     this.resolveReady = null;
     this.rejectReady = null;

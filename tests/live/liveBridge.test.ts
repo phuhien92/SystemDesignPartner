@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createLiveBridge } from "../../electron/liveBridge.ts";
 
-function setup(opts: { geminiKey?: string; secure?: boolean; plaintextBackend?: boolean; status?: number; body?: string } = {}) {
+function setup(opts: { hang?: boolean; signalTimeoutMs?: number; geminiKey?: string; secure?: boolean; plaintextBackend?: boolean; status?: number; body?: string } = {}) {
   let stored: Buffer | null = null;
   const calls: { url: string; init: RequestInit }[] = [];
   const bridge = createLiveBridge({
@@ -25,8 +25,12 @@ function setup(opts: { geminiKey?: string; secure?: boolean; plaintextBackend?: 
     },
     geminiKey: async () => opts.geminiKey ?? "AIza-secret",
     now: () => Date.UTC(2026, 11, 2, 12, 0, 0),
+    signalTimeoutMs: opts.signalTimeoutMs,
     fetch: (async (url: string, init: RequestInit) => {
       calls.push({ url, init });
+      if (opts.hang) {
+        return new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+      }
       return new Response(opts.body ?? "v=0\r\nanswer", { status: opts.status ?? 201 });
     }) as unknown as typeof fetch,
   });
@@ -149,4 +153,12 @@ test("Gemini token failures are marked retryable only for a busy or unreachable 
   });
   const result = await unreachable.geminiToken();
   assert.equal(result.ok === false && result.retryable, true);
+});
+
+// SYST-60 part 6: a request OpenAI never answers must not wait for Node's own multi-minute header timeout.
+test("an offer request OpenAI never answers fails with a plain message at the signaling limit", async () => {
+  const { bridge } = setup({ hang: true, signalTimeoutMs: 30 });
+  await bridge.saveKey("sk-secret");
+  const result = await bridge.signal({ offerSdp: "v=0\r\noffer", model: "m" });
+  assert.deepEqual(result, { ok: false, error: "OpenAI did not answer in time. Check your connection and try again." });
 });

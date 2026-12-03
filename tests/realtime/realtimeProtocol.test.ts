@@ -4,12 +4,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  buildResumeInstructions,
   buildSessionUpdate,
   buildTurnModeUpdate,
   estimateAudioCostUsd,
   handleServerEvent,
   initialLiveState,
   lifetimeAction,
+  recordTurn,
   parseServerEvent,
   releasePushToTalk,
   shouldSendAudio,
@@ -180,4 +182,26 @@ test("a committed candidate turn gets an empty caption slot that the later trans
   assert.deepEqual(slot.effects, [{ kind: "caption", role: "user", itemId: "item_u1", text: "", final: false }]);
   const filled = handleServerEvent(slot.state, { type: "user_transcript", itemId: "item_u1", text: "Let us assume 100 million links" });
   assert.deepEqual(filled.effects, [{ kind: "caption", role: "user", itemId: "item_u1", text: "Let us assume 100 million links", final: true }]);
+});
+
+// SYST-60 part 6: a replacement connection carries the captions so far in its instructions.
+test("resume instructions append each non-empty turn in order after the interviewer's own", () => {
+  assert.equal(
+    buildResumeInstructions("You are the interviewer.", [
+      { role: "assistant", text: "What is the scale?" },
+      { role: "user", text: "   " },
+      { role: "user", text: "100 million links" },
+    ]),
+    "You are the interviewer.\n\nThe interview so far, before the connection dropped:\nInterviewer: What is the scale?\nCandidate: 100 million links",
+  );
+  assert.equal(buildResumeInstructions("You are the interviewer.", []), "You are the interviewer.");
+});
+
+test("recordTurn extends a turn with deltas and replaces it with a final text", () => {
+  const caption = (text: string, final: boolean) => ({ kind: "caption" as const, role: "assistant" as const, itemId: "a", text, final });
+  let turns = recordTurn([], caption("Hel", false));
+  turns = recordTurn(turns, caption("lo", false));
+  assert.equal(turns[0].text, "Hello");
+  turns = recordTurn(turns, caption("Hello there", true));
+  assert.deepEqual(turns, [{ itemId: "a", role: "assistant", text: "Hello there" }]);
 });

@@ -27,7 +27,7 @@ export type KeyFile = {
 
 export type FetchLike = (
   url: string,
-  init: { method: "POST"; headers: Record<string, string>; body: string | FormData },
+  init: { method: "POST"; headers: Record<string, string>; body: string | FormData; signal?: AbortSignal },
 ) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
 export type KeyStatus = { stored: boolean; secure: boolean };
@@ -77,7 +77,9 @@ function openAiSessionError(status: number, raw: string): string {
   return `OpenAI could not start the session (status ${status}): ${detail}`;
 }
 
-export function createLiveBridge(deps: { safe: SafeStorageLike; file: KeyFile; fetch: FetchLike; geminiKey: () => Promise<string>; now?: () => number }): LiveBridge {
+const SIGNAL_TIMEOUT_MS = 20 * 1000;
+
+export function createLiveBridge(deps: { safe: SafeStorageLike; file: KeyFile; fetch: FetchLike; geminiKey: () => Promise<string>; now?: () => number; signalTimeoutMs?: number }): LiveBridge {
   const { safe, file, fetch, geminiKey } = deps;
   const now = deps.now ?? Date.now;
 
@@ -123,21 +125,34 @@ export function createLiveBridge(deps: { safe: SafeStorageLike; file: KeyFile; f
       const key = await readKey();
       if (!key) return { ok: false, error: "Add an OpenAI API key in Settings to use live voice." };
       const call = realtimeCallBody(offerSdp, model);
-      let response;
+      // Without its own limit the request waits for Node's reply-header timeout of about 5 minutes, and an
+      // abandoned one could still open a paid session long after the window gave up on it.
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), deps.signalTimeoutMs ?? SIGNAL_TIMEOUT_MS);
+      const limit = abort.signal;
       try {
-        response = await fetch(CALLS_URL, {
+        const response = await fetch(CALLS_URL, {
           method: "POST",
           headers: { Authorization: `Bearer ${key}`, "Content-Type": call.contentType },
           body: call.body,
+          signal: limit,
         });
+        if (response.status === 401 || response.status === 403) {
+          return { ok: false, error: "OpenAI rejected the API key." };
+        }
+        const text = await response.text();
+        if (!response.ok) return { ok: false, error: await openAiSessionError(response.status, text) };
+        return { ok: true, sdp: text };
       } catch {
-        return { ok: false, error: "Could not reach OpenAI. Check your connection." };
+        return {
+          ok: false,
+          error: limit.aborted
+            ? "OpenAI did not answer in time. Check your connection and try again."
+            : "Could not reach OpenAI. Check your connection.",
+        };
+      } finally {
+        clearTimeout(timer);
       }
-      if (response.status === 401 || response.status === 403) {
-        return { ok: false, error: "OpenAI rejected the API key." };
-      }
-      if (!response.ok) return { ok: false, error: await openAiSessionError(response.status, await response.text()) };
-      return { ok: true, sdp: await response.text() };
     },
 
     async geminiToken() {
