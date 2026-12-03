@@ -10,6 +10,7 @@ import { activeElapsedMs } from "./clock";
 import { saveRecording } from "./RecordingStore";
 import { QUESTION_ELEMENT_ID, type InterviewMeta } from "../../../entities/interview/model/types";
 import type { InteractionEvent, RecordingSession, RecordedAction } from "./types";
+import { joinWebm } from "../../../shared/lib/audio/joinWebm";
 import { INTERVIEW_DRAFT_VERSION, resumeAudioGap, type DraftEvent, type InterviewDraft } from "../../interviews/model/draft";
 import type { SpeakCaption } from "../../interviews/model/transcript";
 import type { ChatbotMessage } from "../../../shared/types";
@@ -230,6 +231,13 @@ function compactEvents(events: InternalInteractionEvent[], keepEverySnapshot = f
   });
 }
 
+/** Two recordings as one file; when they cannot be joined as streams they stay back to back, as MediaRecorder wrote them. */
+async function joinAudio(first: Blob, second: Blob | undefined): Promise<Blob> {
+  if (!second) return first;
+  const joined = joinWebm(new Uint8Array(await first.arrayBuffer()), new Uint8Array(await second.arrayBuffer()));
+  return joined ? new Blob([joined as Uint8Array<ArrayBuffer>], { type: first.type }) : new Blob([first, second], { type: first.type });
+}
+
 export class Recorder {
   private activeSession?: ActiveSession;
   private previousSnapshot?: SceneSnapshot;
@@ -389,6 +397,9 @@ export class Recorder {
     if (enableAudio) {
       try {
         await this.audioRecorder.start();
+        // Nothing was recorded before the interruption, so the new audio starts at the resume point and everything
+        // before it is a gap; otherwise it would map to session time 0.
+        if (!priorAudio && draft.elapsedMs > 0) this.audioGaps = [{ startMs: 0, endMs: draft.elapsedMs }];
       } catch {
         this.activeSession.audioFailed = true;
       }
@@ -480,10 +491,8 @@ export class Recorder {
     }
     // A Speak session still open at End counts as a gap up to End.
     this.resumeAudio();
-    // Audio recorded before an interruption comes first; the pieces are whole recordings, which play back to back.
-    const audioBlob = this.priorAudio
-      ? new Blob(this.stoppedAudio ? [this.priorAudio, this.stoppedAudio.blob] : [this.priorAudio], { type: this.priorAudio.type })
-      : this.stoppedAudio?.blob;
+    // Audio recorded before an interruption comes first; the recordings are joined into one stream so a player goes past the join.
+    const audioBlob = this.priorAudio ? await joinAudio(this.priorAudio, this.stoppedAudio?.blob) : this.stoppedAudio?.blob;
     const audioChunks = this.stoppedAudio?.chunks;
 
     const endedAtMs = Date.now();

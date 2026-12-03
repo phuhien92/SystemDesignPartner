@@ -112,8 +112,8 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
 
   // An interrupted interview continues from its draft: the clock, events and earlier audio carry over.
   const restoreInterview = useCallback(
-    async (draft: InterviewDraft, scene: SceneState, priorAudio: Blob | null) => {
-      const audio = draft.interview.mode === "typed" && enableAudioRecording;
+    async (draft: InterviewDraft, scene: SceneState, priorAudio: Blob | null, listen: boolean) => {
+      const audio = listen && draft.interview.mode === "typed" && enableAudioRecording;
       await recorderRef.current.restoreInterview(draft, scene, priorAudio, audio);
       setIsRecording(true);
       setAudioAtStart(audio || priorAudio !== null);
@@ -161,7 +161,13 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
   const stopRecording = useCallback(
     async (
       scene: SceneState,
-      options?: { extras?: Partial<RecordingSession>; awaitTranscription?: boolean; onNotice?: (message: string) => void },
+      options?: {
+        extras?: Partial<RecordingSession>;
+        awaitTranscription?: boolean;
+        onNotice?: (message: string) => void;
+        // Runs once the recording and its audio are on disk, before transcription starts.
+        onSaved?: (session: RecordingSession) => Promise<void>;
+      },
     ) => {
       const session = await recorderRef.current.stop(scene, options?.extras);
       setIsRecording(false);
@@ -189,6 +195,7 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
             await saveExistingRecording(session.canvasId, session).catch((e) => console.error("Marking the interview as having no audio failed:", e));
           }
         }
+        await options?.onSaved?.(session);
         let transcribing: Promise<RecordingSession> | undefined;
         if (session.audioBlob && geminiApiKey && (!session.interview || enableAudioTranscription)) {
           transcribing = runTranscription(

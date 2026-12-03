@@ -19,7 +19,7 @@ Feature-sliced: `shared` < `entities` < `features` < `processes` < `widgets` < `
 ```
 electron/
   main.ts            # Main process: all file I/O through IPC handlers
-  preload.ts         # Context bridge: canvasAPI, recordingAPI, settingsAPI, recorderAPI, liveAPI, chatgptPlanAPI
+  preload.ts         # Context bridge: canvasAPI, recordingAPI, settingsAPI, recorderAPI, liveAPI, interviewDraftAPI, chatgptPlanAPI
   chatgptPlan/       # ChatGPT plan sign-in, token storage, Responses streaming. Tokens never leave the main process
 src/
   App.tsx            # Providers + EditorPage

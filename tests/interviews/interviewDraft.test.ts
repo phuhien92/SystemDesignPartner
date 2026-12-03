@@ -90,6 +90,29 @@ describe("a running interview as a draft", () => {
     expect(session?.audioGaps).toEqual([{ startMs: 58_000, endMs: 60_000 }]);
   });
 
+  it("puts audio recorded only after the resume at the resume point, not at the start of the interview", async () => {
+    const draft = await draftAtOneMinute();
+    expect(draft.audio).toBeNull();
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } });
+    const resumed = new Recorder();
+    // The audio recorder is real code over browser media APIs that do not exist here; a stand-in that starts is enough to reach the gap.
+    (resumed as unknown as { audioRecorder: { start: () => Promise<void> } }).audioRecorder.start = async () => undefined;
+    await resumed.restoreInterview({ ...draft, audioGaps: [{ startMs: 5_000, endMs: 8_000 }] }, scene, null, true);
+    const gaps = (resumed as unknown as { audioGaps: unknown }).audioGaps;
+    expect(gaps).toEqual([{ startMs: 0, endMs: 60_000 }]);
+  });
+
+  it("restores for feedback without recording anything new", async () => {
+    const draft = await draftAtOneMinute();
+    const resumed = new Recorder();
+    await resumed.restoreInterview(draft, scene, null, false);
+    const session = await resumed.stop(scene, { transcript: [] });
+    expect(session?.hasAudio).toBe(false);
+    expect(session?.audioBlob).toBeUndefined();
+    expect(session?.audioGaps).toBeUndefined();
+    expect(session?.events).toHaveLength(2);
+  });
+
   it("starts the gap at a Speak session that was open at the save, not at the later audio end", () => {
     expect(resumeAudioGap({ audio: { mimeType: "audio/webm", savedMs: 58_000 }, elapsedMs: 60_000, openAudioGapStartMs: 40_000 })).toEqual({
       startMs: 40_000,
@@ -178,6 +201,10 @@ describe("draft files", () => {
     await saveDraft(root, "canvas-1", draft);
     await putSavedInterview("canvas-1", draft.sessionId);
     expect((await listDrafts(root)).drafts).toEqual([]);
+
+    // A save that arrives after the interview was written is refused.
+    expect(await saveDraft(root, "canvas-1", { ...draft, elapsedMs: 61_000 })).toEqual({ saved: false });
+    expect(JSON.parse(await readFile(path.join(recordings(), `${draft.sessionId}.draft`), "utf8")).elapsedMs).toBe(60_000);
 
     await discardDraft(root, "canvas-1", draft.sessionId);
     expect(await names()).toEqual([`${draft.sessionId}.json`]);

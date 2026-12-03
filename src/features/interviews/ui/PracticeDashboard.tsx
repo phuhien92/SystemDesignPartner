@@ -23,6 +23,7 @@ type PracticeDashboardProps = {
   /** Why Resume is unavailable right now, if it is. */
   resumeBlockedReason?: string;
   onResume?: (draft: InterviewDraftSummary) => void;
+  onGetFeedback?: (draft: InterviewDraftSummary) => void;
   onDiscardDraft?: (draft: InterviewDraftSummary) => void;
   onStart: () => void;
   onReturnToInterview: () => void;
@@ -47,6 +48,7 @@ export function PracticeDashboard({
   draftsUnreadable = 0,
   resumeBlockedReason,
   onResume,
+  onGetFeedback,
   onDiscardDraft,
   onStart,
   onReturnToInterview,
@@ -121,6 +123,10 @@ export function PracticeDashboard({
                       <>
                         <Button type="button" variant="outline" size="sm" onClick={() => setConfirmingDiscard(draft.sessionId)}>
                           Discard
+                          <span className="sr-only"> {draft.questionTitle}</span>
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" disabled={resumeBlockedReason !== undefined} title={resumeBlockedReason} onClick={() => onGetFeedback?.(draft)}>
+                          Get feedback
                           <span className="sr-only"> {draft.questionTitle}</span>
                         </Button>
                         <Button type="button" size="sm" disabled={resumeBlockedReason !== undefined} title={resumeBlockedReason} onClick={() => onResume?.(draft)}>

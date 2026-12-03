@@ -43,14 +43,19 @@ type Options = {
       scene: SceneState,
       interview?: { meta: InterviewMeta; audio: boolean },
     ) => Promise<void>;
-    restoreInterview: (draft: InterviewDraft, scene: SceneState, priorAudio: Blob | null) => Promise<void>;
+    restoreInterview: (draft: InterviewDraft, scene: SceneState, priorAudio: Blob | null, listen: boolean) => Promise<void>;
     getSessionId: () => string | undefined;
     draftSnapshot: (parts: { messages: ChatbotMessage[]; captions: SpeakCaption[] }) => InterviewDraft | undefined;
     takePendingAudio: () => { blobs: Blob[]; atMs: number; previousSavedMs: number };
     requeueAudio: (taken: { blobs: Blob[]; atMs: number; previousSavedMs: number }) => void;
     stopRecording: (
       scene: SceneState,
-      options?: { extras?: Partial<RecordingSession>; awaitTranscription?: boolean; onNotice?: (message: string) => void },
+      options?: {
+        extras?: Partial<RecordingSession>;
+        awaitTranscription?: boolean;
+        onNotice?: (message: string) => void;
+        onSaved?: (session: RecordingSession) => Promise<void>;
+      },
     ) => Promise<RecordingSession | undefined>;
   };
   chat: {
@@ -100,7 +105,6 @@ export function useInterviewProcess(options: Options) {
   // Draft saves take turns; once End begins the draft is frozen as it stood, because End empties the chat and caption logs it reads.
   const draftSaves = useRef<Promise<void>>(Promise.resolve());
   const draftFrozen = useRef(false);
-  const lastDraft = useRef("");
   const draftHadAudio = useRef(false);
   // Results belong to the interview they were asked for: only the selected one may change what the page shows,
   // and one interview never has two Judge calls running.
@@ -168,12 +172,8 @@ export function useInterviewProcess(options: Options) {
         console.error("Saving the interview audio draft failed:", e);
         return;
       }
-      const { savedAt: _savedAt, ...stable } = draft;
-      const fingerprint = JSON.stringify(stable);
-      if (fingerprint === lastDraft.current) return;
       try {
         await window.interviewDraftAPI.save(draft.canvasId, draft);
-        lastDraft.current = fingerprint;
       } catch (e) {
         console.error("Saving the interview draft failed:", e);
       }
@@ -273,7 +273,6 @@ export function useInterviewProcess(options: Options) {
         audio: request.mode === "typed",
       });
       draftFrozen.current = false;
-      lastDraft.current = "";
       draftHadAudio.current = false;
       setActive({ canvasId: canvas.id, sessionId: o.recording.getSessionId(), meta });
       setSpeakRequested(request.mode === "speak");
@@ -286,10 +285,11 @@ export function useInterviewProcess(options: Options) {
   }, []);
 
   // An interrupted interview continues where it stopped: board, chat, captions, clock and earlier audio come back from its draft.
-  const resumeInterview = useCallback(
-    async (row: Pick<InterviewDraftSummary, "canvasId" | "sessionId">) => {
+  // With listen false (Get feedback) the microphone stays closed and nothing new is recorded.
+  const restoreInterrupted = useCallback(
+    async (row: Pick<InterviewDraftSummary, "canvasId" | "sessionId">, listen: boolean): Promise<{ canvasId: string; sessionId: string } | undefined> => {
       const o = optionsRef.current;
-      if (active || starting) return;
+      if (active || starting) return undefined;
       setStarting(true);
       try {
         const { draft, audio } = await window.interviewDraftAPI.load(row.canvasId, row.sessionId);
@@ -302,20 +302,27 @@ export function useInterviewProcess(options: Options) {
         o.chat.restoreTurns(draft.messages);
         o.live.restoreCaptions(draft.captions);
         o.chat.openChat();
-        await o.recording.restoreInterview(draft, o.sceneRef.current, audio ? new Blob([audio], { type: draft.audio?.mimeType }) : null);
+        await o.recording.restoreInterview(draft, o.sceneRef.current, audio ? new Blob([audio], { type: draft.audio?.mimeType }) : null, listen);
         draftFrozen.current = false;
-        lastDraft.current = "";
-        draftHadAudio.current = audio !== null;
+          draftHadAudio.current = audio !== null;
         setActive({ canvasId: draft.canvasId, sessionId: draft.sessionId, meta: draft.interview });
         setSpeakRequested(false);
-        setScreen("editor");
+        return { canvasId: draft.canvasId, sessionId: draft.sessionId };
       } catch (e) {
         o.onError(`The interrupted interview could not be resumed: ${e instanceof Error ? e.message : "its draft could not be read"}. Your saved files are untouched.`);
+        return undefined;
       } finally {
         setStarting(false);
       }
     },
     [active, starting],
+  );
+
+  const resumeInterview = useCallback(
+    async (row: Pick<InterviewDraftSummary, "canvasId" | "sessionId">) => {
+      if (await restoreInterrupted(row, true)) setScreen("editor");
+    },
+    [restoreInterrupted],
   );
 
   const discardDraft = useCallback(
@@ -330,9 +337,9 @@ export function useInterviewProcess(options: Options) {
     [refreshDrafts],
   );
 
-  const endInterview = useCallback(async () => {
+  const finishInterview = useCallback(async (current: { canvasId: string; sessionId?: string }): Promise<boolean> => {
     const o = optionsRef.current;
-    if (!active || ending) return;
+    if (ending) return false;
     setEnding(true);
     o.onClosingChange(true);
     try {
@@ -350,36 +357,55 @@ export function useInterviewProcess(options: Options) {
           extras: { transcript: pendingTranscript.current },
           awaitTranscription: true,
           onNotice: o.onError,
+          // The recording and its audio are on disk, so the draft has done its job; transcription can take minutes and must not keep it.
+          // If the audio file could not be written, the draft's copy is the only one left, so it stays.
+          onSaved: async (saved) => {
+            const audioLost = draftHadAudio.current && saved.hasAudio === false;
+            if (current.sessionId && !audioLost) {
+              await window.interviewDraftAPI.discard(current.canvasId, current.sessionId).catch((e) => console.error("Removing the interview draft failed:", e));
+            }
+          },
         });
       } catch (e) {
         // The recorder still holds the interview, so pressing End again retries the save.
         o.onError(`The interview is not saved yet: ${e instanceof Error ? e.message : "the file could not be written"}. Press End to try again.`);
-        return;
+        return false;
       }
       setActive(undefined);
       setSpeakRequested(false);
       pendingTranscript.current = undefined;
-      // The interview is on disk, so its draft has done its job. If the audio file could not be written, the draft's copy is the only one left, so it stays.
-      const audioLost = draftHadAudio.current && session?.hasAudio === false;
-      if (active.sessionId && !audioLost) {
-        void window.interviewDraftAPI.discard(active.canvasId, active.sessionId).catch((e) => console.error("Removing the interview draft failed:", e));
-      }
       o.chat.unlockCapture();
       o.onClosingChange(false);
       if (!session) {
         o.onError("The interview could not be saved.");
-        return;
+        return false;
       }
       selectedRef.current = keyOf(session.canvasId, session.sessionId);
       setScreen("feedback");
       // The interview is saved, so End is finished; the Judge call runs on its own and never holds up the next practice.
       void writeFeedback(session);
+      return true;
     } catch (e) {
       o.onError(e instanceof Error ? e.message : "The interview could not be saved.");
+      return false;
     } finally {
       setEnding(false);
     }
-  }, [active, ending, writeFeedback, writeDraft]);
+  }, [ending, writeFeedback, writeDraft]);
+
+  const endInterview = useCallback(async () => {
+    if (active) await finishInterview(active);
+  }, [active, finishInterview]);
+
+  // Ends an interrupted interview without resuming it: it is restored with the microphone closed, saved and scored as End would.
+  const getFeedbackForDraft = useCallback(
+    async (row: Pick<InterviewDraftSummary, "canvasId" | "sessionId">) => {
+      const restored = await restoreInterrupted(row, false);
+      if (!restored) return;
+      if (!(await finishInterview(restored))) setScreen("editor");
+    },
+    [restoreInterrupted, finishInterview],
+  );
 
   const openFeedback = useCallback(
     async (row: Pick<InterviewSummary, "canvasId" | "sessionId">) => {
@@ -449,6 +475,7 @@ export function useInterviewProcess(options: Options) {
     drafts: drafts.filter((d) => d.sessionId !== active?.sessionId),
     draftsUnreadable,
     resumeInterview,
+    getFeedbackForDraft,
     discardDraft,
     feedback,
     startInterview,

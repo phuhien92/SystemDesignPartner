@@ -307,6 +307,8 @@ async function deleteRecording(canvasId: string, sessionId: string) {
     await rm(audioFile(canvasId, sessionId), { force: true });
     await rm(judgeFile(canvasId, sessionId), { force: true });
   });
+  // A draft left beside a deleted interview would offer to resume one the person removed.
+  await discardDraft(canvasesRoot(), canvasId, sessionId).catch((e) => console.error("Removing the interview draft failed:", e));
   return listRecordings(canvasId);
 }
 

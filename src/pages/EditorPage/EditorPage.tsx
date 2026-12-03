@@ -563,6 +563,7 @@ export function EditorPage() {
                   : undefined
             }
             onResume={(draft) => void interview.resumeInterview(draft)}
+            onGetFeedback={(draft) => void interview.getFeedbackForDraft(draft)}
             onDiscardDraft={(draft) => void interview.discardDraft(draft)}
             onStart={() => setStartOpen(true)}
             onReturnToInterview={() => interview.setScreen("editor")}
