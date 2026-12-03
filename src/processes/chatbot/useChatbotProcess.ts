@@ -28,7 +28,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
   const { settings, chatbotStateRef, getElapsedMs, onRecordCustomEvent } = options;
   const [chatbotState, setChatbotState] = useState<ChatbotState>(defaultChatbotState);
   const voiceInputRef = useRef<VoiceInput>();
-  // A practice keeps its own copy of the typed turns so Clear chat does not drop them, and an answer that arrives
+  // A practice keeps its own copy of the typed turns for the transcript, and an answer that arrives
   // after the practice ended or a new one began (a different epoch) is ignored instead of joining the wrong one.
   const turnLogRef = useRef<ChatbotMessage[]>([]);
   const epochRef = useRef(0);
@@ -214,10 +214,6 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
     [updateChatbotState],
   );
 
-  const clearMessages = useCallback(() => {
-    updateChatbotState((prev) => ({ ...prev, messages: [], error: undefined, errorKind: undefined }));
-  }, [updateChatbotState]);
-
   const toggleOpen = useCallback(() => {
     updateChatbotState((prev) => ({ ...prev, isOpen: !prev.isOpen }));
   }, [updateChatbotState]);
@@ -238,7 +234,6 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
     toggleOpen,
     openChat,
     setQuestion,
-    clearMessages,
     finishVoice,
     unlockCapture,
     beginTurnLog,
