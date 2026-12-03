@@ -19,7 +19,7 @@ Feature-sliced: `shared` < `entities` < `features` < `processes` < `widgets` < `
 ```
 electron/
   main.ts            # Main process: all file I/O through IPC handlers
-  preload.ts         # Context bridge: canvasAPI, recordingAPI, settingsAPI, recorderAPI, liveAPI, chatgptPlanAPI
+  preload.ts         # Context bridge: canvasAPI, recordingAPI, settingsAPI, recorderAPI, liveAPI, interviewDraftAPI, chatgptPlanAPI
   chatgptPlan/       # ChatGPT plan sign-in, token storage, Responses streaming. Tokens never leave the main process
 src/
   App.tsx            # Providers + EditorPage
@@ -41,8 +41,8 @@ tests/               # node --test suites by area; Vitest for the ChatGPT plan f
 
 - **Security**: the window runs with `contextIsolation` and a preload bridge (`electron/main.ts`); the Vite dev server binds to 127.0.0.1 only.
 - **IPC bridge**: the main process does all file I/O. The renderer calls `window.canvasAPI.*`, `window.recordingAPI.*` and so on, typed in `src/vite-env.d.ts`.
-- **No database**: JSON files under `userData/canvases/` (`index.json`, `.excalidraw` per canvas, `recordings/{sessionId}.json`, `.webm` audio, `.judge.json` reports). Settings in `userData/settings.json`. ChatGPT plan credentials in `userData/chatgpt-plan.json`, owner-only, main process only. See `docs/adr/0002-json-files-under-userdata.md`.
-- **Recording engine**: `Recorder` (`src/features/recorder/model/Recorder.ts`) diffs Excalidraw scene snapshots into semantic events (element_created, element_moved, text_edited...), coalesces rapid changes, snapshots every 10 events, and supports pause and resume. `AudioRecorder` (`src/shared/lib/audio/AudioRecorder.ts`) records WebM chunks alongside. Schema version "1.4".
+- **No database**: JSON files under `userData/canvases/` (`index.json`, `.excalidraw` per canvas, `recordings/{sessionId}.json`, `.webm` audio, `.judge.json` reports). A running interview is kept as `{sessionId}.draft` and `.draft-audio` beside them (`electron/interviewDrafts.ts`, never `.json`) and offered as Resume on the dashboard (`docs/adr/0008-interview-drafts-saved-while-running.md`). Settings in `userData/settings.json`. ChatGPT plan credentials in `userData/chatgpt-plan.json`, owner-only, main process only. See `docs/adr/0002-json-files-under-userdata.md`.
+- **Recording engine**: `Recorder` (`src/features/recorder/model/Recorder.ts`) diffs Excalidraw scene snapshots into semantic events (element_created, element_moved, text_edited...), coalesces rapid changes, snapshots every 10 events, and supports pause and resume. `AudioRecorder` (`src/shared/lib/audio/AudioRecorder.ts`) records WebM chunks alongside. Schema version "1.5".
 - **AI calls**: OpenRouter goes through `chatCompletion()` in `src/shared/lib/ai/chatCompletion.ts` (3 retries, exponential backoff, 2 minute timeout), shared by the judge, the chatbot, question generation and the tutor. Typed interviewer replies on a ChatGPT plan go through `window.chatgptPlanAPI` to `electron/chatgptPlan/` and never fall back to OpenRouter (`docs/adr/0003-chatgpt-plan-without-fallback.md`). Transcription uses Gemini in `src/shared/lib/gemini/geminiClient.ts`, with a structured JSON output schema and chunking for long audio.
 - **Saved interviews**: a practice runs an interview from Start to End and is saved as a recording with kind "interview", the level chosen at start and a transcript (Speak keeps captions only, never voice). End writes judge feedback with a hire call. An interview keeps a snapshot on every board event, so the replay (`src/features/interviews/model/replay.ts`), opened from its feedback page, can show the board and transcript at any moment on the one pause-free session clock. The tutor (`src/features/tutor/`) beside the feedback and replay answers questions with the smart model on the OpenRouter key, reading the same interview record as the coaching call (level included; the three scoring runs never see the level) plus the feedback; its conversations stay in memory, never saved (`docs/adr/0006-tutor-on-openrouter-in-memory.md`). The app opens to the practice dashboard (`src/features/interviews/`, `src/processes/interview/`), styled by Keen's stylesheet (`@keen/design-system`, a pinned release tarball) themed in ink in `src/styles.css`.
 - **Speak orb**: `src/shared/lib/orb/orbState.ts` maps the live session to a state and `src/shared/lib/orb/eyePose.ts` gives each state its eye pose; `src/widgets/ChatbotPanel/OrbEyes.tsx` animates them over the glass face.
@@ -77,7 +77,7 @@ CI (`.github/workflows/ci.yml`) runs typecheck and tests on every pull request a
 - All styles in `src/styles.css`: no CSS modules, CSS-in-JS or Tailwind. UI follows `.unslop-anything/design-system.md`; do not add a second palette, font or radius.
 - Native APIs (`fetch`, `crypto.randomUUID()`), no axios, no lodash. (`class-variance-authority` stays for the shared UI primitives.)
 - Canvas theme goes through `normalizeCanvasTheme()`: only "dark" or "light". The Excalidraw component is keyed by `activeCanvasId` to remount on switch.
-- Bump the recording schema version (now "1.4") when the session format changes.
+- Bump the recording schema version (now "1.5") when the session format changes.
 - A new dependency or AI provider route, an IPC or storage format change, or a `schemaVersion` bump ships with a decision record in `docs/adr/` (see its README). Read the records before undoing a past choice.
 - Tests never touch the real `userData` folder.
 - Pull requests fill in `.github/pull_request_template.md`: verified, ran without error, needs a human, not run.

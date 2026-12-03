@@ -202,6 +202,18 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
     return turns;
   }, [updateChatbotState]);
 
+  // The turns so far without ending the log, for the interview draft.
+  const peekTurns = useCallback(() => turnLogRef.current, []);
+
+  // An interrupted interview's turns go back into the log and the panel, so the chat reads as it did and the interviewer keeps its context.
+  const restoreTurns = useCallback(
+    (turns: ChatbotMessage[]) => {
+      turnLogRef.current = turns;
+      updateChatbotState((prev) => ({ ...prev, messages: turns }));
+    },
+    [updateChatbotState],
+  );
+
   const clearMessages = useCallback(() => {
     updateChatbotState((prev) => ({ ...prev, messages: [], error: undefined, errorKind: undefined }));
   }, [updateChatbotState]);
@@ -231,6 +243,8 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
     unlockCapture,
     beginTurnLog,
     collectTurns,
+    peekTurns,
+    restoreTurns,
     usingChatgptPlan: settings.typedInterviewProvider === "chatgpt-plan",
   };
 }

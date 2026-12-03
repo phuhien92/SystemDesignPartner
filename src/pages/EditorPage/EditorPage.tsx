@@ -553,6 +553,18 @@ export function EditorPage() {
             interviews={interview.interviews}
             listState={interview.listState}
             runningTitle={interview.active?.meta.questionTitle}
+            drafts={interview.drafts}
+            draftsUnreadable={interview.draftsUnreadable}
+            resumeBlockedReason={
+              interviewActive
+                ? "An interview is already running. End it before resuming another."
+                : interview.starting
+                  ? "An interview is starting."
+                  : undefined
+            }
+            onResume={(draft) => void interview.resumeInterview(draft)}
+            onGetFeedback={(draft) => void interview.getFeedbackForDraft(draft)}
+            onDiscardDraft={(draft) => void interview.discardDraft(draft)}
             onStart={() => setStartOpen(true)}
             onReturnToInterview={() => interview.setScreen("editor")}
             onOpenFeedback={(row) => void interview.openFeedback(row)}

@@ -290,19 +290,34 @@ export function useLiveInterview({
     keepLogRef.current = true;
   }, []);
 
-  // Every caption of the interview so far, earlier Speak sessions first.
-  const collectCaptions = useCallback(() => {
-    const captions = logRef.current.map((c) => ({
+  const readCaptions = () =>
+    logRef.current.map((c) => ({
       role: c.role,
       text: c.text,
       startMs: c.startMs,
       endMs: c.endMs,
       ...(c.interrupted ? { interrupted: true } : {}),
     }));
+
+  // Every caption of the interview so far, earlier Speak sessions first.
+  const collectCaptions = useCallback(() => {
+    const captions = readCaptions();
     logRef.current = [];
     keepLogRef.current = false;
     return captions;
   }, []);
+
+  // The same captions without ending the log, for the interview draft.
+  const peekCaptions = useCallback(() => readCaptions(), []);
+
+  // An interrupted interview's captions go back into a fresh log; their ids cannot meet a new Speak session's.
+  const restoreCaptions = useCallback(
+    (captions: readonly { role: "user" | "assistant"; text: string; startMs: number; endMs: number; interrupted?: boolean }[]) => {
+      logRef.current = captions.map((c, i) => ({ ...c, id: `resumed-${i}`, final: true }));
+      keepLogRef.current = true;
+    },
+    [],
+  );
 
   // A session left open bills until it ends: warn near the cap, then end it, and end one nobody is using.
   useEffect(() => {
@@ -401,6 +416,8 @@ export function useLiveInterview({
     keyBlockedReason,
     beginCaptionLog,
     collectCaptions,
+    peekCaptions,
+    restoreCaptions,
     startBlockedReason,
     requestStart,
     cancelConsent,

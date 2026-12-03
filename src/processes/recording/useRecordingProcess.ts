@@ -16,6 +16,7 @@ import { persistTranscription } from "../../features/recorder";
 import { loadAudioBlob } from "../../features/recorder";
 import type { ExcalidrawElementData } from "../../shared/types";
 import type { InterviewMeta } from "../../entities/interview";
+import type { InterviewDraft } from "../../features/interviews/model/draft";
 
 type SceneState = {
   elements: readonly ExcalidrawElementData[];
@@ -109,6 +110,31 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
     [enableAudioRecording, chatbotStateRef],
   );
 
+  // An interrupted interview continues from its draft: the clock, events and earlier audio carry over.
+  const restoreInterview = useCallback(
+    async (draft: InterviewDraft, scene: SceneState, priorAudio: Blob | null, listen: boolean) => {
+      const audio = listen && draft.interview.mode === "typed" && enableAudioRecording;
+      await recorderRef.current.restoreInterview(draft, scene, priorAudio, audio);
+      setIsRecording(true);
+      setAudioAtStart(audio || priorAudio !== null);
+      setAudioSuspended(false);
+      setInterviewRecording(true);
+      setIsPaused(false);
+      setDurationMs(draft.elapsedMs);
+      setStartedAtMs(recorderRef.current.startedAtMs);
+      setLastSession(undefined);
+    },
+    [enableAudioRecording],
+  );
+
+  const getSessionId = useCallback(() => recorderRef.current.sessionId, []);
+  const draftSnapshot = useCallback(
+    (parts: Parameters<Recorder["draftSnapshot"]>[0]) => recorderRef.current.draftSnapshot(parts),
+    [],
+  );
+  const takePendingAudio = useCallback(() => recorderRef.current.takePendingAudio(), []);
+  const requeueAudio = useCallback((taken: ReturnType<Recorder["takePendingAudio"]>) => recorderRef.current.requeueAudio(taken), []);
+
   const pauseRecording = useCallback(() => {
     recorderRef.current.pause();
     setIsPaused(true);
@@ -135,7 +161,13 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
   const stopRecording = useCallback(
     async (
       scene: SceneState,
-      options?: { extras?: Partial<RecordingSession>; awaitTranscription?: boolean; onNotice?: (message: string) => void },
+      options?: {
+        extras?: Partial<RecordingSession>;
+        awaitTranscription?: boolean;
+        onNotice?: (message: string) => void;
+        // Runs once the recording and its audio are on disk, before transcription starts.
+        onSaved?: (session: RecordingSession) => Promise<void>;
+      },
     ) => {
       const session = await recorderRef.current.stop(scene, options?.extras);
       setIsRecording(false);
@@ -163,6 +195,7 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
             await saveExistingRecording(session.canvasId, session).catch((e) => console.error("Marking the interview as having no audio failed:", e));
           }
         }
+        await options?.onSaved?.(session);
         let transcribing: Promise<RecordingSession> | undefined;
         if (session.audioBlob && geminiApiKey && (!session.interview || enableAudioTranscription)) {
           transcribing = runTranscription(
@@ -307,6 +340,11 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
     showJudgeReport,
     setShowJudgeReport,
     startRecording,
+    restoreInterview,
+    getSessionId,
+    draftSnapshot,
+    takePendingAudio,
+    requeueAudio,
     pauseRecording,
     resumeRecording,
     stopRecording,

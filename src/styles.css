@@ -3502,6 +3502,18 @@ button {
   text-align: right;
 }
 
+.practice-interrupted {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-interrupted .practice-actions {
+  align-items: center;
+}
+
 .interview-bar {
   display: flex;
   align-items: center;

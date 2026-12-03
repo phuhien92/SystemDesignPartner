@@ -1,11 +1,14 @@
 import { Loader2 } from "lucide-react";
+import { useState } from "react";
 import {
   HIRE_DECISIONS,
   HIRE_DECISION_LABELS,
   type InterviewSummary,
 } from "../../../entities/interview/model/types";
 import { Button } from "../../../shared/components/ui/button";
+import type { InterviewDraftSummary } from "../model/draft";
 import { summarizeInterviews } from "../model/summary";
+import { formatClock } from "../model/transcript";
 
 type ListState = { status: "loading" } | { status: "ready"; unreadable: number } | { status: "error"; error: string };
 
@@ -14,6 +17,14 @@ type PracticeDashboardProps = {
   listState: ListState;
   /** Title of an interview that is still running, if any. */
   runningTitle?: string;
+  /** Interviews that were running when the app closed. */
+  drafts?: readonly InterviewDraftSummary[];
+  draftsUnreadable?: number;
+  /** Why Resume is unavailable right now, if it is. */
+  resumeBlockedReason?: string;
+  onResume?: (draft: InterviewDraftSummary) => void;
+  onGetFeedback?: (draft: InterviewDraftSummary) => void;
+  onDiscardDraft?: (draft: InterviewDraftSummary) => void;
   onStart: () => void;
   onReturnToInterview: () => void;
   onOpenFeedback: (row: InterviewSummary) => void;
@@ -32,6 +43,12 @@ export function PracticeDashboard({
   interviews,
   listState,
   runningTitle,
+  drafts = [],
+  draftsUnreadable = 0,
+  resumeBlockedReason,
+  onResume,
+  onGetFeedback,
+  onDiscardDraft,
   onStart,
   onReturnToInterview,
   onOpenFeedback,
@@ -39,6 +56,8 @@ export function PracticeDashboard({
 }: PracticeDashboardProps) {
   const stats = summarizeInterviews(interviews);
   const mostCalls = Math.max(1, ...HIRE_DECISIONS.map((d) => stats.decisions[d]));
+  // Discard asks twice: the draft is the only copy of an interview that was never ended.
+  const [confirmingDiscard, setConfirmingDiscard] = useState<string>();
 
   return (
     <div className="practice-screen" role="region" aria-label="Practice dashboard">
@@ -62,6 +81,66 @@ export function PracticeDashboard({
             )}
           </div>
         </header>
+
+        {(drafts.length > 0 || draftsUnreadable > 0) && (
+          <section className="practice-section" aria-labelledby="interrupted-heading">
+            <h2 id="interrupted-heading" className="practice-section-title">Interrupted</h2>
+            <ul className="practice-interrupted">
+              {drafts.map((draft) => (
+                <li key={draft.sessionId} className="practice-state">
+                  <span>
+                    <span className="practice-row-title">{draft.questionTitle}</span>
+                    <span className="practice-row-date">
+                      {draft.level} · {draft.mode === "speak" ? "Speak" : "Typed"} · stopped at {formatClock(draft.elapsedMs)} · saved {dateLabel(draft.savedAt)}
+                    </span>
+                  </span>
+                  <span className="practice-actions">
+                    {confirmingDiscard === draft.sessionId ? (
+                      <>
+                        <span className="practice-muted">Discard this interview for good?</span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setConfirmingDiscard(undefined);
+                            onDiscardDraft?.(draft);
+                          }}
+                        >
+                          Discard
+                          <span className="sr-only"> {draft.questionTitle}</span>
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" onClick={() => setConfirmingDiscard(undefined)}>
+                          Keep
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <Button type="button" variant="outline" size="sm" onClick={() => setConfirmingDiscard(draft.sessionId)}>
+                          Discard
+                          <span className="sr-only"> {draft.questionTitle}</span>
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" disabled={resumeBlockedReason !== undefined} title={resumeBlockedReason} onClick={() => onGetFeedback?.(draft)}>
+                          Get feedback
+                          <span className="sr-only"> {draft.questionTitle}</span>
+                        </Button>
+                        <Button type="button" size="sm" disabled={resumeBlockedReason !== undefined} title={resumeBlockedReason} onClick={() => onResume?.(draft)}>
+                          Resume
+                          <span className="sr-only"> {draft.questionTitle}</span>
+                        </Button>
+                      </>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {draftsUnreadable > 0 && (
+              <p className="practice-state practice-state--error" role="alert">
+                {draftsUnreadable} interrupted {draftsUnreadable === 1 ? "interview" : "interviews"} could not be read, so {draftsUnreadable === 1 ? "it is" : "they are"} not listed here. Your files are untouched.
+              </p>
+            )}
+          </section>
+        )}
 
         <section className="practice-section" aria-labelledby="hire-calls-heading">
           <h2 id="hire-calls-heading" className="practice-section-title">Your hire calls</h2>
