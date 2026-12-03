@@ -534,7 +534,6 @@ export function EditorPage() {
               onStartListening={chatbot.handleStartListening}
               onStopListening={() => void chatbot.handleStopListening()}
               onToggle={chatbot.toggleOpen}
-              onClear={chatbot.clearMessages}
               liveInterview={liveInterview}
               modeRequest={modeRequest}
               savesCaptions={interviewActive}

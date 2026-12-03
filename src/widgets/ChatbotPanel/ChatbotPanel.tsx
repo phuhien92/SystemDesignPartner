@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import { Loader2, Mic, SendHorizontal, Square, X, MessageCircleX } from "lucide-react";
+import { Loader2, Mic, SendHorizontal, Square, X } from "lucide-react";
 import type { ChatbotMessage, ChatbotState } from "../../entities/chatbot";
 import { Button } from "../../shared/components/ui/button";
 import { Input } from "../../shared/components/ui/input";
@@ -14,7 +14,6 @@ type ChatbotPanelProps = {
   onStartListening: () => void;
   onStopListening: () => void;
   onToggle: () => void;
-  onClear: () => void;
   liveInterview: LiveInterviewApi;
   usingChatgptPlan: boolean;
   onManageUsage: () => void;
@@ -52,7 +51,6 @@ export function ChatbotPanel({
   onStartListening,
   onStopListening,
   onToggle,
-  onClear,
   liveInterview,
   usingChatgptPlan,
   onManageUsage,
@@ -153,16 +151,6 @@ export function ChatbotPanel({
         <div className="chatbot-header-title">Interviewer Chat</div>
         {modeToggle}
         <div className="chatbot-header-actions">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Clear chat"
-            onClick={onClear}
-            disabled={state.messages.length === 0 || state.isThinking}
-          >
-            <MessageCircleX size={15} />
-          </Button>
           <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={onToggle}>
             <X size={15} />
           </Button>
