@@ -1,6 +1,7 @@
 import type { TranscriptionSegment } from "../../types";
 import { arrayBufferToBase64 } from "../../utils/utils";
 import { GeminiLiveClient } from "../ai/GeminiLiveClient";
+import { startIdleWatchdog, TRANSCRIPTION_IDLE_LIMIT_MS, TranscriptionIdleError } from "./idleWatchdog";
 
 const BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 const LIVE_SAMPLE_RATE = 16000;
@@ -45,6 +46,7 @@ async function transcribeViaLive(
 
   return new Promise<TranscriptionSegment[]>((resolve, reject) => {
     const timeout = setTimeout(() => {
+      watchdog.stop();
       client.disconnect();
       reject(new Error("Live transcription timed out"));
     }, 120_000);
@@ -53,9 +55,20 @@ async function transcribeViaLive(
     let accumulatedText = "";
     let settled = false;
 
+    // The overall limit above is slow to notice a silent link; this one gives up as soon as the server stops sending anything.
+    const watchdog = startIdleWatchdog(TRANSCRIPTION_IDLE_LIMIT_MS, () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (finishTimeout) clearTimeout(finishTimeout);
+      client.disconnect();
+      reject(new TranscriptionIdleError(TRANSCRIPTION_IDLE_LIMIT_MS));
+    });
+
     const finish = (): void => {
       if (settled) return;
       settled = true;
+      watchdog.stop();
       clearTimeout(timeout);
       if (finishTimeout) clearTimeout(finishTimeout);
       client.disconnect();
@@ -130,6 +143,7 @@ async function transcribeViaLive(
     };
 
     const handleTranscript = (text: string): void => {
+      watchdog.touch();
       if (text) {
         accumulatedText += text;
       }
@@ -142,6 +156,7 @@ async function transcribeViaLive(
       model,
       {
         onSetupComplete: () => {
+          watchdog.touch();
           if (isTranscribe) {
             // Dedicated transcribe model: stream PCM via realtimeInput
             // Chunk to avoid single huge WebSocket message
@@ -174,6 +189,7 @@ Output ONLY a JSON array of segment objects in this exact format with no extra m
         onInputTranscript: handleTranscript,
         onModelTranscript: handleTranscript,
         onTurnComplete: () => {
+          watchdog.touch();
           // For transcribe models, wait briefly for final inputTranscription flush
           if (isTranscribe) {
             if (finishTimeout) clearTimeout(finishTimeout);
@@ -183,6 +199,7 @@ Output ONLY a JSON array of segment objects in this exact format with no extra m
           }
         },
         onError: (err) => {
+          watchdog.stop();
           clearTimeout(timeout);
           if (finishTimeout) clearTimeout(finishTimeout);
           reject(new Error(err));
@@ -207,6 +224,8 @@ export async function transcribeAudio(
   try {
     return await transcribeViaLive(apiKey, model, audioBlob);
   } catch (err) {
+    // A silent server would make the REST request hang for its own 2 minutes too.
+    if (err instanceof TranscriptionIdleError) throw err;
     console.warn("Live API transcription failed, falling back to REST:", err);
   }
 
