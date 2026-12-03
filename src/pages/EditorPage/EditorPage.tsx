@@ -21,7 +21,7 @@ import { NameDialog } from "../../shared/components/NameDialog";
 import { QuestionDialog } from "../../features/questions";
 import { RecordingDetail } from "../../features/recorder";
 import { SettingsDialog } from "../../features/settings";
-import { TutorPanel, useTutor } from "../../features/tutor";
+import { TUTOR_DOCKED, TutorPanel, pageBesideTutor, useTutor, type TutorWindow } from "../../features/tutor";
 import { Sidebar } from "../../widgets/Sidebar";
 import { Toolbar } from "../../widgets/Toolbar";
 import { Button } from "../../shared/components/ui/button";
@@ -174,29 +174,30 @@ export function EditorPage() {
   // The tutor sits beside an interview's feedback and replay; its conversations outlive the panel while the app is open.
   const tutor = useTutor({ apiKey: settings.openRouterApiKey, model: settings.smartModel });
   const [tutorOpen, setTutorOpen] = useState(false);
-  const [tutorExpanded, setTutorExpanded] = useState(false);
+  const [tutorWindow, setTutorWindow] = useState<TutorWindow>(TUTOR_DOCKED);
   const replayPositionRef = useRef<number | undefined>(undefined);
   const practiceLayerRef = useRef<HTMLDivElement>(null);
   const onInterviewPage = interview.screen === "feedback" || interview.screen === "replay";
   const tutorSession = onInterviewPage && interview.feedback?.session?.kind === "interview" ? interview.feedback.session : undefined;
   const tutorShown = tutorOpen && tutorSession !== undefined;
   const openTutor = tutorSession && !tutorShown ? () => setTutorOpen(true) : undefined;
+  const pageUnderTutor = pageBesideTutor(tutorWindow);
+  const practiceLayerClass = `practice-layer${tutorShown ? (pageUnderTutor.narrowed ? " has-tutor" : " has-tutor-bar") : ""}`;
 
   useEffect(() => {
     if (!onInterviewPage) {
       setTutorOpen(false);
-      setTutorExpanded(false);
+      setTutorWindow(TUTOR_DOCKED);
     }
   }, [onInterviewPage]);
 
-  // Expanded, the tutor covers the page; the page must not take focus behind it.
   useEffect(() => {
-    if (practiceLayerRef.current) practiceLayerRef.current.inert = tutorShown && tutorExpanded;
-  }, [tutorShown, tutorExpanded, interview.screen]);
+    if (practiceLayerRef.current) practiceLayerRef.current.inert = tutorShown && pageUnderTutor.inert;
+  }, [tutorShown, pageUnderTutor.inert, interview.screen]);
 
   function closeTutor() {
     setTutorOpen(false);
-    setTutorExpanded(false);
+    setTutorWindow(TUTOR_DOCKED);
     // The Tutor button comes back once the panel closes; focus returns to it.
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".tutor-toggle")?.focus());
   }
@@ -574,7 +575,7 @@ export function EditorPage() {
       ) : null}
 
       {interview.screen === "feedback" && interview.feedback ? (
-        <div ref={practiceLayerRef} className={`practice-layer${tutorShown ? " has-tutor" : ""}`}>
+        <div ref={practiceLayerRef} className={practiceLayerClass}>
           {captureStrip}
           <FeedbackPage
             view={interview.feedback}
@@ -587,7 +588,7 @@ export function EditorPage() {
       ) : null}
 
       {interview.screen === "replay" && interview.feedback?.session ? (
-        <div ref={practiceLayerRef} className={`practice-layer${tutorShown ? " has-tutor" : ""}`}>
+        <div ref={practiceLayerRef} className={practiceLayerClass}>
           {captureStrip}
           <ReplayPage
             session={interview.feedback.session}
@@ -603,7 +604,8 @@ export function EditorPage() {
         <TutorPanel
           key={`${tutorSession.canvasId}/${tutorSession.sessionId}`}
           thread={tutor.threadFor(tutorSession)}
-          expanded={tutorExpanded}
+          expanded={tutorWindow.expanded}
+          minimized={tutorWindow.minimized}
           blockedReason={
             settings.openRouterApiKey.trim() === ""
               ? "The tutor answers with your OpenRouter key. Add one in Settings, then ask here."
@@ -615,7 +617,9 @@ export function EditorPage() {
           }
           onRetry={() => tutor.retry(tutorSession, interview.feedback?.report)}
           onClear={() => tutor.clear(tutorSession)}
-          onToggleExpanded={() => setTutorExpanded((expanded) => !expanded)}
+          onToggleExpanded={() => setTutorWindow((w) => ({ ...w, expanded: !w.expanded }))}
+          onMinimize={() => setTutorWindow((w) => ({ ...w, minimized: true }))}
+          onRestore={() => setTutorWindow((w) => ({ ...w, minimized: false }))}
           onClose={closeTutor}
         />
       ) : null}

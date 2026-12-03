@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Link2, Loader2, Maximize2, MessageCircleX, Minimize2, SendHorizontal, X } from "lucide-react";
+import { ChevronUp, Link2, Loader2, Maximize2, MessageCircleX, Minimize2, Minus, SendHorizontal, X } from "lucide-react";
 import { Button } from "../../../shared/components/ui/button";
 import { Input } from "../../../shared/components/ui/input";
 import { formatClock } from "../../interviews/model/transcript";
 import { readAnswer } from "../lib/answerLinks";
+import { minimizedTutorStatus } from "../model/tutorWindow";
 import type { TutorThread } from "../model/types";
 
 // target="_blank" hands the address to the main process, which opens web pages in the system browser and never in the
@@ -44,6 +45,8 @@ function AnswerText({ text }: { text: string }) {
 type TutorPanelProps = {
   thread: TutorThread;
   expanded: boolean;
+  /** Folded into a bar on the window's bottom edge; the conversation and the draft stay mounted, hidden. */
+  minimized: boolean;
   /** Why the tutor cannot answer yet, naming the fix; undefined when it can. */
   blockedReason?: string;
   onOpenSettings: () => void;
@@ -51,25 +54,33 @@ type TutorPanelProps = {
   onRetry: () => void;
   onClear: () => void;
   onToggleExpanded: () => void;
+  onMinimize: () => void;
+  onRestore: () => void;
   onClose: () => void;
 };
 
 export function TutorPanel({
   thread,
   expanded,
+  minimized,
   blockedReason,
   onOpenSettings,
   onAsk,
   onRetry,
   onClear,
   onToggleExpanded,
+  onMinimize,
+  onRestore,
   onClose,
 }: TutorPanelProps) {
   const [draft, setDraft] = useState("");
+  const [messagesWhenMinimized, setMessagesWhenMinimized] = useState(thread.messages.length);
+  const panelRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const thinking = thread.status === "thinking";
   const canSend = draft.trim() !== "" && !thinking && !blockedReason;
+  const barStatus = minimized ? minimizedTutorStatus(thread, messagesWhenMinimized) : undefined;
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -85,33 +96,82 @@ export function TutorPanel({
     setDraft("");
   };
 
+  // The pressed button goes away with the state it changed, so focus moves to the control that took its place.
+  const minimize = () => {
+    setMessagesWhenMinimized(thread.messages.length);
+    onMinimize();
+    requestAnimationFrame(() => panelRef.current?.querySelector<HTMLButtonElement>(".tutor-restore")?.focus());
+  };
+
+  const restore = () => {
+    const hadNews = barStatus !== undefined;
+    onRestore();
+    requestAnimationFrame(() => {
+      // Whatever the bar reported happened at the end of the conversation while it was hidden, where it could not
+      // scroll itself into view.
+      if (hadNews) endRef.current?.scrollIntoView({ block: "end" });
+      (inputRef.current?.disabled ? panelRef.current?.querySelector<HTMLButtonElement>(".tutor-minimize") : inputRef.current)?.focus();
+    });
+  };
+
+  const panelClass = minimized ? " is-minimized" : expanded ? " is-expanded" : "";
+
   return (
-    <aside className={`tutor-panel${expanded ? " is-expanded" : ""}`} aria-label="Your personal tutor">
-      <header className="tutor-header">
-        <h2 className="tutor-title">Your personal tutor</h2>
-        <div className="tutor-header-actions">
-          {thread.messages.length > 0 && (
-            <Button type="button" variant="ghost" size="icon" onClick={onClear} disabled={thinking} aria-label="Clear conversation" title="Clear conversation">
-              <MessageCircleX size={16} aria-hidden="true" />
-            </Button>
+    <aside ref={panelRef} className={`tutor-panel${panelClass}`} aria-label="Your personal tutor">
+      <header
+        className="tutor-header"
+        onClick={
+          minimized
+            ? (e) => {
+                // A click anywhere on the bar restores, except on the bar's own buttons.
+                if (!(e.target as Element).closest("button")) restore();
+              }
+            : undefined
+        }
+      >
+        <div className="tutor-heading">
+          <h2 className="tutor-title">Your personal tutor</h2>
+          {minimized && (
+            <span className="tutor-bar-status" role="status">
+              {thinking && <Loader2 size={12} className="spin" aria-hidden="true" />}
+              {barStatus}
+            </span>
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onToggleExpanded}
-            aria-label={expanded ? "Shrink tutor" : "Expand tutor"}
-            title={expanded ? "Shrink tutor" : "Expand tutor"}
-          >
-            {expanded ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
-          </Button>
+        </div>
+        <div className="tutor-header-actions">
+          {minimized ? (
+            <Button type="button" variant="ghost" size="icon" className="tutor-restore" onClick={restore} aria-label="Restore tutor" title="Restore tutor">
+              <ChevronUp size={16} aria-hidden="true" />
+            </Button>
+          ) : (
+            <>
+              {thread.messages.length > 0 && (
+                <Button type="button" variant="ghost" size="icon" onClick={onClear} disabled={thinking} aria-label="Clear conversation" title="Clear conversation">
+                  <MessageCircleX size={16} aria-hidden="true" />
+                </Button>
+              )}
+              <Button type="button" variant="ghost" size="icon" className="tutor-minimize" onClick={minimize} aria-label="Minimize tutor" title="Minimize tutor">
+                <Minus size={16} aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={onToggleExpanded}
+                aria-label={expanded ? "Shrink tutor" : "Expand tutor"}
+                title={expanded ? "Shrink tutor" : "Expand tutor"}
+              >
+                {expanded ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
+              </Button>
+            </>
+          )}
           <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close tutor" title="Close tutor">
             <X size={16} aria-hidden="true" />
           </Button>
         </div>
       </header>
 
-      <div className="tutor-messages" role="log" aria-label="Conversation with your tutor">
+      <div className="tutor-messages" role="log" aria-label="Conversation with your tutor" hidden={minimized}>
         <div className="tutor-greeting">
           <p className="tutor-greeting-title">Hi, I'm your personal tutor.</p>
           <p>I have read this interview's feedback, transcript and board. I can help with:</p>
@@ -148,7 +208,7 @@ export function TutorPanel({
       </div>
 
       {blockedReason && (
-        <div className="tutor-blocked" role="status">
+        <div className="tutor-blocked" role="status" hidden={minimized}>
           <p>{blockedReason}</p>
           <Button type="button" variant="outline" size="sm" onClick={onOpenSettings}>
             Open Settings
@@ -157,6 +217,7 @@ export function TutorPanel({
       )}
       <form
         className="tutor-composer"
+        hidden={minimized}
         onSubmit={(e) => {
           e.preventDefault();
           send();
