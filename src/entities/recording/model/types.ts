@@ -1,4 +1,13 @@
 import type { ChatbotMessage, ExcalidrawElementData, TranscriptionSegment } from "../../../shared/types";
+import type {
+  FeedbackChange,
+  FeedbackTakeaway,
+  HireConfidence,
+  HireDecision,
+  InterviewLevel,
+  InterviewMeta,
+  TranscriptTurn,
+} from "../../interview/model/types";
 
 export type { ChatbotMessage, TranscriptionSegment };
 
@@ -16,6 +25,16 @@ export type JudgeReport = {
   overallScore: number;
   strengths: string[];
   improvements: string[];
+  // Written for interviews only (reportVersion 2). The fields above keep their old meaning so the old dialog still reads these files.
+  reportVersion?: 2;
+  rubricVersion?: string;
+  level?: InterviewLevel;
+  decision?: HireDecision;
+  confidence?: HireConfidence;
+  summary?: string;
+  takeaways?: FeedbackTakeaway[];
+  doDifferently?: FeedbackChange[];
+  keepDoing?: FeedbackTakeaway[];
 };
 
 export type JudgeStatus =
@@ -77,6 +96,12 @@ export type RecordingSession = {
   audioMimeType?: string;
   transcription?: TranscriptionSegment[];
   chatHistory?: ChatbotMessage[];
+  // Set on interviews started from the dashboard (schemaVersion 1.4); plain recordings leave them out.
+  kind?: "interview";
+  interview?: InterviewMeta;
+  transcript?: TranscriptTurn[];
+  // Session-clock spans where the microphone recording was suspended (a Speak session); audio time maps to session time through them.
+  audioGaps?: { startMs: number; endMs: number }[];
 };
 
 export type RecordingSummary = Pick<
@@ -85,4 +110,5 @@ export type RecordingSummary = Pick<
 > & {
   hasAudio?: boolean;
   hasTranscription?: boolean;
+  kind?: "interview";
 };

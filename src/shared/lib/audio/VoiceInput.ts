@@ -16,6 +16,7 @@ export class VoiceInput {
   private liveDebounce: ReturnType<typeof setTimeout> | null = null;
   private activeMode: "rest" | "live" = "rest";
   private audioBuffer: string[] = [];
+  private static readonly START_DEADLINE_MS = 8000;
   private static readonly MAX_BUFFER_CHUNKS = 160; // ~5 seconds at 16kHz mono
 
   constructor(apiKey: string, audioModel: string) {
@@ -34,7 +35,14 @@ export class VoiceInput {
     this.apiMode = "live";
   }
 
-  async startListening(): Promise<void> {
+  private starting: Promise<void> | null = null;
+
+  startListening(): Promise<void> {
+    this.starting = this.begin();
+    return this.starting;
+  }
+
+  private async begin(): Promise<void> {
     if (this.apiMode === "live") {
       try {
         await this.startLive();
@@ -49,6 +57,8 @@ export class VoiceInput {
   }
 
   async stopAndTranscribe(): Promise<string> {
+    // Stopping while a start is still connecting would pick the wrong capture mode and leave the other one running.
+    await this.starting?.catch(() => undefined);
     if (this.activeMode === "live") {
       return this.stopLive();
     }
@@ -65,9 +75,22 @@ export class VoiceInput {
       this.liveTranscript = "";
       this.audioBuffer = [];
       let settled = false;
+      const capture = new PcmCapture();
+      // A start that never finishes (socket closed or stalled before setup) must not hold End or leave the microphone open.
+      const abandon = (error: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(deadline);
+        capture.stop();
+        this.pcmCapture = null;
+        this.liveClient?.disconnect();
+        this.liveClient = null;
+        reject(error);
+      };
+      const deadline = setTimeout(() => abandon(new Error("Live dictation did not start in time.")), VoiceInput.START_DEADLINE_MS);
 
       // Start capturing audio immediately — buffer chunks until WebSocket is ready
-      this.pcmCapture = new PcmCapture();
+      this.pcmCapture = capture;
       this.pcmCapture.start((base64) => {
         if (this.liveClient) {
           this.liveClient.sendAudio(base64);
@@ -76,12 +99,7 @@ export class VoiceInput {
             this.audioBuffer.push(base64);
           }
         }
-      }).catch((err) => {
-        if (!settled) {
-          settled = true;
-          reject(err instanceof Error ? err : new Error(String(err)));
-        }
-      });
+      }).catch((err) => abandon(err instanceof Error ? err : new Error(String(err))));
 
       const isTranscribe = this.model.includes("transcribe");
       this.liveClient = new GeminiLiveClient(
@@ -96,6 +114,7 @@ export class VoiceInput {
             }
             this.audioBuffer = [];
             settled = true;
+            clearTimeout(deadline);
             resolve();
           },
           onInputTranscript: (text) => {
@@ -112,15 +131,11 @@ export class VoiceInput {
             }
           },
           onError: (error) => {
-            if (!settled) {
-              settled = true;
-              this.pcmCapture?.stop();
-              this.pcmCapture = null;
-              reject(new Error(error));
-            }
+            abandon(new Error(error));
           },
           onClose: () => {
             this.liveClient = null;
+            abandon(new Error("The live dictation connection closed before it was ready."));
           },
         },
         isTranscribe ? { responseModalities: ["TEXT"] } : undefined,
