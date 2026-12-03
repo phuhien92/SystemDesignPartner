@@ -70,6 +70,7 @@ npm test             # node --test for pure modules (the app-icon tests start El
 - Canvas theme must go through `normalizeCanvasTheme()` — only "dark" or "light"
 - Excalidraw component is keyed by `activeCanvasId` to force remount on switch
 - Recording schema version is "1.4" — bump if changing the session format
+- A new dependency or AI provider route, an IPC or storage format change, or a `schemaVersion` bump ships with a decision record in `docs/adr/` (see its README). Read the records before undoing a past choice.
 
 ## Behavioral Guidelines
 

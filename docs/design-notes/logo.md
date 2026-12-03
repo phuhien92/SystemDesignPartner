@@ -13,7 +13,9 @@ What we want from them: the partner should feel like someone across the table, a
 | Pupils glancing sideways | A sense of attention and life | Eye shapes and the glance | A connector brow or tilted node; a blink only in a README animation |
 | The names | — | "Juno" and any likeness | SystemDesignPartner only |
 
-## Brief
+## Brief (first round, superseded)
+
+This was the first brief. The shipped mark follows the Decision section at the end, which replaces it; `scripts/create-icon.py` is gone and `scripts/make-logo.mjs` draws the mark now.
 
 A quiet, attentive interviewer face built from a system diagram. The head is the rounded ink tile. The eyes are small component boxes, one outlined (you) and one filled in paper (the partner); one connector line reads as a thoughtful brow, so the face looks curious, never cartoonish. Flat ink and mint at the house stroke weight (1.35 on the 32-unit grid), readable at 16 px, and drawable in the subset `scripts/create-icon.py` reads. Deliberately different from both references: no bubble or blob outline, no pupils, no gradient. The character comes from diagram parts, not a mascot body.
 

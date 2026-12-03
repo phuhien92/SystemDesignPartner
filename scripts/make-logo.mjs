@@ -51,8 +51,8 @@ function logo({ small }) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${small ? 32 : 256}" height="${small ? 32 : 256}" role="img" aria-label="SystemDesignPartner">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#07130F"/><stop offset="0.55" stop-color="#123A33"/><stop offset="1" stop-color="#3E8C7C"/></linearGradient>
-    <radialGradient id="glow" cx="0.75" cy="1.02" r="0.55"><stop offset="0" stop-color="#CFEDE3" stop-opacity="0.75"/><stop offset="1" stop-color="#CFEDE3" stop-opacity="0"/></radialGradient>
-    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.36"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.08"/></linearGradient>
+${small ? "" : `    <radialGradient id="glow" cx="0.75" cy="1.02" r="0.55"><stop offset="0" stop-color="#CFEDE3" stop-opacity="0.75"/><stop offset="1" stop-color="#CFEDE3" stop-opacity="0"/></radialGradient>
+`}    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.36"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.08"/></linearGradient>
   </defs>
   <rect width="32" height="32" rx="7.2" fill="url(#bg)"/>
 ${small ? "" : `  <rect width="32" height="32" rx="7.2" fill="url(#glow)"/>\n`}${layer(12)}
