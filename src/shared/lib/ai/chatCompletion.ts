@@ -1,6 +1,9 @@
 const BASE_URL = "https://openrouter.ai/api/v1";
 const MAX_RETRIES = 3;
 const INITIAL_RETRY_DELAY_MS = 1000;
+const DEFAULT_TIMEOUT_MS = 120_000;
+
+export const TIMEOUT_ERROR_PREFIX = "Chat completion timed out after";
 
 type OpenRouterHeaders = {
   Authorization: string;
@@ -32,8 +35,9 @@ function isAbort(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
 }
 
-function timeoutError(): Error {
-  return new Error("Chat completion timed out after 2 minutes");
+function timeoutError(timeoutMs: number): Error {
+  const minutes = timeoutMs / 60_000;
+  return new Error(`${TIMEOUT_ERROR_PREFIX} ${minutes} ${minutes === 1 ? "minute" : "minutes"}`);
 }
 
 export type ChatMessage = {
@@ -45,13 +49,14 @@ export async function chatCompletion(
   apiKey: string,
   model: string,
   messages: ChatMessage[],
-  options?: { temperature?: number; maxTokens?: number },
+  options?: { temperature?: number; maxTokens?: number; timeoutMs?: number },
 ): Promise<string> {
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 120_000);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     // The limit covers the whole reply: it is cleared only after the body is read, so a body
     // that stalls once the headers have arrived still aborts.
@@ -70,7 +75,7 @@ export async function chatCompletion(
           signal: controller.signal,
         });
       } catch (err) {
-        if (isAbort(err)) throw timeoutError();
+        if (isAbort(err)) throw timeoutError(timeoutMs);
         lastError = err;
         if (attempt < MAX_RETRIES && isRetryable(err)) {
           clearTimeout(timeout);
@@ -85,7 +90,7 @@ export async function chatCompletion(
           const data = await response.json();
           return data.choices[0].message.content;
         } catch (err) {
-          if (isAbort(err)) throw timeoutError();
+          if (isAbort(err)) throw timeoutError(timeoutMs);
           throw err;
         }
       }
@@ -94,7 +99,7 @@ export async function chatCompletion(
       try {
         errorBody = await response.text();
       } catch (err) {
-        if (isAbort(err)) throw timeoutError();
+        if (isAbort(err)) throw timeoutError(timeoutMs);
         throw err;
       }
       lastError = new Error(`Chat completion failed: ${response.status} ${errorBody}`);
