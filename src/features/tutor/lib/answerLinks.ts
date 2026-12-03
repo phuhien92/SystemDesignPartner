@@ -86,3 +86,16 @@ export function readAnswer(text: string): ReadAnswer {
   const sources = found.filter((s, i) => found.findIndex((other) => other.url === s.url) === i);
   return { parts: body ? splitLinks(body) : [], sources };
 }
+
+/**
+ * An answer as plain text for the clipboard. A link in a sentence keeps its address in brackets after its title, and
+ * the sources under the answer follow as a list, so no address is lost when the chips are not pasted.
+ */
+export function answerCopyText(text: string): string {
+  const { parts, sources } = readAnswer(text);
+  const body = parts
+    .map((part) => (typeof part === "string" ? part : part.title === part.url ? part.url : `${part.title} (${part.url})`))
+    .join("");
+  const list = sources.map((source) => `- ${source.title}: ${source.url}`).join("\n");
+  return [body, list && `Sources:\n${list}`].filter(Boolean).join("\n\n");
+}

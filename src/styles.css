@@ -3272,39 +3272,21 @@ button {
   font-weight: 600;
 }
 
-.tutor-message {
-  display: grid;
-  gap: 4px;
-}
-
-.tutor-message--user {
-  align-self: flex-end;
-  max-width: 85%;
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: var(--tutor-box);
-}
-
-.tutor-message-who {
-  color: var(--practice-text-muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.tutor-message-at {
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-
-.tutor-message-text {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.tutor-message-text a {
+.tutor-messages .message a {
   color: inherit;
   text-decoration: underline;
+}
+
+.tutor-messages .message-actions {
+  margin-left: -8px;
+}
+
+.tutor-copy {
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  color: var(--practice-text-muted);
+  font-size: 12px;
 }
 
 .tutor-sources {
@@ -3346,7 +3328,7 @@ button {
   background: var(--tutor-box);
 }
 
-.tutor-message-text a:focus-visible,
+.tutor-messages .message a:focus-visible,
 .tutor-source:focus-visible {
   outline: 2px solid hsl(var(--ring));
   outline-offset: 2px;

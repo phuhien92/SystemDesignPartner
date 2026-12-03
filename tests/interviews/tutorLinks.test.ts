@@ -31,7 +31,7 @@ function renderAnswer(answer: string): { anchors: Anchor[]; text: string } {
       onClose: () => {},
     }),
   );
-  const answerHtml = html.slice(html.indexOf("tutor-message--assistant"));
+  const answerHtml = html.slice(html.indexOf("message--assistant"));
   const attr = (attrs: string, name: string) => attrs.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? "";
   const anchors = [...answerHtml.matchAll(/<a\b([^>]*)>(.*?)<\/a>/g)].map(([, attrs, inner]) => ({
     text: inner.replace(/<[^>]+>/g, ""),
@@ -40,7 +40,7 @@ function renderAnswer(answer: string): { anchors: Anchor[]; text: string } {
     rel: attr(attrs, "rel"),
     chip: attr(attrs, "class") === "tutor-source",
   }));
-  const text = answerHtml.match(/<p class="tutor-message-text">([\s\S]*?)<\/p>/)?.[1].replace(/<[^>]+>/g, "") ?? "";
+  const text = answerHtml.match(/<div class="message-body">([\s\S]*?)(?:<ul class="tutor-sources"|<\/div><div class="message-actions")/)?.[1].replace(/<[^>]+>/g, "") ?? "";
   return { anchors, text };
 }
 
