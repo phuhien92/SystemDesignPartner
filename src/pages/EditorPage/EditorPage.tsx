@@ -556,7 +556,6 @@ export function EditorPage() {
             onStart={() => setStartOpen(true)}
             onReturnToInterview={() => interview.setScreen("editor")}
             onOpenFeedback={(row) => void interview.openFeedback(row)}
-            onOpenCanvases={() => interview.setScreen("editor")}
             onRetryLoad={() => void interview.refreshInterviews()}
           />
         </div>
