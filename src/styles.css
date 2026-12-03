@@ -2017,7 +2017,9 @@ button {
   .header-snapshot-thumbnail,
   .canvas-row,
   .recording-row,
-  .tutor-status .spin {
+  .tutor-status .spin,
+  .tutor-bar-status .spin,
+  .tutor-panel.is-minimized .tutor-header {
     animation: none !important;
     transition: none !important;
   }
@@ -3142,6 +3144,11 @@ button {
   right: var(--tutor-width);
 }
 
+/* Minimized, the tutor is a bar over the bottom-right corner; the page can scroll its last lines clear of it. */
+.practice-layer.has-tutor-bar {
+  padding-bottom: 48px;
+}
+
 .tutor-panel {
   position: absolute;
   top: 52px;
@@ -3168,6 +3175,29 @@ button {
   border-left: 0;
 }
 
+/* Minimized, only the header stays, as a bar on the window's bottom edge. */
+.tutor-panel.is-minimized,
+.app-shell.has-interview-bar .tutor-panel.is-minimized {
+  top: auto;
+  border-top: 1px solid var(--practice-border);
+}
+
+.tutor-panel.is-minimized .tutor-header {
+  border-bottom: 0;
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+
+.tutor-panel.is-minimized .tutor-header:hover {
+  background: var(--practice-surface-subtle);
+}
+
+.tutor-messages[hidden],
+.tutor-blocked[hidden],
+.tutor-composer[hidden] {
+  display: none;
+}
+
 .tutor-header {
   display: flex;
   flex: 0 0 auto;
@@ -3179,10 +3209,32 @@ button {
   border-bottom: 1px solid var(--practice-border);
 }
 
+.tutor-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
 .tutor-title {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Baseline-aligned so the word sits on the title's baseline; the spinner, which has no baseline, is centred instead. */
+.tutor-bar-status {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--practice-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tutor-bar-status .spin {
+  align-self: center;
 }
 
 .tutor-header-actions {
