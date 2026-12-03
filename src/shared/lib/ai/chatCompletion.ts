@@ -19,13 +19,21 @@ function makeHeaders(apiKey: string): OpenRouterHeaders {
 }
 
 function isRetryable(error: unknown): boolean {
-  if (error instanceof DOMException && error.name === "AbortError") return false;
+  if (isAbort(error)) return false;
   if (error instanceof TypeError) return true;
   return false;
 }
 
 function isRetryableStatus(status: number): boolean {
   return status === 429 || (status >= 500 && status <= 599);
+}
+
+function isAbort(err: unknown): boolean {
+  return err instanceof DOMException && err.name === "AbortError";
+}
+
+function timeoutError(): Error {
+  return new Error("Chat completion timed out after 2 minutes");
 }
 
 export type ChatMessage = {
@@ -45,48 +53,62 @@ export async function chatCompletion(
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 120_000);
 
-    let response: Response;
+    // The limit covers the whole reply: it is cleared only after the body is read, so a body
+    // that stalls once the headers have arrived still aborts.
     try {
-      response = await fetch(`${BASE_URL}/chat/completions`, {
-        method: "POST",
-        headers: makeHeaders(apiKey),
-        body: JSON.stringify({
-          model,
-          messages,
-          ...(options?.temperature != null && { temperature: options.temperature }),
-          ...(options?.maxTokens != null && { max_tokens: options.maxTokens }),
-        }),
-        signal: controller.signal,
-      });
-    } catch (err) {
-      clearTimeout(timeout);
-      if (err instanceof DOMException && err.name === "AbortError") {
-        throw new Error("Chat completion timed out after 2 minutes");
+      let response: Response;
+      try {
+        response = await fetch(`${BASE_URL}/chat/completions`, {
+          method: "POST",
+          headers: makeHeaders(apiKey),
+          body: JSON.stringify({
+            model,
+            messages,
+            ...(options?.temperature != null && { temperature: options.temperature }),
+            ...(options?.maxTokens != null && { max_tokens: options.maxTokens }),
+          }),
+          signal: controller.signal,
+        });
+      } catch (err) {
+        if (isAbort(err)) throw timeoutError();
+        lastError = err;
+        if (attempt < MAX_RETRIES && isRetryable(err)) {
+          clearTimeout(timeout);
+          await delay(INITIAL_RETRY_DELAY_MS * 2 ** attempt);
+          continue;
+        }
+        throw err;
       }
-      lastError = err;
-      if (attempt < MAX_RETRIES && isRetryable(err)) {
+
+      if (response.ok) {
+        try {
+          const data = await response.json();
+          return data.choices[0].message.content;
+        } catch (err) {
+          if (isAbort(err)) throw timeoutError();
+          throw err;
+        }
+      }
+
+      let errorBody: string;
+      try {
+        errorBody = await response.text();
+      } catch (err) {
+        if (isAbort(err)) throw timeoutError();
+        throw err;
+      }
+      lastError = new Error(`Chat completion failed: ${response.status} ${errorBody}`);
+
+      if (attempt < MAX_RETRIES && isRetryableStatus(response.status)) {
+        clearTimeout(timeout);
         await delay(INITIAL_RETRY_DELAY_MS * 2 ** attempt);
         continue;
       }
-      throw err;
+
+      throw lastError;
     } finally {
       clearTimeout(timeout);
     }
-
-    if (response.ok) {
-      const data = await response.json();
-      return data.choices[0].message.content;
-    }
-
-    const errorBody = await response.text();
-    lastError = new Error(`Chat completion failed: ${response.status} ${errorBody}`);
-
-    if (attempt < MAX_RETRIES && isRetryableStatus(response.status)) {
-      await delay(INITIAL_RETRY_DELAY_MS * 2 ** attempt);
-      continue;
-    }
-
-    throw lastError;
   }
 
   throw lastError;

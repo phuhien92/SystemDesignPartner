@@ -1,0 +1,47 @@
+// Intent source: SYST-60 part 3 — the 2-minute limit stays on until the whole reply body has arrived.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { chatCompletion } from "../../src/shared/lib/ai/chatCompletion";
+
+const okBody = JSON.stringify({ choices: [{ message: { content: "hello" } }] });
+const ask = () => chatCompletion("k", "m", [{ role: "user", content: "hi" }]);
+
+function stallingResponse(signal: AbortSignal): Response {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(okBody.slice(0, 10)));
+      signal.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+    },
+  });
+  return new Response(stream, { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+describe("chatCompletion body timeout", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("rejects after 2 minutes when headers arrive but the body stalls", async () => {
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => stallingResponse(init.signal as AbortSignal));
+    const assertion = expect(ask()).rejects.toThrow("Chat completion timed out after 2 minutes");
+    await vi.advanceTimersByTimeAsync(120_001);
+    await assertion;
+  });
+
+  it("returns the reply when the body arrives in time", async () => {
+    vi.stubGlobal("fetch", async () => new Response(okBody, { status: 200 }));
+    await expect(ask()).resolves.toBe("hello");
+  });
+
+  it("still retries a 503 and then succeeds", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", async () =>
+      ++calls === 1 ? new Response("busy", { status: 503 }) : new Response(okBody, { status: 200 }),
+    );
+    const result = ask();
+    await vi.advanceTimersByTimeAsync(1_001);
+    await expect(result).resolves.toBe("hello");
+    expect(calls).toBe(2);
+  });
+});
