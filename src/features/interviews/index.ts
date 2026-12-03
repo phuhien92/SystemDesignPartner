@@ -1,6 +1,7 @@
 export { PracticeDashboard } from "./ui/PracticeDashboard";
 export { FeedbackPage } from "./ui/FeedbackPage";
 export type { FeedbackPageView } from "./ui/FeedbackPage";
+export { ReplayPage } from "./ui/ReplayPage";
 export { CaptureStrip } from "./ui/CaptureStrip";
 export { InterviewBar } from "./ui/InterviewBar";
 export { StartPracticeDialog } from "./ui/StartPracticeDialog";

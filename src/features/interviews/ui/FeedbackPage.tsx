@@ -1,4 +1,4 @@
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2, Play } from "lucide-react";
 import {
   HIRE_DECISIONS,
   HIRE_DECISION_LABELS,
@@ -19,17 +19,26 @@ type FeedbackPageProps = {
   view: FeedbackPageView;
   onBack: () => void;
   onTryAgain: () => void;
+  onOpenReplay: (atMs: number) => void;
 };
 
-// The replay (a later change) will make these open the board at that moment; until then they only label the time.
-function Moments({ moments }: { moments: FeedbackMoment[] }) {
+function Moments({ moments, onOpenReplay }: { moments: FeedbackMoment[]; onOpenReplay?: (atMs: number) => void }) {
   if (moments.length === 0) return null;
   return (
     <ul className="time-chips" aria-label="Moments in the interview">
       {moments.map((m, i) => (
         <li key={i} className="time-chip">
-          <span className="time-chip-time">{formatClock(m.atMs)}</span>
-          {m.label && <span className="time-chip-label">{m.label}</span>}
+          {onOpenReplay ? (
+            <button type="button" className="time-chip-button" onClick={() => onOpenReplay(m.atMs)} aria-label={`Replay from ${formatClock(m.atMs)}${m.label ? `: ${m.label}` : ""}`}>
+              <span className="time-chip-time">{formatClock(m.atMs)}</span>
+              {m.label && <span className="time-chip-label">{m.label}</span>}
+            </button>
+          ) : (
+            <>
+              <span className="time-chip-time">{formatClock(m.atMs)}</span>
+              {m.label && <span className="time-chip-label">{m.label}</span>}
+            </>
+          )}
         </li>
       ))}
     </ul>
@@ -58,7 +67,7 @@ function HireCall({ report }: { report: JudgeReport & { decision: NonNullable<Ju
   );
 }
 
-function Body({ report, session }: { report: JudgeReport; session?: RecordingSession }) {
+function Body({ report, session, onOpenReplay }: { report: JudgeReport; session?: RecordingSession; onOpenReplay?: (atMs: number) => void }) {
   const isNew = Boolean(report.decision);
   const outline = [
     isNew && report.takeaways && report.takeaways.length > 0 ? ["takeaways", "Main takeaways"] : undefined,
@@ -82,7 +91,7 @@ function Body({ report, session }: { report: JudgeReport; session?: RecordingSes
                 <li key={i}>
                   <h3>{t.title}</h3>
                   <p>{t.detail}</p>
-                  <Moments moments={t.moments} />
+                  <Moments moments={t.moments} onOpenReplay={onOpenReplay} />
                 </li>
               ))}
             </ol>
@@ -108,7 +117,7 @@ function Body({ report, session }: { report: JudgeReport; session?: RecordingSes
                       <strong>Practice:</strong> {c.drill}
                     </p>
                   )}
-                  <Moments moments={c.moments} />
+                  <Moments moments={c.moments} onOpenReplay={onOpenReplay} />
                 </li>
               ))}
             </ol>
@@ -123,7 +132,7 @@ function Body({ report, session }: { report: JudgeReport; session?: RecordingSes
                 <li key={i}>
                   <h3>{k.title}</h3>
                   <p>{k.detail}</p>
-                  <Moments moments={k.moments} />
+                  <Moments moments={k.moments} onOpenReplay={onOpenReplay} />
                 </li>
               ))}
             </ol>
@@ -199,8 +208,9 @@ function Body({ report, session }: { report: JudgeReport; session?: RecordingSes
   );
 }
 
-export function FeedbackPage({ view, onBack, onTryAgain }: FeedbackPageProps) {
+export function FeedbackPage({ view, onBack, onTryAgain, onOpenReplay }: FeedbackPageProps) {
   const meta = view.session?.interview;
+  const canReplay = view.session?.kind === "interview";
   return (
     <div className="practice-screen" role="region" aria-label="Interview feedback">
       <div className="practice-page">
@@ -220,6 +230,11 @@ export function FeedbackPage({ view, onBack, onTryAgain }: FeedbackPageProps) {
               </p>
             )}
           </div>
+          {canReplay && (
+            <Button type="button" variant="outline" size="sm" onClick={() => onOpenReplay(0)}>
+              <Play size={14} aria-hidden="true" /> Watch replay
+            </Button>
+          )}
         </header>
 
         {view.status === "writing" && (
@@ -251,7 +266,7 @@ export function FeedbackPage({ view, onBack, onTryAgain }: FeedbackPageProps) {
             </Button>
           </div>
         )}
-        {view.status === "ready" && view.report && <Body report={view.report} session={view.session} />}
+        {view.status === "ready" && view.report && <Body report={view.report} session={view.session} onOpenReplay={canReplay ? onOpenReplay : undefined} />}
       </div>
     </div>
   );
