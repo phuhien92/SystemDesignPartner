@@ -1,0 +1,32 @@
+# Architecture decision records
+
+One file per decision that would be expensive to reverse or confusing to rediscover. Adapted from the Nygard format plannotator uses (`adr/decisions/`), with two changes: an index here, and a test (`tests/adr/adr.test.ts`) that keeps numbers unique and the index complete.
+
+## When to write one
+
+Write a record in the same change when you:
+
+- add a runtime dependency or an AI provider route
+- change an IPC channel's contract or a storage format under `userData`
+- bump the recording `schemaVersion`
+- make a choice the design system or `AGENTS.md` would otherwise have to explain
+
+Bug fixes, refactors and copy changes don't need one.
+
+## How
+
+1. Copy `template.md` to `NNNN-short-slug.md`, the next free number, four digits.
+2. Fill it in. Keep "Deferred" honest: what you chose not to decide yet.
+3. Add a row to the index below.
+4. Never rewrite an accepted record. To change course, write a new one and set the old one's status to `Superseded by NNNN`.
+
+Status is one of `Proposed`, `Accepted`, `Superseded by NNNN`, `Rejected`.
+
+## Index
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-json-files-under-userdata.md) | Store canvases and recordings as JSON files under userData | Accepted |
+| [0003](0003-chatgpt-plan-without-fallback.md) | Typed chat on a ChatGPT plan never falls back to OpenRouter | Accepted |
+| [0004](0004-glass-face-logo-rendered-by-electron.md) | Glass face logo, app icon rendered by Electron | Accepted |
