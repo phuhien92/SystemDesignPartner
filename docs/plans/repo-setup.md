@@ -1,6 +1,6 @@
 # Plan: repo setup, borrowed from plannotator
 
-Date: 2026-12-03. Status: proposed, nothing below is built yet except step 0.
+Date: 2026-12-03. Status: steps 0 to 7 built on 2026-12-03; the "later" list is not.
 
 Source: a read of https://github.com/backnotprop/plannotator (its `adr/`, `.github/`, `AGENTS.md`, `tests/`). We take the parts that fit a one-person Electron app and leave the rest.
 
@@ -26,7 +26,10 @@ Source: a read of https://github.com/backnotprop/plannotator (its `adr/`, `.gith
 
 Dual MIT/Apache licence, semgrep/trivy/zizmor scanning, Renovate on top of Dependabot, Quint formal models, CODEOWNERS. Each is cost without a matching risk at our size.
 
-## Open questions for you
+## Notes from building it
 
-- Is the repo going public? That decides the "later" list.
-- OK to delete the pnpm files (step 1)?
+- Step 1: the pnpm files are deleted; npm is the only package manager.
+- Step 2: `CLAUDE.md` is a symlink. A Windows checkout without symlink support gets a one-line text file instead; agents there should open `AGENTS.md`.
+- Step 4: `typecheck` passes `--noEmit` to the node config, which `build` still lets emit.
+- Step 5: the first run on GitHub is the real check; the workflow has not run yet. The secret scan reads the whole history, so a test fixture that looks like a key will fail it and need a `.gitleaks.toml` allowlist.
+- Open: is the repo going public? That decides the "later" list.
