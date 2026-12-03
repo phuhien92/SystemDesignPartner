@@ -24,6 +24,10 @@ type ToolbarProps = {
   enableQuestionGen: boolean;
   // Set while something else holds the microphone, such as a live interview.
   startDisabledReason?: string;
+  // Board controls act on the canvas, so they show only while the canvases screen is open.
+  showBoardControls: boolean;
+  // A running interview shows its own timer, pause and end in the interview bar.
+  showRecordingControls: boolean;
 };
 
 export function Toolbar({
@@ -44,6 +48,8 @@ export function Toolbar({
   questionGenStatus,
   enableQuestionGen,
   startDisabledReason,
+  showBoardControls,
+  showRecordingControls,
 }: ToolbarProps) {
   return (
     <div className="toolbar" role="group" aria-label="Canvas controls">
@@ -73,7 +79,7 @@ export function Toolbar({
           <Moon aria-hidden="true" size={13} />
         </Button>
       </div>
-      {enableQuestionGen && !isRecording && (
+      {showBoardControls && enableQuestionGen && !isRecording && (
         <div className="question-gen-group" role="group" aria-label="Question generation">
           <Button
             type="button"
@@ -92,6 +98,7 @@ export function Toolbar({
           </Button>
         </div>
       )}
+      {showBoardControls && showRecordingControls && (
       <div
         className={`recording-control-strip ${isRecording ? "recording" : ""}`}
         role="group"
@@ -165,6 +172,7 @@ export function Toolbar({
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }
