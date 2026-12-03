@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Loader2, MessageCircle, Mic, SendHorizontal, Square, X, MessageCircleX } from "lucide-react";
 import type { ChatbotMessage, ChatbotState } from "../../entities/chatbot";
 import { Button } from "../../shared/components/ui/button";
@@ -17,6 +17,7 @@ type ChatbotPanelProps = {
   liveInterview: LiveInterviewApi;
   usingChatgptPlan: boolean;
   onManageUsage: () => void;
+  canvasEditedAtRef: MutableRefObject<number>;
 };
 
 function MessageBubble({ message }: { message: ChatbotMessage }) {
@@ -58,6 +59,7 @@ export function ChatbotPanel({
   liveInterview,
   usingChatgptPlan,
   onManageUsage,
+  canvasEditedAtRef,
 }: ChatbotPanelProps) {
   const { live } = liveInterview;
   const liveActive = live.status === "live" || live.status === "connecting";
@@ -131,7 +133,7 @@ export function ChatbotPanel({
             <X size={15} />
           </Button>
         </div>
-        <SpeakOverlay liveInterview={liveInterview} question={state.interviewQuestionFull || state.interviewQuestion} />
+        <SpeakOverlay liveInterview={liveInterview} question={state.interviewQuestionFull || state.interviewQuestion} canvasEditedAtRef={canvasEditedAtRef} />
       </>
     );
   }

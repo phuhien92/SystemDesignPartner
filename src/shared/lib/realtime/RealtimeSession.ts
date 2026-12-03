@@ -22,6 +22,13 @@ export type RealtimeCallbacks = {
   onCaptionInterrupted: (itemId: string) => void;
   onInterviewerSpeaking: (speaking: boolean) => void;
   onCandidateSpeaking: (speaking: boolean) => void;
+  // The session sent or queued a turn for a reply, or speech detection reported the end of one: spoken,
+  // pushed or typed. The service may not have accepted it yet.
+  onTurnSubmitted: () => void;
+  // Audio of the reply to the current turn began playing.
+  onReplyStarted: () => void;
+  // The candidate cut off reply audio that was playing.
+  onCutIn: () => void;
   onFirstAudio: (millisAfterTurnEnd: number) => void;
   // A service error after the session is up; the session keeps running.
   onNotice: (message: string) => void;
@@ -87,6 +94,8 @@ export class RealtimeSession {
   pushToTalkStart(): void {
     if (this.state.mode !== "push" || this.pushHeld) return;
     this.cancelPushRelease();
+    if (this.state.playing) this.callbacks.onCutIn();
+    this.markStaleIfReplying();
     this.apply(stopReply(this.state));
     this.send({ type: "input_audio_buffer.clear" });
     this.pushHeld = true;
@@ -103,17 +112,23 @@ export class RealtimeSession {
       this.pushReleaseTimer = null;
       this.applyMicrophone();
       this.turnEndedAt = performance.now();
-      for (const message of releasePushToTalk(this.state, heldMs)) this.send(message);
+      const messages = releasePushToTalk(this.state, heldMs);
+      const delivered = messages.map((message) => this.send(message)).every(Boolean);
+      if (delivered && messages.some((message) => message.type === "response.create")) this.callbacks.onTurnSubmitted();
     }, PUSH_TO_TALK_TAIL_MS);
   }
 
   stopReply(): void {
+    this.markStaleIfReplying();
     this.apply(stopReply(this.state));
   }
 
   sendText(text: string): void {
     this.turnEndedAt = performance.now();
+    const open = this.channel?.readyState === "open";
+    this.markStaleIfReplying();
     this.apply(typedMessage(this.state, text));
+    if (open) this.callbacks.onTurnSubmitted();
     this.callbacks.onCaption({ kind: "caption", role: "user", itemId: `typed-${Date.now()}`, text, final: true });
   }
 
@@ -133,8 +148,18 @@ export class RealtimeSession {
     });
   }
 
-  private send(message: Record<string, unknown>): void {
-    if (this.channel?.readyState === "open") this.channel.send(JSON.stringify(message));
+  // Reply audio of a response the candidate or Stop reply cut off may still start before the next
+  // response_created; it is neither the reply to the new turn nor a spoken cut-in.
+  private staleReply = false;
+
+  private markStaleIfReplying(): void {
+    if (this.state.responseActive || this.state.playing) this.staleReply = true;
+  }
+
+  private send(message: Record<string, unknown>): boolean {
+    if (this.channel?.readyState !== "open") return false;
+    this.channel.send(JSON.stringify(message));
+    return true;
   }
 
   private async connect(): Promise<void> {
@@ -194,10 +219,16 @@ export class RealtimeSession {
   private onMessage(raw: string): void {
     const event = parseServerEvent(raw);
     if (!event || this.closed) return;
-    if (event.type === "speech_started") this.callbacks.onCandidateSpeaking(true);
+    if (event.type === "response_created") this.staleReply = false;
+    if (event.type === "speech_started") {
+      if (this.state.mode === "auto" && this.state.playing) this.callbacks.onCutIn();
+      if (this.state.mode === "auto") this.markStaleIfReplying();
+      this.callbacks.onCandidateSpeaking(true);
+    }
     if (event.type === "speech_stopped") {
       this.turnEndedAt = performance.now();
       this.callbacks.onCandidateSpeaking(false);
+      if (this.state.mode === "auto") this.callbacks.onTurnSubmitted();
     }
     this.apply(handleServerEvent(this.state, event));
   }
@@ -225,6 +256,7 @@ export class RealtimeSession {
       case "playbackStarted":
         if (this.replyAudio) this.replyAudio.muted = false;
         this.callbacks.onInterviewerSpeaking(true);
+        if (!this.staleReply) this.callbacks.onReplyStarted();
         break;
       case "playbackStopped":
         this.callbacks.onInterviewerSpeaking(false);

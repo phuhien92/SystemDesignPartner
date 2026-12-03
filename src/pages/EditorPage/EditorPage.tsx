@@ -1,4 +1,4 @@
-import { Excalidraw } from "@excalidraw/excalidraw";
+import { Excalidraw, hashElementsVersion } from "@excalidraw/excalidraw";
 import logoUrl from "../../../docs/logo.svg";
 import { PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import { createTextElement } from "../../features/canvas";
@@ -151,9 +151,20 @@ export function EditorPage() {
     };
   }, [addToast]);
 
+  // Excalidraw also reports selection and scroll; only a changed element version counts as an edit for the orb.
+  // A ref, so a stroke never re-renders the editor: the orb reads it on its own animation frames.
+  const canvasEditedAtRef = useRef(0);
+  const sceneVersionRef = useRef<number | null>(null);
+  useEffect(() => {
+    sceneVersionRef.current = null;
+  }, [canvas.activeCanvasId]);
+
   const handleSceneChange = useCallback(
     (elements: readonly ExcalidrawElementData[], appState: Record<string, unknown>, files: Record<string, unknown>) => {
       canvas.handleSceneChange(elements, appState, files);
+      const version = hashElementsVersion(elements as Parameters<typeof hashElementsVersion>[0]);
+      if (sceneVersionRef.current !== null && sceneVersionRef.current !== version) canvasEditedAtRef.current = Date.now();
+      sceneVersionRef.current = version;
       recording.recordChange(canvas.sceneRef.current);
     },
     [canvas.handleSceneChange, recording.recordChange],
@@ -338,6 +349,7 @@ export function EditorPage() {
               liveInterview={liveInterview}
               usingChatgptPlan={chatbot.usingChatgptPlan}
               onManageUsage={() => void window.chatgptPlanAPI.openManageUsage()}
+              canvasEditedAtRef={canvasEditedAtRef}
             />
           )}
         </section>

@@ -77,6 +77,10 @@ export class GeminiLiveSession {
   private rejectReady: ((error: Error) => void) | null = null;
   private readonly options: GeminiLiveOptions;
   private readonly callbacks: RealtimeCallbacks;
+  // A typed line cut off a reply: its leftover audio is not the reply to the new line.
+  private staleUntilInterrupt = false;
+  // Audio or words have arrived since the service's last end of turn or interruption.
+  private turnOpen = false;
 
   constructor(options: GeminiLiveOptions, callbacks: RealtimeCallbacks) {
     this.options = options;
@@ -108,6 +112,7 @@ export class GeminiLiveSession {
   pushToTalkStart(): void {
     if (this.mode !== "push" || this.pushHeld) return;
     this.cancelPushRelease();
+    if (this.interviewerSpeaking) this.callbacks.onCutIn();
     this.apply(stopReply(this.state));
     this.pushHeld = true;
     this.pushStartedAt = performance.now();
@@ -122,7 +127,7 @@ export class GeminiLiveSession {
       this.pushReleaseTimer = null;
       if (heldMs >= MIN_PUSH_TO_TALK_MS) {
         this.turnEndedAt = performance.now();
-        this.send(AUDIO_STREAM_END);
+        if (this.send(AUDIO_STREAM_END)) this.callbacks.onTurnSubmitted();
       }
     }, PUSH_TO_TALK_TAIL_MS);
   }
@@ -133,9 +138,15 @@ export class GeminiLiveSession {
 
   sendText(text: string): void {
     this.turnEndedAt = performance.now();
+    // While the service's turn is still open it will interrupt, and packets sent before that notice can still
+    // arrive; they are neither the reply to this line nor a spoken cut-in. After its turn ended it has nothing
+    // to interrupt and sends no notice, so marking would hide the whole reply to this line.
+    // Kept across successive lines: the first one already reset the playback and the caption.
+    this.staleUntilInterrupt =
+      this.staleUntilInterrupt || (this.turnOpen && (this.interviewerSpeaking || this.state.assistantItem !== null));
     // The service interrupts its own reply on a client turn; flush what is already queued here.
     this.apply(cutOffReply(this.state));
-    this.send(userTurnMessage(text));
+    if (this.send(userTurnMessage(text))) this.callbacks.onTurnSubmitted();
     this.callbacks.onCaption({ kind: "caption", role: "user", itemId: `typed-${Date.now()}`, text, final: true });
   }
 
@@ -153,8 +164,10 @@ export class GeminiLiveSession {
     return this.mode === "auto" || this.pushHeld || this.pushReleaseTimer !== null;
   }
 
-  private send(message: Record<string, unknown>): void {
-    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+  private send(message: Record<string, unknown>): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(JSON.stringify(message));
+    return true;
   }
 
   private async connect(): Promise<void> {
@@ -236,6 +249,16 @@ export class GeminiLiveSession {
         this.reconnects = 0;
         this.callbacks.onNotice("");
       }
+      // The service interrupts when the candidate speaks over audio that is playing. After a typed line sent
+      // during an open turn the notice answers that line, not speech, and packets sent before it may still
+      // arrive and play, so staleUntilInterrupt keeps both out of the spoken cut-in and the reply cue.
+      if (event.type === "interrupted" && this.interviewerSpeaking && !this.staleUntilInterrupt) this.callbacks.onCutIn();
+      if (event.type === "interrupted" || event.type === "turn_complete") {
+        this.staleUntilInterrupt = false;
+        this.turnOpen = false;
+      } else if (event.type === "audio" || event.type === "output_text") {
+        this.turnOpen = true;
+      }
       this.apply(handleGeminiEvent(this.state, event));
     }
   }
@@ -262,7 +285,10 @@ export class GeminiLiveSession {
         break;
       case "candidateSpeaking":
         this.callbacks.onCandidateSpeaking(effect.speaking);
-        if (!effect.speaking) this.turnEndedAt = performance.now();
+        if (!effect.speaking) {
+          this.turnEndedAt = performance.now();
+          if (this.mode === "auto") this.callbacks.onTurnSubmitted();
+        }
         break;
       case "markInterrupted":
         this.callbacks.onCaptionInterrupted(effect.itemId);
@@ -301,6 +327,7 @@ export class GeminiLiveSession {
     this.nextPlayAt = startAt + buffer.duration;
     this.playing.add(source);
     this.setInterviewerSpeaking(true);
+    if (!this.staleUntilInterrupt) this.callbacks.onReplyStarted();
     source.onended = () => {
       this.playing.delete(source);
       if (this.playing.size === 0) this.setInterviewerSpeaking(false);

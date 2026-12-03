@@ -5,7 +5,17 @@ import {
 } from "../../features/chatbot/api/buildLiveInterviewerPrompt";
 import { GeminiLiveSession } from "../../shared/lib/geminiLive/GeminiLiveSession";
 import { RealtimeSession, type CaptionEffect, type RealtimeCallbacks } from "../../shared/lib/realtime/RealtimeSession";
-import { estimateAudioCostUsd, lifetimeAction, type TurnMode } from "../../shared/lib/realtime/realtimeProtocol";
+import {
+  awaitingSinceAtDeadline,
+  awaitingTimeoutMs,
+  waitStep,
+  type AwaitingEvent,
+} from "../../shared/lib/orb/orbState";
+import {
+  estimateAudioCostUsd,
+  lifetimeAction,
+  type TurnMode,
+} from "../../shared/lib/realtime/realtimeProtocol";
 
 export type LiveCaption = {
   id: string;
@@ -25,6 +35,13 @@ export type LiveInterviewState = {
   pushHeld: boolean;
   interviewerSpeaking: boolean;
   candidateSpeaking: boolean;
+  // When a turn (spoken, pushed, typed, or the opening) was sent or queued and began waiting for reply audio;
+  // null when no reply is pending. The service may not have accepted the turn. The orb shows Thinking meanwhile.
+  awaitingReplySince: number | null;
+  // The reply to the current turn has begun; see waitStep.
+  replyStarted: boolean;
+  // When the interviewer was last cut off, for the orb's startle.
+  cutInAt: number;
   captions: LiveCaption[];
   estimatedCostUsd: number;
   notice?: string;
@@ -39,6 +56,9 @@ const idleState: LiveInterviewState = {
   pushHeld: false,
   interviewerSpeaking: false,
   candidateSpeaking: false,
+  awaitingReplySince: null,
+  replyStarted: false,
+  cutInAt: 0,
   captions: [],
   estimatedCostUsd: 0,
 };
@@ -51,6 +71,17 @@ type Options = {
   geminiKeySet: boolean;
   model: string; question: string; scope: string; recordingWithAudio: boolean; chatMicActive: boolean;
 };
+
+function waitAfter(
+  prev: LiveInterviewState,
+  event: AwaitingEvent,
+): Pick<LiveInterviewState, "awaitingReplySince" | "replyStarted"> {
+  const next = waitStep({ since: prev.awaitingReplySince, replyStarted: prev.replyStarted }, event, Date.now(), {
+    live: prev.status === "live",
+    muted: prev.muted,
+  });
+  return { awaitingReplySince: next.since, replyStarted: next.replyStarted };
+}
 
 function mergeCaption(captions: LiveCaption[], effect: CaptionEffect): LiveCaption[] {
   const index = captions.findIndex((c) => c.id === effect.itemId && c.role === effect.role);
@@ -139,6 +170,7 @@ export function useLiveInterview({
       ...prev,
       candidateSpeaking: who === "candidate" ? speaking : prev.candidateSpeaking,
       interviewerSpeaking: who === "interviewer" ? speaking : prev.interviewerSpeaking,
+      ...(who === "candidate" && speaking ? waitAfter(prev, "turn-began") : {}),
       estimatedCostUsd: estimateAudioCostUsd(candidateMsRef.current, interviewerMsRef.current),
     }));
   }, []);
@@ -165,6 +197,12 @@ export function useLiveInterview({
             c.id === itemId && c.role === "assistant" ? { ...c, final: true, interrupted: true } : c,
           ),
         })),
+      onTurnSubmitted: () =>
+        setLive((prev) => ({ ...prev, ...waitAfter(prev, "turn-submitted") })),
+      // Gemini reports every audio packet; only the first of a reply changes anything.
+      onReplyStarted: () =>
+        setLive((prev) => (prev.replyStarted && prev.awaitingReplySince === null ? prev : { ...prev, ...waitAfter(prev, "reply-started") })),
+      onCutIn: () => setLive((prev) => ({ ...prev, cutInAt: Date.now() })),
       onInterviewerSpeaking: (speaking) => trackSpeaking("interviewer", speaking),
       onCandidateSpeaking: (speaking) => trackSpeaking("candidate", speaking),
       onFirstAudio: (ms) => console.info(`[live] first audio ${ms} ms after the turn ended`),
@@ -177,6 +215,7 @@ export function useLiveInterview({
           mode: prev.mode,
           captions: prev.captions,
           estimatedCostUsd: prev.estimatedCostUsd,
+          ...waitAfter(prev, "ended"),
           error,
         }));
       },
@@ -194,7 +233,7 @@ export function useLiveInterview({
           );
     sessionRef.current = session;
     session.start().then(
-      () => setLive((prev) => (sessionRef.current === session ? { ...prev, status: "live" } : prev)),
+      () => setLive((prev) => (sessionRef.current === session ? { ...prev, status: "live", ...waitAfter({ ...prev, status: "live" }, "went-live") } : prev)),
       () => undefined, // onClosed already reported the failure
     );
   }, [provider, model, question, startBlockedReason, patch, trackSpeaking]);
@@ -227,11 +266,22 @@ export function useLiveInterview({
     return () => clearInterval(timer);
   }, [live.status, patch]);
 
+  // Reply audio that never starts must not leave the orb thinking. Each wait has its own deadline.
+  const awaitingSince = live.awaitingReplySince;
+  useEffect(() => {
+    if (awaitingSince === null) return;
+    const timer = setTimeout(
+      () => setLive((prev) => ({ ...prev, awaitingReplySince: awaitingSinceAtDeadline(prev.awaitingReplySince, awaitingSince) })),
+      awaitingTimeoutMs(awaitingSince, Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [awaitingSince]);
+
   const toggleMute = useCallback(() => {
     setLive((prev) => {
       const muted = !prev.muted;
       sessionRef.current?.setMuted(muted);
-      return { ...prev, muted };
+      return { ...prev, muted, ...(muted ? waitAfter(prev, "muted") : {}) };
     });
   }, []);
 
@@ -247,19 +297,26 @@ export function useLiveInterview({
   const pushToTalkStart = useCallback(() => {
     lastActivityRef.current = Date.now();
     sessionRef.current?.pushToTalkStart();
-    patch({ pushHeld: true });
-  }, [patch]);
+    setLive((prev) => ({ ...prev, pushHeld: true, ...waitAfter(prev, "turn-began") }));
+  }, []);
 
   const pushToTalkEnd = useCallback(() => {
     sessionRef.current?.pushToTalkEnd();
     patch({ pushHeld: false });
   }, [patch]);
 
-  const stopReply = useCallback(() => sessionRef.current?.stopReply(), []);
-  const sendText = useCallback((text: string) => {
-    lastActivityRef.current = Date.now();
-    sessionRef.current?.sendText(text);
+  const stopReply = useCallback(() => {
+    sessionRef.current?.stopReply();
+    setLive((prev) => ({ ...prev, ...waitAfter(prev, "reply-stopped") }));
   }, []);
+  const sendText = useCallback(
+    (text: string) => {
+      lastActivityRef.current = Date.now();
+      setLive((prev) => ({ ...prev, ...waitAfter(prev, "turn-began") }));
+      sessionRef.current?.sendText(text);
+    },
+    [],
+  );
 
   useEffect(() => () => sessionRef.current?.end(), []);
 
