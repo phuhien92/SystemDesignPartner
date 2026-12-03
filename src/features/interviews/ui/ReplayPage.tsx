@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Pause, Play } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { ArrowLeft, GraduationCap, Pause, Play } from "lucide-react";
 import { exportToCanvas, restoreElements } from "@excalidraw/excalidraw";
 import type { RecordingSession } from "../../../entities/recording/model/types";
 import { Button } from "../../../shared/components/ui/button";
@@ -10,6 +10,10 @@ type ReplayPageProps = {
   session: RecordingSession;
   startAtMs: number;
   onBack: () => void;
+  /** Absent while the tutor panel is open; the panel has its own close. */
+  onOpenTutor?: () => void;
+  /** Where the replay stands, for a question asked from here. A ref, so playback never re-renders the page around it. */
+  positionRef?: MutableRefObject<number | undefined>;
 };
 
 const TICK_MS = 100;
@@ -47,7 +51,7 @@ function useBoardImage(session: RecordingSession, atMs: number): string | null {
   return url;
 }
 
-export function ReplayPage({ session, startAtMs, onBack }: ReplayPageProps) {
+export function ReplayPage({ session, startAtMs, onBack, onOpenTutor, positionRef }: ReplayPageProps) {
   const duration = replayDurationMs(session);
   const [atMs, setAtMs] = useState(() => clampReplayMs(session, startAtMs));
   const [playing, setPlaying] = useState(false);
@@ -61,6 +65,17 @@ export function ReplayPage({ session, startAtMs, onBack }: ReplayPageProps) {
     setAtMs(clampReplayMs(session, startAtMs));
     setPlaying(false);
   }, [session, startAtMs]);
+
+  useEffect(() => {
+    if (positionRef) positionRef.current = atMs;
+  }, [positionRef, atMs]);
+
+  useEffect(() => {
+    if (!positionRef) return;
+    return () => {
+      positionRef.current = undefined;
+    };
+  }, [positionRef]);
 
   useEffect(() => {
     if (!playing) return;
@@ -103,6 +118,11 @@ export function ReplayPage({ session, startAtMs, onBack }: ReplayPageProps) {
             <h1 className="practice-title">{title}</h1>
             <p className="practice-meta">Replay · the clock leaves out paused time</p>
           </div>
+          {onOpenTutor && (
+            <Button type="button" variant="outline" size="sm" className="tutor-toggle" onClick={onOpenTutor}>
+              <GraduationCap size={14} aria-hidden="true" /> Tutor
+            </Button>
+          )}
         </header>
 
         <div className="replay-body">

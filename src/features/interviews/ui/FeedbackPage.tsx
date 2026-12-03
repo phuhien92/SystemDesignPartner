@@ -1,4 +1,4 @@
-import { ArrowLeft, Loader2, Play } from "lucide-react";
+import { ArrowLeft, GraduationCap, Loader2, Play } from "lucide-react";
 import {
   HIRE_DECISIONS,
   HIRE_DECISION_LABELS,
@@ -20,6 +20,8 @@ type FeedbackPageProps = {
   onBack: () => void;
   onTryAgain: () => void;
   onOpenReplay: (atMs: number) => void;
+  /** Absent while the tutor panel is open; the panel has its own close. */
+  onOpenTutor?: () => void;
 };
 
 function Moments({ moments, onOpenReplay }: { moments: FeedbackMoment[]; onOpenReplay?: (atMs: number) => void }) {
@@ -208,7 +210,7 @@ function Body({ report, session, onOpenReplay }: { report: JudgeReport; session?
   );
 }
 
-export function FeedbackPage({ view, onBack, onTryAgain, onOpenReplay }: FeedbackPageProps) {
+export function FeedbackPage({ view, onBack, onTryAgain, onOpenReplay, onOpenTutor }: FeedbackPageProps) {
   const meta = view.session?.interview;
   const canReplay = view.session?.kind === "interview";
   return (
@@ -230,10 +232,19 @@ export function FeedbackPage({ view, onBack, onTryAgain, onOpenReplay }: Feedbac
               </p>
             )}
           </div>
-          {canReplay && (
-            <Button type="button" variant="outline" size="sm" onClick={() => onOpenReplay(0)}>
-              <Play size={14} aria-hidden="true" /> Watch replay
-            </Button>
+          {(canReplay || onOpenTutor) && (
+            <div className="practice-actions">
+              {canReplay && (
+                <Button type="button" variant="outline" size="sm" onClick={() => onOpenReplay(0)}>
+                  <Play size={14} aria-hidden="true" /> Watch replay
+                </Button>
+              )}
+              {onOpenTutor && (
+                <Button type="button" variant="outline" size="sm" className="tutor-toggle" onClick={onOpenTutor}>
+                  <GraduationCap size={14} aria-hidden="true" /> Tutor
+                </Button>
+              )}
+            </div>
           )}
         </header>
 

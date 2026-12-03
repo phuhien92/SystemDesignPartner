@@ -2014,7 +2014,8 @@ button {
   .judge-score-block,
   .header-snapshot-thumbnail,
   .canvas-row,
-  .recording-row {
+  .recording-row,
+  .tutor-status .spin {
     animation: none !important;
     transition: none !important;
   }
@@ -3100,6 +3101,7 @@ button {
 
 /* Practice dashboard, interview bar and feedback page. Rules: .unslop-anything/design-system.md. */
 .app-shell {
+  --tutor-width: 384px;
   position: relative;
 }
 
@@ -3107,7 +3109,8 @@ button {
   grid-template-rows: 52px auto minmax(0, 1fr);
 }
 
-.practice-layer {
+.practice-layer,
+.tutor-panel {
   /* The one place these screens read a palette: Keen's semantic roles, themed in ink above. */
   --practice-surface: var(--keen-color-semantic-surface-raised);
   --practice-surface-subtle: hsl(var(--muted));
@@ -3117,7 +3120,9 @@ button {
   --practice-accent: var(--keen-color-semantic-action);
   --practice-on-accent: var(--keen-color-semantic-text-on-action);
   --practice-danger: var(--keen-color-semantic-danger);
+}
 
+.practice-layer {
   position: absolute;
   inset: 52px 0 0;
   z-index: 30;
@@ -3128,6 +3133,197 @@ button {
 
 .app-shell.has-interview-bar .practice-layer {
   top: 97px;
+}
+
+/* The tutor docks beside the feedback page or the replay, which narrow to make room rather than sit under it. */
+.practice-layer.has-tutor {
+  right: var(--tutor-width);
+}
+
+.tutor-panel {
+  position: absolute;
+  top: 52px;
+  right: 0;
+  bottom: 0;
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  width: var(--tutor-width);
+  border-left: 1px solid var(--practice-border);
+  background: var(--practice-surface);
+  color: var(--practice-text);
+  /* The panel is the raised surface, which in the dark theme is the same grey as --practice-surface-subtle. */
+  --tutor-box: hsl(var(--accent));
+}
+
+.app-shell.has-interview-bar .tutor-panel {
+  top: 97px;
+}
+
+.tutor-panel.is-expanded {
+  left: 0;
+  width: auto;
+  border-left: 0;
+}
+
+.tutor-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 48px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--practice-border);
+}
+
+.tutor-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tutor-header-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.tutor-header-actions .ui-button--size-icon {
+  width: 32px;
+  height: 32px;
+  color: var(--practice-text-muted);
+}
+
+.tutor-messages {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 16px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Expanded, the conversation keeps a readable line length in the middle of the window. */
+.tutor-panel.is-expanded .tutor-messages,
+.tutor-panel.is-expanded .tutor-blocked,
+.tutor-panel.is-expanded .tutor-composer {
+  padding-inline: max(16px, calc((100% - 720px) / 2));
+}
+
+.tutor-greeting {
+  padding: 16px;
+  border-radius: 6px;
+  background: var(--tutor-box);
+}
+
+.tutor-greeting p,
+.tutor-greeting ul {
+  margin: 0 0 8px;
+}
+
+.tutor-greeting p:last-child {
+  margin-bottom: 0;
+}
+
+.tutor-greeting ul {
+  padding-left: 20px;
+}
+
+.tutor-greeting-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tutor-message {
+  display: grid;
+  gap: 4px;
+}
+
+.tutor-message--user {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--tutor-box);
+}
+
+.tutor-message-who {
+  color: var(--practice-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tutor-message-at {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.tutor-message-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tutor-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--practice-text-muted);
+  font-size: 12px;
+}
+
+/* --practice-danger is white in the light theme (it is the text colour for a red surface), so error text picks the
+   red that reads on each theme's panel. */
+.tutor-error {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  color: hsl(var(--destructive-foreground));
+  font-size: 12px;
+}
+
+:root[data-theme="light"] .tutor-error {
+  color: hsl(var(--destructive));
+}
+
+.tutor-error p,
+.tutor-blocked p {
+  margin: 0;
+}
+
+.tutor-blocked {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--practice-border);
+  font-size: 12px;
+}
+
+.tutor-composer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--practice-border);
+}
+
+.tutor-composer .ui-input {
+  flex: 1 1 auto;
+  height: 36px;
+  font-size: 13px;
+}
+
+.tutor-send.ui-button--default {
+  background: var(--practice-accent);
+  color: var(--practice-on-accent);
 }
 
 .capture-strip {
@@ -3347,7 +3543,7 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
+  margin: 8px 0 12px;
 }
 
 .practice-fieldset {

@@ -1,4 +1,4 @@
-# 0006. Score interviews with a voted yes/no checklist, not a model's free scores
+# 0007. Score interviews with a voted yes/no checklist, not a model's free scores
 
 Date: 2026-12-03
 

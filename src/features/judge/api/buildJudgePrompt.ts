@@ -302,6 +302,8 @@ Respond with valid JSON and nothing else, one entry for every check id above:
   ]
 }`;
 
+const ASK = "\n\nBased on the above, provide your evaluation in the required JSON format.";
+
 export function buildJudgePrompt(session: RecordingSession): ChatMessage[] {
   if (session.interview) return buildChecklistPrompt(session);
 
@@ -334,11 +336,12 @@ ${OLD_FORMAT}`;
 
   return [
     { role: "system", content: systemMessage },
-    { role: "user", content: sessionMessage(session, false) },
+    { role: "user", content: `${buildInterviewRecord(session, false)}${ASK}` },
   ];
 }
 
-function sessionMessage(session: RecordingSession, withLevel: boolean): string {
+/** The session as the Judge reads it: question, level, transcript, drawing timeline and final scene. The tutor reads the same record. */
+export function buildInterviewRecord(session: RecordingSession, withLevel = true): string {
   const durationMin = Math.floor(session.durationMs / 60000);
   const durationSec = Math.floor((session.durationMs % 60000) / 1000);
   const durationStr = `${durationMin}m ${durationSec}s`;
@@ -363,16 +366,13 @@ ${buildEventTimeline(session)}
 
 ## ${session.interview ? "Final Board" : "Final Scene"}
 
-${session.interview ? buildBoardSummary(session) : buildFinalSceneSummary(session)}
-
-Based on the above, provide your evaluation in the required JSON format.`;
-
+${session.interview ? buildBoardSummary(session) : buildFinalSceneSummary(session)}`;
 }
 
 function buildChecklistPrompt(session: RecordingSession): ChatMessage[] {
   return [
     { role: "system", content: CHECKLIST_SYSTEM },
-    { role: "user", content: sessionMessage(session, false) },
+    { role: "user", content: `${buildInterviewRecord(session, false)}${ASK}` },
   ];
 }
 
@@ -405,7 +405,8 @@ Respond in valid JSON matching this schema (and nothing else):
   ]
 }
 summary says in a few sentences what decided the hire call. takeaways are the two or three things that mattered most. In doDifferently, "example" is the exact thing to say or draw next time and "drill" is a short exercise to practice it. Base doDifferently on checks that were not seen and keepDoing on checks that were.`;
-  const user = `${sessionMessage(session, true)}
+  const user = `${buildInterviewRecord(session, true)}
+
 ## Checklist Result
 
 Hire call for ${level}: ${scored.decision} (${scored.confidence} confidence). Overall ${scored.overallScore}/5.\nWhy: ${scored.reason}
