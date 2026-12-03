@@ -87,9 +87,14 @@ describe("a connection that drops", () => {
 
     await harness.serverOpenai({ type: "session.updated" });
     expect(harness.net.channels[1].sent.filter((m) => m.type === "conversation.item.create")).toEqual([]);
-    expect(responseCreates(harness.net.channels[1].sent)).toEqual([
-      { type: "response.create", response: { instructions: LIVE_RESUME_INSTRUCTION } },
-    ]);
+    // The request's own instructions may stand in for the session's, so they must hold the role, the
+    // question and the conversation as well as the guidance to carry on.
+    const [resume] = responseCreates(harness.net.channels[1].sent) as { response: { instructions: string } }[];
+    expect(responseCreates(harness.net.channels[1].sent)).toHaveLength(1);
+    expect(resume.response.instructions).toContain("interviewer");
+    expect(resume.response.instructions).toContain("question");
+    expect(resume.response.instructions).toContain("Interviewer: Design a URL shortener.\nCandidate: How many links a day?");
+    expect(resume.response.instructions.endsWith(LIVE_RESUME_INSTRUCTION)).toBe(true);
     expect(harness.hook().live.notice).toBe("");
     expect(harness.hook().live.captions.map((c) => c.text)).toEqual(["Design a URL shortener.", "How many links a day?"]);
   });

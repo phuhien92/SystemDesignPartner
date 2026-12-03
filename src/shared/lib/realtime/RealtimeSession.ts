@@ -202,7 +202,7 @@ export class RealtimeSession {
     await this.openConnection();
   }
 
-  // One connection to the service. It must report session.updated within START_TIMEOUT_MS or it is replaced.
+  // One connection to the service. It must report session.updated within START_TIMEOUT_MS or the session ends.
   private async openConnection(): Promise<void> {
     const attempt = ++this.attempt;
     const current = () => !this.closed && attempt === this.attempt;
@@ -347,7 +347,10 @@ export class RealtimeSession {
         this.turnEndedAt = performance.now();
         if (this.reconnects > 0) this.callbacks.onNotice("");
         if (this.reconnects > 0 && this.history.some((turn) => turn.text.trim() !== "")) {
-          this.send({ type: "response.create", response: { instructions: this.options.resumeInstruction } });
+          // Instructions on a single request may stand in for the session's, so this one repeats the interviewer's
+          // role, the question and the interview so far beside the guidance to carry on.
+          const instructions = `${buildResumeInstructions(this.options.instructions, this.history)}\n\n${this.options.resumeInstruction}`;
+          this.send({ type: "response.create", response: { instructions } });
         } else {
           this.send({ type: "response.create", response: { instructions: this.options.openingInstruction } });
         }
