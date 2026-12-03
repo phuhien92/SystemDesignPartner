@@ -144,6 +144,22 @@ Open any past recording from the sidebar to review your performance in detail:
 
 ---
 
+## How It Works
+
+```
+Start a practice ──> draw on the canvas and talk with the interviewer (typed or Speak)
+        │
+End interview ──> saved: the drawing timeline, the transcript and the time
+        │
+Judge ──> 40 yes/no checks, three scoring runs, two of three must agree ──> 8 scores ──> hire call
+        │
+Feedback ──> replay the board and transcript, or ask the Tutor
+```
+
+Model calls use the keys you enter in Settings, and recordings are kept on your computer.
+
+---
+
 ## Quick Start
 
 ### Prerequisites
@@ -218,6 +234,13 @@ Every interview is listed on the dashboard. Open one to read its hire call, scor
 
 ---
 
+## Privacy & Keys
+
+- **API keys** are entered in Settings. The OpenAI key is kept in your operating system's secure storage, not in the settings file.
+- **ChatGPT plan sign-in** tokens stay in the main process and in a file only you can read. **Sign out** revokes them.
+- **What leaves your computer:** the interview transcript and board go to your Judge model when you end an interview; audio goes to Gemini for transcription, and Speak audio goes to the voice provider you chose. Question text is left out of what the Judge sees.
+- **What stays local:** recordings and interview records are saved as files on your computer. Tutor conversations are kept in memory only and are gone when you close the app.
+
 ## Configuration
 
 All settings are accessible from the **Settings** dialog:
@@ -266,6 +289,9 @@ Toggle any feature on/off based on your needs.
 ```bash
 pnpm run dev          # Dev server + Electron
 pnpm run build        # TypeScript compile + Vite production build
+pnpm run typecheck    # Type-check the renderer and Electron code
+pnpm test             # Unit tests, plus the ChatGPT plan and Speak timing suites
+pnpm run judge:consistency  # Optional: runs the judge on reference interviews with your key; --dry-run needs none
 pnpm run dist:mac     # macOS → release/*.dmg + .zip
 pnpm run dist:linux   # Linux → release/*.AppImage + .tar.xz
 pnpm run dist:win     # Windows → release/*.exe (NSIS installer + portable)
