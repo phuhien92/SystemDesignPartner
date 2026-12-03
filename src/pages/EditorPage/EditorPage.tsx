@@ -32,6 +32,7 @@ import type { RecordingSession, RecordingSummary } from "../../features/recorder
 import { useSettings } from "../../app/providers/SettingsProvider";
 import { useToast } from "../../app/providers/ToastProvider";
 import type { ChatbotState } from "../../entities/chatbot";
+import { QUESTION_ELEMENT_ID } from "../../entities/interview";
 import { useRecordingProcess } from "../../processes/recording";
 import { useCanvasProcess } from "../../processes/canvas";
 import { useChatbotProcess, useLiveInterview } from "../../processes/chatbot";
@@ -138,7 +139,7 @@ export function EditorPage() {
     api.updateScene({ elements: [...api.getSceneElements(), draft], captureUpdate: CaptureUpdateAction.NEVER });
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     await document.fonts.ready;
-    const measured = createTextElement({ text, x: 100, y: 60, fontSize: 28, theme: canvas.activeTheme });
+    const measured = { ...createTextElement({ text, x: 100, y: 60, fontSize: 28, theme: canvas.activeTheme }), id: QUESTION_ELEMENT_ID };
     api.updateScene({
       elements: [...api.getSceneElements().filter((el) => el.id !== draft.id), measured],
       captureUpdate: CaptureUpdateAction.NEVER,

@@ -1,3 +1,6 @@
+/** The id the app gives the question it puts on the board, so a saved board can tell it from the candidate's own text. */
+export const QUESTION_ELEMENT_ID = "interview-question";
+
 export const INTERVIEW_LEVELS = ["Junior", "Mid-level", "Senior", "Staff"] as const;
 export type InterviewLevel = (typeof INTERVIEW_LEVELS)[number];
 

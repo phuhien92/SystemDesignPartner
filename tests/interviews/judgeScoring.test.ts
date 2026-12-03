@@ -15,6 +15,7 @@ import {
   type Dimension,
 } from "../../src/features/interviews/model/checklist";
 import { assertDisplayableFeedback, parseInterviewFeedback, RUBRIC_DIMENSIONS } from "../../src/features/interviews/model/feedback";
+import { QUESTION_ELEMENT_ID } from "../../src/entities/interview";
 import { REFERENCES } from "./reference";
 import { firstSaid, scriptedModel, writeup } from "./reference/scripted";
 
@@ -189,6 +190,52 @@ describe("the board as a connection list", () => {
     const timeline = buildJudgePrompt(session)[1].content.split("## Event Timeline")[1];
     expect(timeline).toContain("Rate limiter service notes v2");
     expect(timeline).not.toContain("(the question)");
+  });
+
+  /** Records scene after scene through the real Recorder; a step with `paused` is drawn while recording is paused. */
+  async function recordSteps(question: string, steps: { elements: object[]; paused?: boolean }[]): Promise<RecordingSession> {
+    let saved: RecordingSession | undefined;
+    vi.stubGlobal("window", { recordingAPI: { save: async (_c: string, s: RecordingSession) => (saved = s) } });
+    const recorder = new Recorder();
+    const scene = (elements: object[]) => ({ elements: elements as never, appState: { theme: "light" } });
+    await recorder.start("c1", "Board", scene(steps[0].elements), false, question, { questionTitle: "Store", question, level: "Senior", mode: "typed" });
+    for (const step of steps.slice(1)) {
+      if (step.paused) recorder.pause();
+      recorder.recordChange(scene(step.elements));
+      if (step.paused) recorder.resume();
+    }
+    await recorder.stop(scene(steps[steps.length - 1].elements));
+    return saved!;
+  }
+
+  it.each([
+    ["the app's question id", QUESTION_ELEMENT_ID],
+    ["a recording from before the question had its own id", "q"],
+  ])("keeps the question's original words out of the evidence after the candidate edits and then deletes it, with %s", async (_label, id) => {
+    const question = "Design an online store that sells to ten million shoppers a day.";
+    const asked = { id, type: "text", x: 100, y: 60, text: question, version: 1, isDeleted: false };
+    const session = await recordSteps(question, [
+      { elements: [asked] },
+      { elements: [{ ...asked, text: `${question} Use a CDN`, version: 2 }] },
+      { elements: [] },
+    ]);
+    expect(session.events.some((e) => e.action === "text_edited" && e.summary.includes("ten million"))).toBe(true);
+    const timeline = buildJudgePrompt(session)[1].content.split("## Event Timeline")[1];
+    expect(timeline).not.toContain("ten million");
+    expect(timeline).toContain("(the question) Use a CDN");
+    expect(candidateEvidence(session).some((l) => l.text.includes("ten million"))).toBe(false);
+  });
+
+  it("keeps a candidate note that starts with the question's words when it was drawn while recording was paused", async () => {
+    const asked = { id: QUESTION_ELEMENT_ID, type: "text", x: 100, y: 60, text: "Rate limiter", version: 1, isDeleted: false };
+    const note = { id: "m", type: "text", x: 500, y: 400, text: "Rate limiter service notes", version: 1, isDeleted: false };
+    const session = await recordSteps("Rate limiter", [{ elements: [asked] }, { elements: [asked, note], paused: true }]);
+    // Paused recording writes no creation event for the note, so only the question's own id marks the question.
+    expect(session.events.some((e) => e.elementId === "m")).toBe(false);
+    const board = buildBoardSummary(session);
+    expect(board).toContain('N1 "Rate limiter service notes"');
+    expect(board).not.toContain("(the question)");
+    expect(candidateEvidence(session).some((l) => l.text.includes("Rate limiter service notes"))).toBe(true);
   });
 
   it("skips deleted shapes and keeps loose notes", () => {

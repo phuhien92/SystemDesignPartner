@@ -1,6 +1,7 @@
 import type { ChatMessage } from "../../../shared/lib/ai/chatCompletion";
 import type { InteractionEvent, RecordingSession } from "../../../entities/recording";
 import { CHECKLIST, type EvidenceLine, type Scored } from "../../interviews/model/checklist";
+import { QUESTION_ELEMENT_ID } from "../../../entities/interview";
 import { RUBRIC_DIMENSIONS } from "../../interviews/model/feedback";
 import { audioOnlySegments, formatClock as formatClockMs, transcriptToText } from "../../interviews/model/transcript";
 
@@ -21,17 +22,25 @@ const QUESTION_MARK = "(the question)";
 const oneSpace = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /**
- * The ids of the text the app put on the board as the question: free text already there when recording began (the
- * candidate's own notes all have a creation event) that starts with the question. Only these are redacted, so a
- * candidate's "Rate limiter service" box survives a question titled "Rate limiter".
+ * The ids of the text the app put on the board as the question. Only these are redacted, so a candidate's "Rate
+ * limiter service" box survives a question titled "Rate limiter". The app gives the question a fixed id. A recording
+ * from before that has none, so the question is the free text that was there when recording began (no creation event)
+ * and starts with the question, on the final board or in the history of an edit, which survives the element's deletion.
  */
 function questionIds(session: RecordingSession): Set<string> {
+  const ids = new Set([QUESTION_ELEMENT_ID]);
   const question = oneSpace(session.question ?? "");
+  const known = session.finalScene.elements.some((el) => el.id === QUESTION_ELEMENT_ID) || session.events.some((e) => e.elementId === QUESTION_ELEMENT_ID);
+  if (known || !question) return ids;
   const created = new Set(session.events.filter((e) => e.action === "element_created").map((e) => e.elementId));
-  const ids = session.finalScene.elements
-    .filter((el) => question && el.type === "text" && !el.containerId && el.text && !created.has(el.id) && oneSpace(String(el.text)).startsWith(question))
-    .map((el) => el.id);
-  return new Set(ids);
+  for (const el of session.finalScene.elements) {
+    if (el.type === "text" && !el.containerId && el.text && !created.has(el.id) && oneSpace(String(el.text)).startsWith(question)) ids.add(el.id);
+  }
+  for (const e of session.events) {
+    const from = e.action === "text_edited" ? /^Edited text from "([\s\S]*?)" to "/.exec(e.summary)?.[1] : undefined;
+    if (e.elementId && from !== undefined && !created.has(e.elementId) && oneSpace(from).startsWith(question)) ids.add(e.elementId);
+  }
+  return ids;
 }
 
 /**
