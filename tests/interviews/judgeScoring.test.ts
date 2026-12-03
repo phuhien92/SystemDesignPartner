@@ -45,12 +45,12 @@ describe("the board as a connection list", () => {
   ];
 
   /** Records the board through the real Recorder, as the app saves it. */
-  async function recordBoard(elements: object[]): Promise<RecordingSession> {
+  async function recordBoard(elements: object[], initial: object[] = []): Promise<RecordingSession> {
     let saved: RecordingSession | undefined;
     vi.stubGlobal("window", { recordingAPI: { save: async (_c: string, s: RecordingSession) => (saved = s) } });
     const recorder = new Recorder();
     const scene = () => ({ elements: elements as never, appState: { theme: "light" } });
-    await recorder.start("c1", "Board", { elements: [], appState: {} }, false, "Design an online store.", { questionTitle: "Store", question: "Design an online store.", level: "Senior", mode: "typed" });
+    await recorder.start("c1", "Board", { elements: initial as never, appState: {} }, false, "Design an online store.", { questionTitle: "Store", question: "Design an online store.", level: "Senior", mode: "typed" });
     recorder.recordChange(scene());
     await recorder.stop(scene());
     return saved!;
@@ -121,12 +121,47 @@ describe("the board as a connection list", () => {
       expect(prompt).toContain(words);
       expect(evidence.some((l) => l.text.includes(words))).toBe(true);
     }
+    // The note recorded at 31:00 sits under the 30:00-35:00 span, so its own time is printed beside it.
+    expect(prompt).toContain('[31:00] Edited text from "" to "late cache note"');
+    const cited = parseRunAnswer(
+      { checks: CHECKLIST.map((c) => ({ id: c.id, met: c.id === "sc-cache", quote: c.id === "sc-cache" ? "late cache note" : "", at: "31:00", hinted: false })) },
+      evidence,
+    ).find((c) => c.id === "sc-cache");
+    expect(cited).toMatchObject({ met: true, atMs: 31 * 60_000 });
     // Editing the question records its original wording; that wording is gone from the prompt and cannot be quoted.
     const afterQuestion = prompt.split("## Event Timeline")[1];
     expect(afterQuestion).not.toContain(question);
     expect(afterQuestion).toContain("(the question) Plus notes");
     expect(evidence.some((l) => l.text.includes(question))).toBe(false);
     expect(evidence.some((l) => l.text.includes("Plus notes"))).toBe(true);
+  });
+
+  it("keeps a wrapped question out of the board and the timeline after the candidate edits it, and keeps what they added", async () => {
+    const question = "Design an online store that sells to ten million shoppers a day.";
+    const wrapped = "Design an online store that sells to\nten million shoppers a day.";
+    const asked = { id: "q", type: "text", x: 100, y: 60, text: wrapped, originalText: question, version: 1, isDeleted: false };
+    const session = await (async () => {
+      let saved: RecordingSession | undefined;
+      vi.stubGlobal("window", { recordingAPI: { save: async (_c: string, s: RecordingSession) => (saved = s) } });
+      const recorder = new Recorder();
+      const scene = (elements: object[]) => ({ elements: elements as never, appState: { theme: "light" } });
+      await recorder.start("c1", "Board", scene([asked]), false, question, { questionTitle: "Store", question, level: "Senior", mode: "typed" });
+      const edited = { ...asked, text: `${wrapped}\nUse a CDN for images`, version: 2 };
+      recorder.recordChange(scene([edited]));
+      await recorder.stop(scene([edited]));
+      return saved!;
+    })();
+    expect(session.events.some((e) => e.action === "text_edited" && e.summary.includes("sells to\nten million"))).toBe(true);
+    const prompt = buildJudgePrompt(session)[1].content;
+    const evidence = candidateEvidence(session);
+    const afterQuestion = prompt.split("## Event Timeline")[1];
+    expect(afterQuestion).not.toMatch(/ten\s+million/);
+    expect(afterQuestion).toContain("Use a CDN for images");
+    expect(buildBoardSummary(session)).toContain('N1 "(the question) Use a CDN for images"');
+    expect(evidence.some((l) => /ten\s+million/.test(l.text))).toBe(false);
+    expect(evidence.some((l) => l.text.includes("Use a CDN for images"))).toBe(true);
+    // A board that holds only the question has no note at all.
+    expect(buildBoardSummary({ ...session, finalScene: { elements: [asked] } } as unknown as RecordingSession)).toBe("(nothing drawn)");
   });
 
   it("skips deleted shapes and keeps loose notes", () => {
@@ -154,7 +189,7 @@ describe("the board as a connection list", () => {
     }));
     const [, user] = buildJudgePrompt({ ...REFERENCES[0].session, events });
     expect(user.content).toContain("summarized every 5 minutes");
-    expect(user.content).toContain('25:00-30:00: 30 element_created; Created text "Redis cache" at (1, 2)');
+    expect(user.content).toContain('25:00-30:00: 30 element_created; [25:00] Created text "Redis cache" at (1, 2)');
     expect(user.content).toContain("   1  00:00");
     expect(user.content).toContain(" 300  49:50");
 
@@ -226,6 +261,14 @@ describe("checklist answers", () => {
     expect(met("p99 > 200ms")).toBe(false);
     expect(met("p99 200ms")).toBe(false);
     expect(met("p99<200ms")).toBe(true);
+    // Whole numbers and words only: a prefix of 200ms is not the same claim.
+    expect(met("p99 < 2")).toBe(false);
+    expect(met("p9 < 200ms")).toBe(false);
+    const bound = [{ text: "p99 \u2264 200ms" }, { text: "p99 \u2265 200ms" }];
+    const metBound = (quote: string) => parseRunAnswer(full({ "hla-flow": { met: true, quote } }), [bound[0]]).find((c) => c.id === "hla-flow")!.met;
+    expect(metBound("p99 \u2264 200ms")).toBe(true);
+    expect(metBound("p99\u2264200ms")).toBe(true);
+    expect(metBound("p99 \u2265 200ms")).toBe(false);
   });
 
   it("counts a met check as not seen when its quote is not in the candidate's words or on the board", () => {

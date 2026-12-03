@@ -79,14 +79,14 @@ export type EvidenceLine = { text: string; atMs?: number };
 const ARROWS = new Set(["<->", "->", "<-", "--"]);
 
 /**
- * Lower-cases and drops punctuation so a quote survives spacing and quote marks. Arrows and comparison signs stay:
+ * Lower-cases and drops punctuation so a quote survives spacing and quote marks. Arrows and math signs (comparisons included) stay, and a quote must match whole words and numbers:
  * they change what the candidate drew or said ("Client -> Gateway" is not "Gateway -> Client", "p99 < 200ms" is not "p99 > 200ms").
  */
 const squash = (text: string) =>
   text
     .toLowerCase()
-    .replace(/<->|->|<-|--|[<>=]/g, " $& ")
-    .replace(/[^\p{L}\p{N}<>=+%-]+/gu, " ")
+    .replace(/<->|->|<-|--|\p{Sm}/gu, " $& ")
+    .replace(/[^\p{L}\p{N}\p{Sm}%-]+/gu, " ")
     .split(" ")
     .map((t) => (ARROWS.has(t) ? t : t.replace(/-+/g, " ")))
     .join(" ")
@@ -119,7 +119,7 @@ export function parseRunAnswer(raw: unknown, evidence: readonly EvidenceLine[]):
     if (!item || typeof item.met !== "boolean") throw new Error(`Invalid checklist answer: no yes or no for ${c.id}.`);
     const quote = typeof item.quote === "string" ? item.quote.trim() : "";
     const key = squash(quote);
-    const found = item.met && key !== "" ? lines.filter((l) => l.text.includes(key)) : [];
+    const found = item.met && key !== "" ? lines.filter((l) => ` ${l.text} `.includes(` ${key} `)) : [];
     if (found.length === 0) return { id: c.id, met: false, hinted: false, quote: "" };
     const said = clockToMs(item.at);
     const timed = found.filter((l) => l.atMs !== undefined);

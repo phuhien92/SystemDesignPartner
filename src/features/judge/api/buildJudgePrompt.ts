@@ -16,17 +16,28 @@ const CONVERSATION_ACTIONS: readonly string[] = ["speech", "candidate_question",
 const MAX_EVENTS = 200;
 const KEEP_EVENTS = 50;
 
+const QUESTION_MARK = "(the question)";
+
+/**
+ * Replaces the question the app wrote with a marker, wherever the board or the timeline quotes it. The board wraps the
+ * question onto several lines, so the match ignores how whitespace is broken; whatever the candidate added stays.
+ */
+function withoutQuestion(text: string, question: string | undefined): string {
+  const words = question?.split(/\s+/).filter(Boolean) ?? [];
+  if (words.length === 0) return text;
+  const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return text.replace(new RegExp(escaped.join("\\s+"), "g"), QUESTION_MARK);
+}
+
 /**
  * The drawing events an interview's judge may be shown: no conversation, and no copy of the question the app wrote.
- * Editing the question's own text records its original wording in the event summary, so that wording is replaced and
- * only what the candidate added stays.
+ * Editing the question's own text records its original wording in the event summary, so that wording is replaced.
  */
 function timelineEvents(session: RecordingSession): InteractionEvent[] {
   if (!session.interview) return session.events;
-  const question = session.question?.trim();
   return session.events
     .filter((e) => !CONVERSATION_ACTIONS.includes(e.action) && e.action !== "question_generated")
-    .map((e) => (question && e.summary.includes(question) ? { ...e, summary: e.summary.split(question).join("(the question)") } : e));
+    .map((e) => ({ ...e, summary: withoutQuestion(e.summary, session.question) }));
 }
 
 function buildEventTimeline(session: RecordingSession): string {
@@ -87,7 +98,7 @@ function summarizeBuckets(events: InteractionEvent[]): string[] {
     .map(([b, list]) => {
       const counts: Record<string, number> = {};
       for (const e of list) counts[e.action] = (counts[e.action] ?? 0) + 1;
-      const typed = typedWords(list).map((e) => e.summary);
+      const typed = typedWords(list).map((e) => `[${formatElapsed(e.elapsedMs ?? 0)}] ${e.summary}`);
       const parts = Object.entries(counts).map(([a, n]) => `${n} ${a}`).join(", ");
       return `  ${formatElapsed(b * BUCKET_MS)}-${formatElapsed((b + 1) * BUCKET_MS)}: ${parts}${typed.length ? `; ${typed.join("; ")}` : ""}`;
     });
@@ -134,14 +145,15 @@ function oneLine(text: string, max = 80): string {
  * app puts on the board is left out: the judge already has it as the question.
  */
 export function buildBoardSummary(session: RecordingSession): string {
-  const question = oneLine(session.question ?? "", 10_000);
-  const elements = session.finalScene.elements.filter((el) => !el.isDeleted);
+  const elements = session.finalScene.elements
+    .filter((el) => !el.isDeleted)
+    .map((el) => (el.type === "text" && el.text ? { ...el, text: withoutQuestion(String(el.text), session.question) } : el));
   const labelOf = new Map<string, string>();
   for (const el of elements) {
     if (el.type === "text" && el.containerId && el.text) labelOf.set(el.containerId, oneLine(String(el.text)));
   }
   const notes = elements.filter(
-    (el) => el.type === "text" && !el.containerId && el.text && oneLine(String(el.text), 10_000) !== question,
+    (el) => el.type === "text" && !el.containerId && el.text && String(el.text).replaceAll(QUESTION_MARK, "").trim() !== "",
   );
   const arrows = elements.filter((el) => el.type === "arrow");
   const boxes = elements.filter((el) => el.type !== "text" && el.type !== "arrow");
