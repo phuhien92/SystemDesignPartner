@@ -38,11 +38,6 @@ The generated question is placed directly on your Excalidraw canvas as a text el
 
 You can optionally provide context or hints to steer the question in a specific direction, or let the AI pick a domain at random.
 
-<p align="center">
-  <img src="./media/question-gen.gif" alt="Question Generator" />
-  <br/><sub>AI-generated interview question placed directly on the canvas</sub>
-</p>
-
 ---
 
 ### Session Recording with Audio
@@ -56,11 +51,6 @@ Hit record and start designing. The recorder captures everything happening on th
 Pause and resume at any time. Each session is saved locally with a compact JSON format and can be exported or copied to clipboard.
 
 After you stop recording, your audio is **automatically transcribed** using Google Gemini. Speech is broken into natural segments with timestamps and merged into your event timeline — so you can see exactly what you said while drawing each component.
-
-<p align="center">
-  <img src="./media/recording.gif" alt="Recording in progress" />
-  <br/><sub>Recording toolbar with timer, pause/resume, and stop controls</sub>
-</p>
 
 ---
 
@@ -77,11 +67,6 @@ A simulated interviewer that sits alongside your canvas in a chat panel. It beha
 Supports both **text and voice input**. Use the microphone button to speak your question — it's transcribed in real time and sent to the interviewer. Voice input supports two modes: fast **Gemini Live** (WebSocket streaming for low-latency real-time transcription) and fallback **REST** transcription. The full conversation is saved as part of your recording session.
 
 **Speak interview (optional).** The interviewer panel has a **Typed / Speak** toggle in its header, set to Typed by default. Typed interviews use OpenRouter as before. **Speak** has a voice provider choice: **Gemini (free)** uses the Gemini API key you already entered (model `gemini-3.8-live`; on a free key Google may use the audio and replies to improve its products and people may review them, and a free key may not serve users in the EEA, Switzerland or the UK) and **OpenAI (paid)** uses an OpenAI API key (add it in Settings). **Speak** hides the chat panel, leaves the whole canvas to you and shows the interviewer as a round glass face with two eyes at the bottom right, with a collapsible captions card beside it. The eyes show whose turn it is: closed before you start, half open while connecting, open and blinking while it listens, wider while you speak, looking up and aside while it thinks (from the moment a turn is sent, or the session opens, until its reply starts, at most 10 seconds), curved while it speaks, a brief enlargement when you cut it off, and low with the orb dimmed while you are muted. They glance toward the canvas for a moment after you edit a drawing, and if your system asks for reduced motion they cut between poses with no blinking, looping or enlargement, though the glance toward the canvas still cuts in. Press the orb or **Start speaking**, read the notice and allow the microphone; the interviewer opens with the question, listens hands-free and asks one follow-up at a time. Interrupt by speaking or press **Stop reply**; use **Mute**, **Keyboard** to type a line, or **Press to talk** (hold the **Hold to talk** button, or hold Space or Enter while it has focus, or Space after clicking the captions card). A session ends after 30 minutes or after 5 idle minutes, and when you leave Speak, switch canvases or turn the chatbot off. Your voice is never saved. Spoken in a saved practice (below), captions of both sides are saved on your computer with times and sent to your Judge model when you end the interview; spoken outside a practice, captions stay in memory only. Because an audio recording would capture the conversation, you cannot start speaking during a plain recording with audio (end the recording first), and Start recording is disabled while speaking if audio recording is on; canvas-only recording works alongside. In a Typed practice, starting Speak pauses the practice's audio and resumes it when Speak ends, so your voice in Speak is never recorded. The OpenAI key is kept in your operating system's secure storage (never in the settings file or the app window), and OpenAI bills live voice to it by usage (audio and text tokens), separately from OpenRouter.
-
-<p align="center">
-  <img src="./media/chatbot.gif" alt="Interviewer Chatbot" />
-  <br/><sub>AI interviewer chat with voice input — ask clarifying questions just like a real interview</sub>
-</p>
 
 ---
 
@@ -108,11 +93,6 @@ The 8 dimensions:
 
 Plain recordings (made with the record button outside a practice) keep the manual **Judge** button on their detail view, which writes the older report with strengths and improvements.
 
-<p align="center">
-  <img src="./media/judge-report.gif" alt="AI Judge Report" />
-  <br/><sub>Detailed judge report with per-dimension scores, strengths, and improvements</sub>
-</p>
-
 ---
 
 ### Recording Playback & Review
@@ -124,11 +104,6 @@ Open any past recording from the sidebar to review your performance in detail:
 - **Event log** — scroll through every action with timestamps; active events highlight as audio plays
 - **Transcription badges** — see transcription status (running, done, or failed)
 - **Export** — copy session JSON to clipboard or download as a file
-
-<p align="center">
-  <img src="./media/playback.gif" alt="Recording Detail" />
-  <br/><sub>Recording review with audio playback synced to the event timeline</sub>
-</p>
 
 ---
 
