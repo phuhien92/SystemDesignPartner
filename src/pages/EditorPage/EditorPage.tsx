@@ -1,5 +1,5 @@
 import { Excalidraw, hashElementsVersion } from "@excalidraw/excalidraw";
-import logoUrl from "../../../docs/logo.svg";
+import logoUrl from "../../../docs/logo-small.svg";
 import { PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import { createTextElement } from "../../features/canvas";
 import { generateQuestion } from "../../features/questions";
