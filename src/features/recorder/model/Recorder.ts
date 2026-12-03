@@ -166,7 +166,9 @@ function compactSceneElements(elements: readonly ExcalidrawElementData[]): Excal
   return elements.map(compactSceneElement).filter((element): element is ExcalidrawElementData => element != null);
 }
 
-function compactEvents(events: InternalInteractionEvent[]): InteractionEvent[] {
+// An interview keeps every event's snapshot so the replay can show the board as it stood at any moment;
+// a plain recording keeps one in ten to stay small.
+function compactEvents(events: InternalInteractionEvent[], keepEverySnapshot = false): InteractionEvent[] {
   const EPHEMERAL_WINDOW_MS = 2000;
   const created = new Map<string, { index: number; elapsedMs: number; hadText: boolean }>();
   const removed = new Set<number>();
@@ -212,7 +214,7 @@ function compactEvents(events: InternalInteractionEvent[]): InteractionEvent[] {
   return filtered.map((event, index) => {
     const { changes: _changes, snapshot, ...recordedEvent } = event;
     const seq = index + 1;
-    const shouldKeepSnapshot = seq === 1 || seq % SNAPSHOT_INTERVAL === 0;
+    const shouldKeepSnapshot = keepEverySnapshot || seq === 1 || seq % SNAPSHOT_INTERVAL === 0;
 
     return {
       ...recordedEvent,
@@ -377,7 +379,7 @@ export class Recorder {
       ? endedAtMs - this.activeSession.pausedAtMs
       : 0;
     const totalPausedMs = this.activeSession.totalPausedMs + pausedMs;
-    const events = compactEvents(this.activeSession.events);
+    const events = compactEvents(this.activeSession.events, Boolean(this.activeSession.interview));
     const session: RecordingSession & { audioBlob?: Blob; audioChunks?: AudioChunk[] } = {
       schemaVersion: RECORDING_SCHEMA_VERSION,
       app: "system-design-ai",

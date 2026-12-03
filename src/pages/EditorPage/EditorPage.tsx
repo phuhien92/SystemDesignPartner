@@ -4,6 +4,7 @@ import { PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import {
   CaptureStrip,
   FeedbackPage,
+  ReplayPage,
   InterviewBar,
   PracticeDashboard,
   StartPracticeDialog,
@@ -529,6 +530,18 @@ export function EditorPage() {
             view={interview.feedback}
             onBack={() => interview.setScreen("dashboard")}
             onTryAgain={() => void interview.retryFeedback()}
+            onOpenReplay={interview.openReplay}
+          />
+        </div>
+      ) : null}
+
+      {interview.screen === "replay" && interview.feedback?.session ? (
+        <div className="practice-layer">
+          {captureStrip}
+          <ReplayPage
+            session={interview.feedback.session}
+            startAtMs={interview.replayAtMs}
+            onBack={() => interview.setScreen("feedback")}
           />
         </div>
       ) : null}

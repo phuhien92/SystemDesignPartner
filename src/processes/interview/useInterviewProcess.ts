@@ -11,7 +11,7 @@ import type { TranscriptTurn } from "../../entities/interview";
 import { assembleTranscript, type SpeakCaption } from "../../features/interviews/model/transcript";
 import type { SceneState } from "../canvas/useCanvasProcess";
 
-export type Screen = "dashboard" | "editor" | "feedback";
+export type Screen = "dashboard" | "editor" | "feedback" | "replay";
 
 export type FeedbackView = {
   canvasId: string;
@@ -70,6 +70,8 @@ export function useInterviewProcess(options: Options) {
   optionsRef.current = options;
 
   const [screen, setScreen] = useState<Screen>("dashboard");
+  // Where on the session clock the replay opens; a feedback moment sets it.
+  const [replayAtMs, setReplayAtMs] = useState(0);
   const [active, setActive] = useState<{ canvasId: string; meta: InterviewMeta }>();
   const [starting, setStarting] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -285,8 +287,14 @@ export function useInterviewProcess(options: Options) {
 
   return {
     screen,
+    replayAtMs,
+    openReplay: (atMs: number) => {
+      setReplayAtMs(atMs);
+      setScreen("replay");
+    },
     setScreen: (next: Screen) => {
-      if (next !== "feedback") selectedRef.current = undefined;
+      // The replay is opened from a feedback page and returns to it, so the selection stays for both.
+      if (next !== "feedback" && next !== "replay") selectedRef.current = undefined;
       setScreen(next);
     },
     active,
