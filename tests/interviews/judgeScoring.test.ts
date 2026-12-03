@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RecordingSession } from "../../src/entities/recording/model/types";
+import { Recorder } from "../../src/features/recorder/model/Recorder";
 import { buildBoardSummary, buildJudgePrompt } from "../../src/features/judge/api/buildJudgePrompt";
 import { runJudge, type Chat } from "../../src/features/judge/lib/runJudge";
 import {
   CHECKLIST,
+  confidenceFrom,
   hireDecision,
   parseRunAnswer,
   scoreChecklist,
@@ -11,11 +13,12 @@ import {
   type CheckAnswer,
   type Dimension,
 } from "../../src/features/interviews/model/checklist";
-import { assertDisplayableFeedback, RUBRIC_DIMENSIONS, RUBRIC_VERSION } from "../../src/features/interviews/model/feedback";
-import { REFERENCES, referenceSession, type Reference } from "./reference/references";
+import { assertDisplayableFeedback, parseInterviewFeedback, RUBRIC_DIMENSIONS } from "../../src/features/interviews/model/feedback";
+import { REFERENCES, type Reference } from "./reference";
 
 // Intent source: approved SYST-51 plan - the judge sees the board as connections, answers yes/no checks, runs three
-// times with a 2-of-3 vote, and a written rule per level (not the model) sets the hire call.
+// times with a 2-of-3 vote (two runs still count, fewer is an error), and a written rule per level, not the model,
+// sets the hire call. Review of cf3600b (SYST-58) fixed the rule's numbers, the quorum and the grounding of quotes.
 
 const writeup = {
   summary: "The checklist decided it.",
@@ -24,81 +27,176 @@ const writeup = {
   keepDoing: [{ title: "Board", detail: "Clear.", moments: [] }],
 };
 
-/** A model that answers the checklist from a reference's hand-set checks and the write-up with fixed text. */
-function scriptedModel(ref: Reference, flip: (run: number, id: string) => boolean = () => false): { chat: Chat; calls: () => number } {
+const firstSaid = (ref: Reference) => ref.session.transcript!.find((t) => t.role === "user")!;
+
+type Seen = { temperatures: number[]; calls: number };
+
+/** A model that answers the checklist from a reference's hand-set checks, quoting a real candidate line. */
+function scriptedModel(ref: Reference, flip: (run: number, id: string) => boolean = () => false): { chat: Chat; seen: Seen } {
   let run = 0;
-  let calls = 0;
-  const chat: Chat = async (_k, _m, messages) => {
-    calls++;
+  const seen: Seen = { temperatures: [], calls: 0 };
+  const quote = firstSaid(ref).text;
+  const chat: Chat = async (_k, _m, messages, options) => {
+    seen.calls++;
     if (!messages[0].content.includes("against a checklist")) return JSON.stringify(writeup);
+    seen.temperatures.push(options.temperature);
     const mine = run++;
     return JSON.stringify({
       checks: CHECKLIST.map((c) => {
         const met = ref.met.includes(c.id) !== flip(mine, c.id);
-        return { id: c.id, quote: met ? `said ${c.id}` : "", at: met ? "01:05" : "", hinted: met && ref.hinted.includes(c.id), met };
+        return { id: c.id, quote: met ? quote : "", at: "", hinted: met && ref.hinted.includes(c.id), met };
       }),
     });
   };
-  return { chat, calls: () => calls };
+  return { chat, seen };
 }
 
 describe("the board as a connection list", () => {
-  const board = (extra: Partial<RecordingSession["finalScene"]> = {}): RecordingSession => ({
-    ...(referenceSession(REFERENCES[0]) as RecordingSession),
-    ...{ finalScene: { elements: [], ...extra } },
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
-  it("lists each box with its label, each arrow as from -> to, and leaves out the question text", () => {
-    const text = buildBoardSummary(referenceSession(REFERENCES[0]));
+  const box = (id: string, x: number, label?: string) => [
+    { id, type: "rectangle", x, y: 200, width: 160, height: 90, version: 1, isDeleted: false, boundElements: label ? [{ id: `${id}-t`, type: "text" }] : [] },
+    ...(label ? [{ id: `${id}-t`, type: "text", x: x + 20, y: 230, text: label, containerId: id, version: 1, isDeleted: false }] : []),
+  ];
+  const arrow = (id: string, from: string | null, to: string | null, heads: { start?: string; end?: string }, extra: object[] = []) => [
+    {
+      id, type: "arrow", x: 0, y: 0, points: [[0, 0], [100, 0]], version: 1, isDeleted: false,
+      startBinding: from ? { elementId: from, focus: 0, gap: 4 } : null,
+      endBinding: to ? { elementId: to, focus: 0, gap: 4 } : null,
+      startArrowhead: heads.start ?? null, endArrowhead: heads.end ?? null,
+      boundElements: extra.length ? [{ id: `${id}-t`, type: "text" }] : [],
+    },
+    ...extra,
+  ];
+
+  /** Records the board through the real Recorder, as the app saves it. */
+  async function recordBoard(elements: object[]): Promise<RecordingSession> {
+    let saved: RecordingSession | undefined;
+    vi.stubGlobal("window", { recordingAPI: { save: async (_c: string, s: RecordingSession) => (saved = s) } });
+    const recorder = new Recorder();
+    const scene = () => ({ elements: elements as never, appState: { theme: "light" } });
+    await recorder.start("c1", "Board", { elements: [], appState: {} }, false, "Design an online store.", { questionTitle: "Store", question: "Design an online store.", level: "Senior", mode: "typed" });
+    recorder.recordChange(scene());
+    await recorder.stop(scene());
+    return saved!;
+  }
+
+  it("lists each box with its label, each arrow in its saved direction with its label, and leaves out the question", async () => {
+    const session = await recordBoard([
+      { id: "q", type: "text", x: 100, y: 60, text: "Design an online store.", version: 1, isDeleted: false },
+      ...box("c", 100, "Client"),
+      ...box("g", 320, "Gateway"),
+      ...box("d", 540, "Database"),
+      { id: "n", type: "text", x: 700, y: 60, text: "p99 under 200ms", version: 1, isDeleted: false },
+      ...arrow("a1", "c", "g", { end: "arrow" }, [{ id: "a1-t", type: "text", x: 0, y: 0, text: "HTTPS", containerId: "a1", version: 1, isDeleted: false }]),
+      ...arrow("a2", "d", "g", { start: "arrow" }),
+      ...arrow("a3", "g", "d", { start: "arrow", end: "arrow" }),
+      ...arrow("a4", "c", "d", {}),
+      ...arrow("a5", "g", "n", { end: "arrow" }),
+      ...arrow("a6", "g", null, { end: "arrow" }),
+    ]);
+    const text = buildBoardSummary(session);
     expect(text).toContain('B1 rectangle "Client"');
-    expect(text).toContain('B2 rectangle "Load balancer"');
-    expect(text).toContain('B1 "Client" -> B2 "Load balancer"');
-    expect(text).toContain('B3 "Web service" -> B8 "Search index"');
-    expect(text).not.toContain("ten million shoppers");
+    expect(text).toContain('B1 "Client" -> B2 "Gateway" [label: "HTTPS"]');
+    // Saved from Database to Gateway with its head at the start: it points at Database.
+    expect(text).toContain('B2 "Gateway" -> B3 "Database"\n');
+    expect(text).toContain('B2 "Gateway" <-> B3 "Database"');
+    expect(text).toContain('B1 "Client" -- B3 "Database"');
+    expect(text).toContain('B2 "Gateway" -> N1 "p99 under 200ms"');
+    expect(text).toContain('B2 "Gateway" -> (unattached)');
+    expect(text).not.toContain("Design an online store");
   });
 
-  it("names an arrow end that is not attached, skips deleted shapes and keeps loose notes", () => {
-    const text = buildBoardSummary(
-      board({
+  it("skips deleted shapes and keeps loose notes", () => {
+    const session = {
+      ...REFERENCES[0].session,
+      finalScene: {
         elements: [
           { id: "a", type: "rectangle", x: 0, y: 0, width: 1, height: 1 },
           { id: "b", type: "rectangle", x: 0, y: 0, width: 1, height: 1, isDeleted: true },
-          { id: "ta", type: "text", x: 0, y: 0, text: "API", containerId: "a" },
           { id: "n", type: "text", x: 5, y: 6, text: "p99 < 200ms" },
-          { id: "r", type: "arrow", x: 0, y: 0, startBinding: { elementId: "a", focus: 0, gap: 0 }, endBinding: null },
         ],
-      } as never),
-    );
-    expect(text).toContain('B1 "API" -> (unattached)');
+      },
+    } as unknown as RecordingSession;
+    const text = buildBoardSummary(session);
     expect(text).not.toContain("B2");
-    expect(text).toContain('"p99 < 200ms" at (5, 6)');
+    expect(text).toContain('N1 "p99 < 200ms" at (5, 6)');
   });
 
-  it("summarises a long timeline every five minutes instead of cutting the middle", () => {
+  it("summarises an interview's long timeline every five minutes, and leaves a plain recording's prompt as it was", () => {
     const events = Array.from({ length: 300 }, (_, i) => ({
       seq: i + 1,
       elapsedMs: i * 10_000,
       action: "element_created" as const,
       summary: i === 150 ? 'Created text "Redis cache" at (1, 2)' : "Created rectangle",
     }));
-    const [, user] = buildJudgePrompt({ ...referenceSession(REFERENCES[0]), events });
+    const [, user] = buildJudgePrompt({ ...REFERENCES[0].session, events });
     expect(user.content).toContain("summarized every 5 minutes");
-    expect(user.content).toContain("25:00-30:00: 30 element_created; Created text \"Redis cache\" at (1, 2)");
+    expect(user.content).toContain('25:00-30:00: 30 element_created; Created text "Redis cache" at (1, 2)');
     expect(user.content).toContain("   1  00:00");
     expect(user.content).toContain(" 300  49:50");
+
+    const { interview: _i, kind: _k, ...plainBase } = REFERENCES[0].session;
+    const [, plain] = buildJudgePrompt({ ...plainBase, events });
+    expect(plain.content).toContain("(200 events omitted — summarized below)");
+    expect(plain.content).toContain("Middle summary: 0 speech events, 200 drawing events");
+    expect(plain.content).toContain("## Final Scene\n\nElements (");
+    expect(plain.content).not.toContain("Connections");
   });
 
-  it("asks the checklist without the level and writes no score or hire call into the questions", () => {
-    const [system, user] = buildJudgePrompt(referenceSession(REFERENCES[0]));
+  it("asks the checklist without the level, with the bias instructions, and with no score or hire call to give", () => {
+    const [system, user] = buildJudgePrompt(REFERENCES[0].session);
     expect(user.content).not.toContain("Candidate Level");
     for (const c of CHECKLIST) expect(system.content).toContain(`${c.id}: ${c.text}`);
     expect(system.content).not.toContain('"decision"');
+    expect(system.content).toContain("Ignore length, jargon and a confident tone");
+    expect(system.content).toContain("An ordinary follow-up question that supplies no idea is not a hint");
+  });
+});
+
+describe("checklist answers", () => {
+  const evidence = [{ text: "I will cache product pages for sixty seconds.", atMs: 125_000 }, { text: "Redis cache" }];
+  const full = (over: Record<string, object> = {}) => ({
+    checks: CHECKLIST.map((c) => ({ id: c.id, met: false, quote: "", at: "", hinted: false, ...over[c.id] })),
+  });
+
+  it("takes the time of the spoken line a quote comes from, and the model's time only for board words inside the session", () => {
+    const run = parseRunAnswer(
+      full({
+        "sc-cache": { met: true, quote: "cache product pages for sixty seconds", at: "09:99" },
+        "hla-components": { met: true, quote: "Redis Cache", at: "03:05" },
+        "hla-roles": { met: true, quote: "redis cache", at: "99:00" },
+      }),
+      evidence,
+      40 * 60_000,
+    );
+    expect(run.find((c) => c.id === "sc-cache")).toMatchObject({ met: true, atMs: 125_000 });
+    expect(run.find((c) => c.id === "hla-components")).toMatchObject({ met: true, atMs: 185_000 });
+    expect(run.find((c) => c.id === "hla-roles")).toMatchObject({ met: true, atMs: undefined });
+  });
+
+  it("counts a met check as not seen when its quote is not in the candidate's words or on the board", () => {
+    const run = parseRunAnswer(full({ "sc-cache": { met: true, quote: "we shard by user id" }, "sc-async": { met: true, quote: "  " } }), evidence, 60_000);
+    expect(run.find((c) => c.id === "sc-cache")).toMatchObject({ met: false, quote: "" });
+    expect(run.find((c) => c.id === "sc-async")?.met).toBe(false);
+  });
+
+  it("refuses a run that skips a check, answers one twice, or gives no yes or no", () => {
+    const base = full();
+    expect(() => parseRunAnswer({ checks: base.checks.slice(1) }, evidence, 1)).toThrow(/no yes or no for req-functional/);
+    expect(() => parseRunAnswer({ checks: [...base.checks, base.checks[0]] }, evidence, 1)).toThrow(/answered twice/);
+    expect(() => parseRunAnswer({ checks: [{ ...base.checks[0], met: "yes" }, ...base.checks.slice(1)] }, evidence, 1)).toThrow(/no yes or no/);
+    expect(() => parseRunAnswer({ checks: [{ id: "req-functional", met: true, quote: "x" }] }, evidence, 1)).toThrow();
   });
 });
 
 describe("checklist scoring", () => {
   const answer = (met: string[], hinted: string[] = []): CheckAnswer[] =>
-    CHECKLIST.map((c) => ({ id: c.id, met: met.includes(c.id), hinted: hinted.includes(c.id), quote: met.includes(c.id) ? "q" : "" }));
+    CHECKLIST.map((c) => ({ id: c.id, met: met.includes(c.id), hinted: hinted.includes(c.id), quote: met.includes(c.id) ? `q-${hinted.includes(c.id) ? "h" : "n"}` : "" }));
 
   it("passes a check only on more than half of the runs that answered, and a tie is not a pass", () => {
     const one = ["req-functional"];
@@ -112,105 +210,177 @@ describe("checklist scoring", () => {
     expect(voteChecks([answer(one), answer([])]).find((c) => c.id === "req-functional")?.met).toBe(false);
   });
 
-  it("treats a met check with no quote as not seen", () => {
-    const parsed = parseRunAnswer({ checks: [{ id: "req-functional", met: true, quote: "  ", at: "01:00" }] });
-    expect(parsed.find((c) => c.id === "req-functional")?.met).toBe(false);
-    expect(() => parseRunAnswer({ checks: [{ id: "nope", met: true, quote: "x" }] })).toThrow(/no known check ids/);
+  it("shows a quote from a run that agrees with the voted hint status", () => {
+    // Two of three met it with no hint; the first run saw a hint. The voted check is unhinted and quotes an unhinted run.
+    const voted = voteChecks([answer(["req-functional"], ["req-functional"]), answer(["req-functional"]), answer(["req-functional"])]);
+    expect(voted[0]).toMatchObject({ met: true, hinted: false, quote: "q-n" });
+    const hinted = voteChecks([answer(["req-functional"], ["req-functional"]), answer(["req-functional"], ["req-functional"]), answer(["req-functional"])]);
+    expect(hinted[0]).toMatchObject({ hinted: true, quote: "q-h" });
   });
 
-  it("applies the written hire rule for each level to the same scores", () => {
+  it("maps checks met to a score: none is 1, and a hinted pass is worth half", () => {
+    const score = (met: string[], hinted: string[] = []) =>
+      scoreChecklist("Mid-level", [answer(met, hinted), answer(met, hinted)], 3).dimensions[0].score;
+    const req = CHECKLIST.filter((c) => c.dimension === "Requirements & Scope").map((c) => c.id);
+    expect([0, 1, 2, 3, 4, 5].map((n) => score(req.slice(0, n)))).toEqual([1, 2, 3, 3, 4, 5]);
+    // Three hinted passes are 1.5 points: a 2, where three unaided passes give a 3.
+    expect(score(req.slice(0, 3), req.slice(0, 3))).toBe(2);
+  });
+
+  it("applies the written hire rule: the level's bar, half a point more for hire, and the core-area floor", () => {
     const flat = (n: number) => Object.fromEntries(RUBRIC_DIMENSIONS.map((d) => [d, n])) as Record<Dimension, number>;
-    // All fours: mean 4. Hire at Senior (bar 4), not at Staff (bar 4.4), lean_hire one step (0.6) under it.
-    expect(hireDecision("Senior", flat(4))).toBe("hire");
-    expect(hireDecision("Staff", flat(4))).toBe("lean_hire");
-    expect(hireDecision("Junior", flat(3))).toBe("hire");
-    expect(hireDecision("Mid-level", flat(3))).toBe("lean_hire");
-    expect(hireDecision("Senior", flat(3))).toBe("lean_no_hire");
-    expect(hireDecision("Staff", flat(2))).toBe("no_hire");
-    // A high mean cannot hire past a weak spot: a 2 anywhere, or Senior's tradeoffs below 3.
-    expect(hireDecision("Mid-level", { ...flat(5), Scalability: 2 })).toBe("lean_hire");
-    expect(hireDecision("Senior", { ...flat(5), "Tradeoffs & Reasoning": 2 })).toBe("lean_hire");
+    expect(hireDecision("Junior", flat(3), 3)).toBe("hire");
+    expect(hireDecision("Junior", flat(2), 2.4)).toBe("lean_no_hire");
+    expect(hireDecision("Mid-level", flat(3), 3)).toBe("lean_hire");
+    expect(hireDecision("Mid-level", flat(2), 2.5)).toBe("lean_no_hire");
+    expect(hireDecision("Mid-level", flat(2), 2.4)).toBe("no_hire");
+    expect(hireDecision("Senior", flat(4), 4)).toBe("hire");
+    expect(hireDecision("Senior", flat(3), 3.4)).toBe("lean_no_hire");
+    expect(hireDecision("Staff", flat(4), 4)).toBe("lean_hire");
+    expect(hireDecision("Staff", flat(4), 4.4)).toBe("lean_hire");
+    expect(hireDecision("Staff", flat(5), 4.5)).toBe("hire");
+    // Seven fives and a 2 in Scalability: Scalability is not a core area, so a Mid-level still gets hire.
+    expect(hireDecision("Mid-level", { ...flat(5), Scalability: 2 }, 4.6)).toBe("hire");
+    // A core area more than one point under the bar (3 - 1 = 2) blocks hire.
+    expect(hireDecision("Mid-level", { ...flat(5), "Deep Dives": 1 }, 4.5)).toBe("lean_hire");
+    expect(hireDecision("Mid-level", { ...flat(5), "Deep Dives": 2 }, 4.6)).toBe("hire");
   });
 
-  it("lowers confidence as runs disagree or fail", () => {
-    const base = ["req-functional", "req-quality", "nav-order"];
-    const all = (runs: CheckAnswer[][]) => scoreChecklist("Mid-level", voteChecks(runs), 3).confidence;
-    expect(all([answer(base), answer(base), answer(base)])).toBe("high");
-    // Four of forty checks split (10%): medium. Ten split (25%): low.
-    const split = (n: number) => answer([...base, ...CHECKLIST.slice(10, 10 + n).map((c) => c.id)]);
-    expect(all([split(4), answer(base), answer(base)])).toBe("medium");
-    expect(all([split(10), answer(base), answer(base)])).toBe("low");
-    expect(scoreChecklist("Mid-level", voteChecks([answer(base), answer(base)]), 3).confidence).toBe("medium");
-    expect(scoreChecklist("Mid-level", voteChecks([answer(base)]), 3).confidence).toBe("low");
+  it("sets confidence from how far the runs' own hire calls differ, one step lower for an empty chair", () => {
+    expect(confidenceFrom(["hire", "hire", "hire"], 3)).toBe("high");
+    expect(confidenceFrom(["hire", "lean_hire", "hire"], 3)).toBe("medium");
+    expect(confidenceFrom(["hire", "lean_no_hire", "hire"], 3)).toBe("low");
+    expect(confidenceFrom(["hire", "hire"], 3)).toBe("medium");
+    expect(confidenceFrom(["hire", "lean_hire"], 3)).toBe("low");
+  });
+
+  it("does not show high confidence when a split in the runs changes a run's hire call", () => {
+    // Run C misses four of Deep Dives' five checks. Its own call drops from hire to lean hire at Staff (core floor),
+    // while the vote still gives hire; only four of forty checks split.
+    const all = CHECKLIST.map((c) => c.id);
+    const dive = CHECKLIST.filter((c) => c.dimension === "Deep Dives").map((c) => c.id);
+    const result = scoreChecklist("Staff", [answer(all), answer(all), answer(all.filter((id) => !dive.slice(1).includes(id)))], 3);
+    expect(result.decision).toBe("hire");
+    expect(result.confidence).toBe("medium");
+  });
+
+  it("needs two runs: one usable run is an error", () => {
+    expect(() => scoreChecklist("Mid-level", [answer([])], 3)).toThrow(/at least two/);
   });
 });
 
-describe.each(REFERENCES.map((r) => [r.name, r] as const))("reference interview: %s", (_name, ref) => {
-  it("scores to its hand-set dimension scores and hire call with a unanimous model", async () => {
-    const { chat, calls } = scriptedModel(ref);
-    const report = await runJudge("k", "m", referenceSession(ref), () => undefined, chat);
+describe.each(REFERENCES.map((r) => [r.label, r] as const))("reference interview: %s", (_label, ref) => {
+  it("scores to its hand-set dimension scores and hire call with a unanimous model, at temperature 0", async () => {
+    const { chat, seen } = scriptedModel(ref);
+    const report = await runJudge("k", "m", ref.session, () => undefined, chat);
     expect(report.dimensions.map((d) => d.score)).toEqual(ref.scores);
     expect(report.decision).toBe(ref.decision);
     expect(report.confidence).toBe("high");
-    expect(report.runs).toEqual({ attempted: 3, succeeded: 3 });
-    expect(calls()).toBe(4);
-    expect(report.rubricVersion).toBe(RUBRIC_VERSION);
-    assertDisplayableFeedback(report, { sessionId: referenceSession(ref).sessionId, level: ref.level });
+    expect(report.runs).toMatchObject({ attempted: 3, succeeded: 3 });
+    expect(report.runs?.answers).toHaveLength(3);
+    expect(seen.calls).toBe(4);
+    expect(seen.temperatures).toEqual([0, 0, 0]);
+    expect(report.rubricVersion).toBe("2");
+    assertDisplayableFeedback(report, { sessionId: ref.session.sessionId, level: ref.level });
   });
 
-  it("keeps the same hire call when one run in three disagrees on several checks", async () => {
+  it("keeps the same dimension scores when one run in three disagrees, and says so in confidence", async () => {
     const { chat } = scriptedModel(ref, (run, id) => run === 1 && CHECKLIST.findIndex((c) => c.id === id) % 3 === 0);
-    const report = await runJudge("k", "m", referenceSession(ref), () => undefined, chat);
+    const report = await runJudge("k", "m", ref.session, () => undefined, chat);
     expect(report.dimensions.map((d) => d.score)).toEqual(ref.scores);
     expect(report.decision).toBe(ref.decision);
-    expect(report.confidence).not.toBe("high");
+    // The minority run's own answers stay in the saved report.
+    expect(report.runs?.answers[1].map((a) => a.met)).not.toEqual(report.runs?.answers[0].map((a) => a.met));
   });
 });
 
 describe("runJudge on an interview", () => {
-  it("votes over the runs that answered and says so when one fails", async () => {
-    const ref = REFERENCES[2];
+  const ref = REFERENCES[2];
+
+  it("votes over two runs when one fails and says so in confidence", async () => {
     const inner = scriptedModel(ref).chat;
     let n = 0;
     const chat: Chat = async (...args) => {
       if (args[2][0].content.includes("against a checklist") && n++ === 0) throw new Error("rate limited");
       return inner(...args);
     };
-    const report = await runJudge("k", "m", referenceSession(ref), () => undefined, chat);
-    expect(report.runs).toEqual({ attempted: 3, succeeded: 2 });
+    const report = await runJudge("k", "m", ref.session, () => undefined, chat);
+    expect(report.runs).toMatchObject({ attempted: 3, succeeded: 2 });
     expect(report.confidence).toBe("medium");
     expect(report.decision).toBe(ref.decision);
   });
 
-  it("fails loudly when no run gives a usable answer, and when the write-up is not JSON", async () => {
-    const ref = REFERENCES[0];
-    const bad: Chat = async () => "not json";
-    await expect(runJudge("k", "m", referenceSession(ref), () => undefined, bad)).rejects.toThrow(/None of the 3 scoring runs/);
+  it("is an error to try again with one usable run, with none, or with a write-up that is not JSON", async () => {
     const inner = scriptedModel(ref).chat;
+    let n = 0;
+    const oneUsable: Chat = async (...args) => {
+      if (args[2][0].content.includes("against a checklist") && n++ > 0) return "not json";
+      return inner(...args);
+    };
+    await expect(runJudge("k", "m", ref.session, () => undefined, oneUsable)).rejects.toThrow(/Only 1 of 3 scoring runs/);
+    const bad: Chat = async () => "not json";
+    await expect(runJudge("k", "m", ref.session, () => undefined, bad)).rejects.toThrow(/Only 0 of 3/);
     const noWriteup: Chat = async (...args) => (args[2][0].content.includes("against a checklist") ? inner(...args) : "oops");
-    await expect(runJudge("k", "m", referenceSession(ref), () => undefined, noWriteup)).rejects.toThrow();
+    await expect(runJudge("k", "m", ref.session, () => undefined, noWriteup)).rejects.toThrow();
+  });
+
+  it("does not let three partial answers decide: a run that skips checks is an empty chair", async () => {
+    const partial: Chat = async () => JSON.stringify({ checks: [{ id: "req-functional", met: false, quote: "" }] });
+    await expect(runJudge("k", "m", ref.session, () => undefined, partial)).rejects.toThrow(/Only 0 of 3/);
   });
 
   it("ignores a hire call or score the model volunteers in the write-up", async () => {
-    const ref = REFERENCES[1];
-    const inner = scriptedModel(ref).chat;
+    const weak = REFERENCES[1];
+    const inner = scriptedModel(weak).chat;
     const chat: Chat = async (...args) =>
       args[2][0].content.includes("against a checklist") ? inner(...args) : JSON.stringify({ ...writeup, decision: "hire", overallScore: 5 });
-    const report = await runJudge("k", "m", referenceSession(ref), () => undefined, chat);
+    const report = await runJudge("k", "m", weak.session, () => undefined, chat);
     expect(report.decision).toBe("no_hire");
-    expect(report.overallScore).toBe(1.5);
+    expect(report.overallScore).toBe(2);
   });
 
-  it("writes observations with the quote, time and any hint, and 'Not seen' otherwise", async () => {
-    const ref = REFERENCES[4];
-    const report = await runJudge("k", "m", referenceSession(ref), () => undefined, scriptedModel(ref).chat);
-    const req = report.dimensions[0].observations;
-    expect(req).toContain('Seen at 01:05 after an interviewer hint: Turned the interviewer\'s numbers into a rough QPS, storage or bandwidth estimate (order of magnitude is enough). "said req-estimates"');
-    const diagramFirst = await runJudge("k", "m", referenceSession(REFERENCES[1]), () => undefined, scriptedModel(REFERENCES[1]).chat);
-    expect(diagramFirst.dimensions[0].observations[0]).toMatch(/^Not seen: /);
+  it("writes observations with the quote, the time of the spoken line and any hint, and 'Not seen' otherwise", async () => {
+    const hinted = REFERENCES[4];
+    const report = await runJudge("k", "m", hinted.session, () => undefined, scriptedModel(hinted).chat);
+    const said = firstSaid(hinted);
+    expect(said.startMs).toBe(20_000);
+    expect(report.dimensions[0].observations).toContain(
+      `Seen at 00:20 after an interviewer hint: Turned the interviewer's numbers into a rough QPS, storage or bandwidth estimate (order of magnitude is enough). "${said.text}"`,
+    );
+    const weak = REFERENCES[1];
+    const none = await runJudge("k", "m", weak.session, () => undefined, scriptedModel(weak).chat);
+    expect(none.dimensions[0].observations[0]).toMatch(/^Not seen: /);
+  });
+});
+
+describe("saved reports", () => {
+  const context = { sessionId: "s1", model: "m", judgedAt: "2026-12-01T19:00:00.000Z", level: "Mid-level" as const };
+  const old = {
+    decision: "lean_hire",
+    confidence: "medium",
+    summary: "Fine.",
+    dimensions: RUBRIC_DIMENSIONS.map((name) => ({ name, score: 3, observations: ["Seen."] })),
+    overallScore: 3,
+    takeaways: [],
+    doDifferently: [],
+    keepDoing: [],
+  };
+
+  it("reopens a genuine rubric-1 interview report (reportVersion 2, no checks) and a current one, after a file round trip", async () => {
+    const rubric1 = { ...parseInterviewFeedback(old, context), rubricVersion: "1" };
+    const reopened = JSON.parse(JSON.stringify(rubric1));
+    expect(reopened.reportVersion).toBe(2);
+    expect(reopened.checks).toBeUndefined();
+    expect(() => assertDisplayableFeedback(reopened, { sessionId: "s1", level: "Mid-level" })).not.toThrow();
+
+    const ref = REFERENCES[0];
+    const current = JSON.parse(JSON.stringify(await runJudge("k", "m", ref.session, () => undefined, scriptedModel(ref).chat)));
+    expect(() => assertDisplayableFeedback(current, { sessionId: ref.session.sessionId, level: ref.level })).not.toThrow();
+    expect(() => assertDisplayableFeedback({ ...current, decision: undefined })).toThrow(/hire call|no hire/i);
+    expect(() => assertDisplayableFeedback({ ...current, dimensions: current.dimensions.map((d: { observations: string[] }) => ({ ...d, observations: [" "] })) })).toThrow(/observation/);
   });
 
-  it("still opens a version 1 report that has no checks", () => {
+  it("still opens a version 1 report from before interviews", () => {
     expect(() =>
       assertDisplayableFeedback({ sessionId: "s", model: "m", judgedAt: "t", dimensions: [], overallScore: 3, strengths: [], improvements: [] }),
     ).not.toThrow();

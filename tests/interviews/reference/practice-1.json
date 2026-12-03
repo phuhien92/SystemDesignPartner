@@ -1,0 +1,769 @@
+{
+  "schemaVersion": "1.4",
+  "app": "system-design-ai",
+  "sessionId": "practice-1",
+  "canvasId": "ref",
+  "canvasName": "Practice 1",
+  "startedAt": "2026-12-01T18:00:00.000Z",
+  "endedAt": "2026-12-01T18:40:00.000Z",
+  "durationMs": 2400000,
+  "eventCount": 15,
+  "events": [
+    {
+      "seq": 1,
+      "elapsedMs": 570000,
+      "action": "element_created",
+      "summary": "Created rectangle \"Client\" at (100, 200)"
+    },
+    {
+      "seq": 2,
+      "elapsedMs": 590000,
+      "action": "element_created",
+      "summary": "Created rectangle \"Load balancer\" at (320, 200)"
+    },
+    {
+      "seq": 3,
+      "elapsedMs": 610000,
+      "action": "element_created",
+      "summary": "Created rectangle \"Web service\" at (540, 200)"
+    },
+    {
+      "seq": 4,
+      "elapsedMs": 630000,
+      "action": "element_created",
+      "summary": "Created rectangle \"Order service\" at (760, 200)"
+    },
+    {
+      "seq": 5,
+      "elapsedMs": 650000,
+      "action": "element_created",
+      "summary": "Created rectangle \"Database\" at (100, 360)"
+    },
+    {
+      "seq": 6,
+      "elapsedMs": 670000,
+      "action": "element_created",
+      "summary": "Created rectangle \"Cache\" at (320, 360)"
+    },
+    {
+      "seq": 7,
+      "elapsedMs": 690000,
+      "action": "element_created",
+      "summary": "Created rectangle \"Queue\" at (540, 360)"
+    },
+    {
+      "seq": 8,
+      "elapsedMs": 710000,
+      "action": "element_created",
+      "summary": "Created rectangle \"Search index\" at (760, 360)"
+    },
+    {
+      "seq": 9,
+      "elapsedMs": 730000,
+      "action": "element_created",
+      "summary": "Created arrow"
+    },
+    {
+      "seq": 10,
+      "elapsedMs": 740000,
+      "action": "element_created",
+      "summary": "Created arrow"
+    },
+    {
+      "seq": 11,
+      "elapsedMs": 750000,
+      "action": "element_created",
+      "summary": "Created arrow"
+    },
+    {
+      "seq": 12,
+      "elapsedMs": 760000,
+      "action": "element_created",
+      "summary": "Created arrow"
+    },
+    {
+      "seq": 13,
+      "elapsedMs": 770000,
+      "action": "element_created",
+      "summary": "Created arrow"
+    },
+    {
+      "seq": 14,
+      "elapsedMs": 780000,
+      "action": "element_created",
+      "summary": "Created arrow"
+    },
+    {
+      "seq": 15,
+      "elapsedMs": 790000,
+      "action": "element_created",
+      "summary": "Created arrow"
+    }
+  ],
+  "finalScene": {
+    "elements": [
+      {
+        "id": "q",
+        "type": "text",
+        "x": 100,
+        "y": 60,
+        "text": "Design an online store that sells to ten million shoppers a day."
+      },
+      {
+        "id": "b0",
+        "type": "rectangle",
+        "x": 100,
+        "y": 200,
+        "width": 160,
+        "height": 90,
+        "boundElements": [
+          {
+            "id": "t0",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t0",
+        "type": "text",
+        "x": 120,
+        "y": 230,
+        "text": "Client",
+        "containerId": "b0"
+      },
+      {
+        "id": "b1",
+        "type": "rectangle",
+        "x": 320,
+        "y": 200,
+        "width": 160,
+        "height": 90,
+        "boundElements": [
+          {
+            "id": "t1",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t1",
+        "type": "text",
+        "x": 340,
+        "y": 230,
+        "text": "Load balancer",
+        "containerId": "b1"
+      },
+      {
+        "id": "b2",
+        "type": "rectangle",
+        "x": 540,
+        "y": 200,
+        "width": 160,
+        "height": 90,
+        "boundElements": [
+          {
+            "id": "t2",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "type": "text",
+        "x": 560,
+        "y": 230,
+        "text": "Web service",
+        "containerId": "b2"
+      },
+      {
+        "id": "b3",
+        "type": "rectangle",
+        "x": 760,
+        "y": 200,
+        "width": 160,
+        "height": 90,
+        "boundElements": [
+          {
+            "id": "t3",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "type": "text",
+        "x": 780,
+        "y": 230,
+        "text": "Order service",
+        "containerId": "b3"
+      },
+      {
+        "id": "b4",
+        "type": "rectangle",
+        "x": 100,
+        "y": 360,
+        "width": 160,
+        "height": 90,
+        "boundElements": [
+          {
+            "id": "t4",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t4",
+        "type": "text",
+        "x": 120,
+        "y": 390,
+        "text": "Database",
+        "containerId": "b4"
+      },
+      {
+        "id": "b5",
+        "type": "rectangle",
+        "x": 320,
+        "y": 360,
+        "width": 160,
+        "height": 90,
+        "boundElements": [
+          {
+            "id": "t5",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t5",
+        "type": "text",
+        "x": 340,
+        "y": 390,
+        "text": "Cache",
+        "containerId": "b5"
+      },
+      {
+        "id": "b6",
+        "type": "rectangle",
+        "x": 540,
+        "y": 360,
+        "width": 160,
+        "height": 90,
+        "boundElements": [
+          {
+            "id": "t6",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t6",
+        "type": "text",
+        "x": 560,
+        "y": 390,
+        "text": "Queue",
+        "containerId": "b6"
+      },
+      {
+        "id": "b7",
+        "type": "rectangle",
+        "x": 760,
+        "y": 360,
+        "width": 160,
+        "height": 90,
+        "boundElements": [
+          {
+            "id": "t7",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t7",
+        "type": "text",
+        "x": 780,
+        "y": 390,
+        "text": "Search index",
+        "containerId": "b7"
+      },
+      {
+        "id": "a0",
+        "type": "arrow",
+        "x": 0,
+        "y": 0,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ]
+        ],
+        "startBinding": {
+          "elementId": "b0",
+          "focus": 0,
+          "gap": 4
+        },
+        "endBinding": {
+          "elementId": "b1",
+          "focus": 0,
+          "gap": 4
+        },
+        "endArrowhead": "arrow"
+      },
+      {
+        "id": "a1",
+        "type": "arrow",
+        "x": 0,
+        "y": 0,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ]
+        ],
+        "startBinding": {
+          "elementId": "b1",
+          "focus": 0,
+          "gap": 4
+        },
+        "endBinding": {
+          "elementId": "b2",
+          "focus": 0,
+          "gap": 4
+        },
+        "endArrowhead": "arrow"
+      },
+      {
+        "id": "a2",
+        "type": "arrow",
+        "x": 0,
+        "y": 0,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ]
+        ],
+        "startBinding": {
+          "elementId": "b2",
+          "focus": 0,
+          "gap": 4
+        },
+        "endBinding": {
+          "elementId": "b3",
+          "focus": 0,
+          "gap": 4
+        },
+        "endArrowhead": "arrow"
+      },
+      {
+        "id": "a3",
+        "type": "arrow",
+        "x": 0,
+        "y": 0,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ]
+        ],
+        "startBinding": {
+          "elementId": "b3",
+          "focus": 0,
+          "gap": 4
+        },
+        "endBinding": {
+          "elementId": "b4",
+          "focus": 0,
+          "gap": 4
+        },
+        "endArrowhead": "arrow"
+      },
+      {
+        "id": "a4",
+        "type": "arrow",
+        "x": 0,
+        "y": 0,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ]
+        ],
+        "startBinding": {
+          "elementId": "b2",
+          "focus": 0,
+          "gap": 4
+        },
+        "endBinding": {
+          "elementId": "b5",
+          "focus": 0,
+          "gap": 4
+        },
+        "endArrowhead": "arrow"
+      },
+      {
+        "id": "a5",
+        "type": "arrow",
+        "x": 0,
+        "y": 0,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ]
+        ],
+        "startBinding": {
+          "elementId": "b3",
+          "focus": 0,
+          "gap": 4
+        },
+        "endBinding": {
+          "elementId": "b6",
+          "focus": 0,
+          "gap": 4
+        },
+        "endArrowhead": "arrow"
+      },
+      {
+        "id": "a6",
+        "type": "arrow",
+        "x": 0,
+        "y": 0,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ]
+        ],
+        "startBinding": {
+          "elementId": "b2",
+          "focus": 0,
+          "gap": 4
+        },
+        "endBinding": {
+          "elementId": "b7",
+          "focus": 0,
+          "gap": 4
+        },
+        "endArrowhead": "arrow"
+      }
+    ]
+  },
+  "question": "Design an online store that sells to ten million shoppers a day.",
+  "kind": "interview",
+  "interview": {
+    "questionTitle": "Online store",
+    "question": "Design an online store that sells to ten million shoppers a day.",
+    "level": "Senior",
+    "mode": "speak"
+  },
+  "transcript": [
+    {
+      "role": "assistant",
+      "text": "Welcome. Design an online store that sells to ten million shoppers a day.",
+      "startMs": 2000,
+      "endMs": 2000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Before I draw anything: shoppers browse products, search, add to a cart and check out; sellers list products. Is that the scope?",
+      "startMs": 20000,
+      "endMs": 20000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Browsing must be fast, under 200 milliseconds for a product page, and checkout must never lose an order, so I favour consistency there.",
+      "startMs": 75000,
+      "endMs": 75000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "I will leave out recommendations, reviews and the seller dashboard.",
+      "startMs": 130000,
+      "endMs": 130000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Ten million shoppers a day with about ten page views each is a hundred million views, around 1,200 a second on average and perhaps 4,000 at peak.",
+      "startMs": 185000,
+      "endMs": 185000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Should I assume one region, or shoppers around the world?",
+      "startMs": 240000,
+      "endMs": 240000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Requirements are settled, so now I will start drawing the main flow.",
+      "startMs": 295000,
+      "endMs": 295000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "The hardest part here is checkout under a flash sale, where stock must not be oversold. I will come back to that.",
+      "startMs": 350000,
+      "endMs": 350000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "That completes the high-level picture from the browser to the database. Now I will go deep on checkout.",
+      "startMs": 405000,
+      "endMs": 405000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "I am about a quarter of the way in, so I will start the first deep dive on inventory now.",
+      "startMs": 460000,
+      "endMs": 460000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Back to the requirements: an order must never be lost, and the order write path above does that.",
+      "startMs": 515000,
+      "endMs": 515000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "The main parts are the client, a load balancer, the web service, the order service and a database.",
+      "startMs": 570000,
+      "endMs": 570000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "The web service renders catalogue pages; the order service owns carts and orders; the database is the source of truth.",
+      "startMs": 625000,
+      "endMs": 625000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "A request goes client, load balancer, web service, then the order service and the database, as the arrows show.",
+      "startMs": 680000,
+      "endMs": 680000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "That covers browse, search, cart and checkout, the four things I said we need.",
+      "startMs": 735000,
+      "endMs": 735000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Each box is here for one reason; I added no queue yet because nothing needs one so far.",
+      "startMs": 790000,
+      "endMs": 790000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "For the catalogue I can use SQL or a document store. SQL gives joins; a document store scales reads more simply.",
+      "startMs": 845000,
+      "endMs": 845000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "I pick SQL for orders because I need transactions to avoid overselling.",
+      "startMs": 900000,
+      "endMs": 900000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "The cost of SQL here is that scaling writes is harder, so I would shard by shopper later.",
+      "startMs": 955000,
+      "endMs": 955000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "For search I compare a database LIKE query and a search index; the index wins at this scale.",
+      "startMs": 1010000,
+      "endMs": 1010000,
+      "source": "speak"
+    },
+    {
+      "role": "assistant",
+      "text": "A single database sounds risky to me. What if it goes down?",
+      "startMs": 1053000,
+      "endMs": 1053000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "You are right that a single database is a risk, so I would add a replica and fail over to it, and accept some replication lag.",
+      "startMs": 1065000,
+      "endMs": 1065000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Let me go deep on inventory, since checkout depends on it.",
+      "startMs": 1120000,
+      "endMs": 1120000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "For stock I can lock the row, use optimistic version checks, or reserve in a cache; I will use a version check.",
+      "startMs": 1175000,
+      "endMs": 1175000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Each product row has a version; checkout runs update stock set count = count - 1 where id = ? and version = ?, and retries on zero rows changed.",
+      "startMs": 1230000,
+      "endMs": 1230000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "A flash sale could send 5,000 orders a second at one row, so I would split the stock across ten rows.",
+      "startMs": 1285000,
+      "endMs": 1285000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "The first bottleneck is reads on product pages, 1,200 a second, so I add a cache there and not elsewhere.",
+      "startMs": 1395000,
+      "endMs": 1395000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Two copies of every service behind the load balancer, and a database replica, so no single machine is critical.",
+      "startMs": 1450000,
+      "endMs": 1450000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "The cache holds product pages for sixty seconds and is cleared when a seller edits a product.",
+      "startMs": 1505000,
+      "endMs": 1505000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Order confirmation emails go through a queue, since the shopper does not wait for them.",
+      "startMs": 1560000,
+      "endMs": 1560000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "The entities are Product with id, title, price and stock; Order with id, shopper id, lines and status; Shopper.",
+      "startMs": 1670000,
+      "endMs": 1670000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Orders go in SQL because I need transactions; the catalogue could be a document store.",
+      "startMs": 1725000,
+      "endMs": 1725000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "POST /orders takes shopper id and lines and returns an order id; GET /products/{id} returns the product.",
+      "startMs": 1780000,
+      "endMs": 1780000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Orders are read by shopper, newest first, so I index on shopper id and created time.",
+      "startMs": 1835000,
+      "endMs": 1835000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "A retried checkout must not charge twice, so the client sends an idempotency key with the order.",
+      "startMs": 1890000,
+      "endMs": 1890000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "As I draw this box, I am showing where the traffic first lands.",
+      "startMs": 1945000,
+      "endMs": 1945000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Think of the cache as a shelf near the door: popular items are within reach, so we rarely walk to the warehouse.",
+      "startMs": 2000000,
+      "endMs": 2000000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Does this direction match what you had in mind, or should I spend more time elsewhere?",
+      "startMs": 2055000,
+      "endMs": 2055000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "To summarise: browser to load balancer to services to a sharded database, with a cache for reads and a queue for email. The weak spot is the flash sale on one product, and next I would load test it.",
+      "startMs": 2110000,
+      "endMs": 2110000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "I did not cover payments or fraud checks in detail.",
+      "startMs": 2165000,
+      "endMs": 2165000,
+      "source": "speak"
+    }
+  ]
+}

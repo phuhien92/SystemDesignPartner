@@ -1,14 +1,15 @@
 // Measures how well the Judge model's checklist answers match the hand-set checks of the reference interviews in
-// tests/interviews/reference, and how much the hire call moves between repeated runs. It calls the model, so it runs
-// only on request: pnpm run judge:consistency [-- --repeats 5] [--dry-run].
+// tests/interviews/reference, and how steady its hire call is between repeats. It calls the model, so it runs only on
+// request: pnpm run judge:consistency [--repeats 3] [--dry-run]. One repeat is up to 4 model calls per interview (three
+// checklist runs and the write-up), 5 interviews, so the default 3 repeats are up to 60 calls before transport retries.
 // --dry-run answers from the hand-set checks instead of a model, to prove the script itself without a key.
 import { chatCompletion } from "../src/shared/lib/ai/chatCompletion";
 import { defaultSettings } from "../src/entities/settings/model/types";
 import { runJudge, type Chat } from "../src/features/judge/lib/runJudge";
 import { CHECKLIST } from "../src/features/interviews/model/checklist";
-import { REFERENCES, referenceSession, type Reference } from "../tests/interviews/reference/references";
+import { REFERENCES, type Reference } from "../tests/interviews/reference";
 
-const args = process.argv.slice(2);
+const args = process.argv.slice(2).filter((a) => a !== "--");
 const dryRun = args.includes("--dry-run");
 const repeatsAt = args.indexOf("--repeats");
 const repeats = repeatsAt >= 0 ? Number(args[repeatsAt + 1]) : 3;
@@ -24,37 +25,70 @@ if (!dryRun && apiKey === "") {
   process.exit(2);
 }
 
+/** Answers the checklist from the hand-set checks, quoting the candidate's first line. */
 function handSet(ref: Reference): Chat {
+  const quote = ref.session.transcript!.find((t) => t.role === "user")!.text;
   return async (_k, _m, messages) =>
     messages[0].content.includes("against a checklist")
       ? JSON.stringify({
           checks: CHECKLIST.map((c) => {
             const met = ref.met.includes(c.id);
-            return { id: c.id, quote: met ? "hand-set" : "", at: "00:00", hinted: ref.hinted.includes(c.id), met };
+            return { id: c.id, quote: met ? quote : "", at: "", hinted: ref.hinted.includes(c.id), met };
           }),
         })
       : JSON.stringify({ summary: "dry run", takeaways: [], doDifferently: [], keepDoing: [] });
 }
 
-let agreeing = 0;
-let total = 0;
+/** Cohen's kappa for two yes/no ratings given as counts: [both yes, model yes only, expected yes only, both no]. */
+function kappa([yy, yn, ny, nn]: [number, number, number, number]): number {
+  const n = yy + yn + ny + nn;
+  const observed = (yy + nn) / n;
+  const chance = ((yy + yn) * (yy + ny) + (ny + nn) * (yn + nn)) / (n * n);
+  return chance === 1 ? 1 : (observed - chance) / (1 - chance);
+}
+
+const pooled: [number, number, number, number] = [0, 0, 0, 0];
+const perCheck = new Map<string, { agree: number; total: number }>();
+let panels = 0;
+let failures = 0;
+let emptyChairs = 0;
+let hireMatches = 0;
+
 for (const ref of REFERENCES) {
   const decisions: string[] = [];
-  let agree = 0;
-  let failed = 0;
   for (let i = 0; i < repeats; i++) {
     try {
-      const report = await runJudge(apiKey, model, referenceSession(ref), () => undefined, dryRun ? handSet(ref) : chatCompletion);
+      const report = await runJudge(apiKey, model, ref.session, () => undefined, dryRun ? handSet(ref) : chatCompletion);
+      panels++;
       decisions.push(report.decision ?? "?");
-      for (const c of report.checks ?? []) agree += c.met === ref.met.includes(c.id) ? 1 : 0;
-      total += CHECKLIST.length;
+      if (report.decision === ref.decision) hireMatches++;
+      if ((report.runs?.succeeded ?? 3) < (report.runs?.attempted ?? 3)) emptyChairs++;
+      for (const c of report.checks ?? []) {
+        const expected = ref.met.includes(c.id);
+        pooled[c.met ? (expected ? 0 : 1) : expected ? 2 : 3]++;
+        const row = perCheck.get(c.id) ?? { agree: 0, total: 0 };
+        row.total++;
+        if (c.met === expected) row.agree++;
+        perCheck.set(c.id, row);
+      }
     } catch (e) {
-      failed++;
-      console.error(`  ${ref.name} repeat ${i + 1} failed: ${e instanceof Error ? e.message : String(e)}`);
+      failures++;
+      console.error(`  ${ref.label} (${ref.id}) repeat ${i + 1} failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
-  agreeing += agree;
-  const pct = decisions.length ? ((agree / (decisions.length * CHECKLIST.length)) * 100).toFixed(1) : "n/a";
-  console.log(`${ref.name} (${ref.level}): expected ${ref.decision}; got ${decisions.join(", ") || "nothing"}; checks matching the hand-set ones ${pct}%${failed ? `; ${failed} failed` : ""}`);
+  console.log(`${ref.id} (${ref.level}): expected ${ref.decision}; got ${decisions.join(", ") || "nothing"}`);
 }
-console.log(`Overall check agreement with the hand-set checks: ${total ? ((agreeing / total) * 100).toFixed(1) : "n/a"}% over ${repeats} repeat(s) of ${REFERENCES.length} interviews on ${dryRun ? "a dry run" : model}.`);
+
+console.log("\nPer-check agreement with the hand-set checks (lowest first):");
+[...perCheck.entries()]
+  .sort((a, b) => a[1].agree / a[1].total - b[1].agree / b[1].total)
+  .forEach(([id, r]) => console.log(`  ${id.padEnd(16)} ${r.agree}/${r.total}`));
+console.log(
+  `\n${panels} usable result(s), ${failures} failed, ${emptyChairs} with at least one empty chair, on ${dryRun ? "a dry run" : model}.`,
+);
+if (panels === 0) {
+  console.error("No usable result: every attempt failed, so nothing was measured.");
+  process.exit(1);
+}
+console.log(`Cohen's kappa against the hand-set checks: ${kappa(pooled).toFixed(3)}`);
+console.log(`Hire call matches the hand-set call: ${hireMatches}/${panels} (${((hireMatches / panels) * 100).toFixed(1)}%)`);

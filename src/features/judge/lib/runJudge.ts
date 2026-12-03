@@ -1,14 +1,15 @@
 import { chatCompletion, type ChatMessage } from "../../../shared/lib/ai/chatCompletion";
 import type { RecordingSession } from "../../../entities/recording";
 import type { JudgeStatus } from "../../../entities/recording";
-import { buildJudgePrompt, buildWriteupPrompt } from "../api/buildJudgePrompt";
+import { buildJudgePrompt, buildWriteupPrompt, candidateEvidence } from "../api/buildJudgePrompt";
 import type { JudgeReport } from "../model/types";
 import { checklistReport } from "../../interviews/model/feedback";
-import { parseRunAnswer, scoreChecklist, voteChecks, type CheckAnswer } from "../../interviews/model/checklist";
+import { parseRunAnswer, scoreChecklist, type CheckAnswer } from "../../interviews/model/checklist";
 
 export type Chat = (apiKey: string, model: string, messages: ChatMessage[], options: { temperature: number }) => Promise<string>;
 
-// Three independent checklist runs on the same model; a check passes on two of three (checklist.ts).
+// Three independent checklist runs on the same model; a check passes on two of three (checklist.ts). Temperature 0
+// keeps each run as repeatable as the model allows; the vote absorbs the rest.
 const RUNS = 3;
 
 function extractJson(text: string): string {
@@ -39,16 +40,20 @@ export async function runJudge(
     let report: JudgeReport;
     if (session.interview) {
       const messages = buildJudgePrompt(session);
-      // A run that fails or answers badly is an empty chair: the vote goes on without it and confidence drops.
+      const evidence = candidateEvidence(session);
+      // A run that fails or answers badly is an empty chair: the vote goes on without it, but needs two to count.
       const settled = await Promise.allSettled(
-        Array.from({ length: RUNS }, async () => parseRunAnswer(JSON.parse(extractJson(await chat(apiKey, model, messages, { temperature: 0.3 }))))),
+        Array.from({ length: RUNS }, async () =>
+          parseRunAnswer(JSON.parse(extractJson(await chat(apiKey, model, messages, { temperature: 0 }))), evidence, session.durationMs),
+        ),
       );
       const answers = settled.flatMap((r): CheckAnswer[][] => (r.status === "fulfilled" ? [r.value] : []));
-      if (answers.length === 0) {
+      if (answers.length < 2) {
         const first = settled.find((r): r is PromiseRejectedResult => r.status === "rejected");
-        throw new Error(`None of the ${RUNS} scoring runs gave a usable answer: ${first?.reason instanceof Error ? first.reason.message : String(first?.reason)}`);
+        const why = first?.reason instanceof Error ? first.reason.message : String(first?.reason);
+        throw new Error(`Only ${answers.length} of ${RUNS} scoring runs gave a usable answer, and two are needed: ${why}`);
       }
-      const scored = scoreChecklist(session.interview.level, voteChecks(answers), RUNS);
+      const scored = scoreChecklist(session.interview.level, answers, RUNS);
       const writeup = JSON.parse(extractJson(await chat(apiKey, model, buildWriteupPrompt(session, scored), { temperature: 0.3 })));
       report = checklistReport(scored, writeup, { sessionId, model, judgedAt, level: session.interview.level });
     } else {

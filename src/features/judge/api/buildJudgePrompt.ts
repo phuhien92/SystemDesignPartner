@@ -1,7 +1,7 @@
 import type { ChatMessage } from "../../../shared/lib/ai/chatCompletion";
 import type { InteractionEvent, RecordingSession } from "../../../entities/recording";
 import type { InterviewLevel } from "../../../entities/interview/model/types";
-import { CHECKLIST, type Scored } from "../../interviews/model/checklist";
+import { CHECKLIST, type EvidenceLine, type Scored } from "../../interviews/model/checklist";
 import { RUBRIC_DIMENSIONS } from "../../interviews/model/feedback";
 import { audioOnlySegments, formatClock as formatClockMs, transcriptToText } from "../../interviews/model/transcript";
 
@@ -37,8 +37,16 @@ function buildEventTimeline(session: RecordingSession): string {
     `${String(e.seq).padStart(4)}  ${e.elapsedMs != null ? formatElapsed(e.elapsedMs) : "??:??"}  ${e.action.padEnd(20)} ${e.summary}`;
 
   const lines = first.map(line);
-  lines.push(`  ... (${middle.length} events in the middle, summarized every ${BUCKET_MS / 60000} minutes) ...`);
-  lines.push(...summarizeBuckets(middle));
+  if (session.interview) {
+    lines.push(`  ... (${middle.length} events in the middle, summarized every ${BUCKET_MS / 60000} minutes) ...`);
+    lines.push(...summarizeBuckets(middle));
+  } else {
+    // A plain recording keeps the cut it always had; only interviews are scored on the new input.
+    lines.push(`  ... (${middle.length} events omitted — summarized below) ...`);
+    lines.push(
+      `  Middle summary: ${middle.filter((e) => e.action === "speech").length} speech events, ${middle.filter((e) => e.action !== "speech").length} drawing events`,
+    );
+  }
   lines.push(...last.map(line));
   return lines.join("\n");
 }
@@ -61,6 +69,38 @@ function summarizeBuckets(events: InteractionEvent[]): string[] {
       const parts = Object.entries(counts).map(([a, n]) => `${n} ${a}`).join(", ");
       return `  ${formatElapsed(b * BUCKET_MS)}-${formatElapsed((b + 1) * BUCKET_MS)}: ${parts}${typed.length ? `; ${typed.join("; ")}` : ""}`;
     });
+}
+
+function buildFinalSceneSummary(session: RecordingSession): string {
+  const elements = session.finalScene.elements;
+  if (elements.length === 0) return "(no elements)";
+
+  const byType: Record<string, number> = {};
+  const textContents: string[] = [];
+
+  for (const el of elements) {
+    const type = el.type || "unknown";
+    byType[type] = (byType[type] || 0) + 1;
+
+    if (type === "text" && el.text) {
+      const text = String(el.text).slice(0, 80);
+      const x = Math.round(el.x);
+      const y = Math.round(el.y);
+      textContents.push(`  - "${text}" at (${x}, ${y})`);
+    }
+  }
+
+  const typeSummary = Object.entries(byType)
+    .map(([t, c]) => `${c} ${t}`)
+    .join(", ");
+
+  const lines = [`Elements (${elements.length} total): ${typeSummary}`];
+  if (textContents.length > 0) {
+    lines.push("Text elements:");
+    lines.push(...textContents);
+  }
+
+  return lines.join("\n");
 }
 
 function oneLine(text: string, max = 80): string {
@@ -93,22 +133,28 @@ export function buildBoardSummary(session: RecordingSession): string {
     const label = labelOf.get(el.id);
     lines.push(`  ${name} ${el.type}${label ? ` "${label}"` : " (no label)"} at (${Math.round(el.x)}, ${Math.round(el.y)})`);
   });
+  // An arrow can end on a free note; it is named N1, N2... so the connection stays readable.
+  notes.forEach((el, i) => names.set(el.id, `N${i + 1}`));
 
   const end = (b: { elementId: string } | null | undefined) => {
     const name = b ? names.get(b.elementId) : undefined;
     if (!b || !name) return "(unattached)";
-    const label = labelOf.get(b.elementId);
+    const label = labelOf.get(b.elementId) ?? (name.startsWith("N") ? oneLine(String(elements.find((e) => e.id === b.elementId)?.text ?? "")) : undefined);
     return label ? `${name} "${label}"` : name;
   };
   lines.push(`Connections (${arrows.length} arrows):`);
   for (const el of arrows) {
-    const both = el.startArrowhead && el.endArrowhead;
+    // The arrowheads say which way it points; with none at all it only joins the two ends.
+    const head = Boolean(el.endArrowhead);
+    const tail = Boolean(el.startArrowhead);
+    const [from, to] = tail && !head ? [el.endBinding, el.startBinding] : [el.startBinding, el.endBinding];
+    const link = head && tail ? "<->" : head || tail ? "->" : "--";
     const label = labelOf.get(el.id);
-    lines.push(`  ${end(el.startBinding)} ${both ? "<->" : "->"} ${end(el.endBinding)}${label ? ` [label: "${label}"]` : ""}`);
+    lines.push(`  ${end(from)} ${link} ${end(to)}${label ? ` [label: "${label}"]` : ""}`);
   }
   if (notes.length > 0) {
     lines.push("Notes written on the board (not inside a shape):");
-    for (const el of notes) lines.push(`  "${oneLine(String(el.text))}" at (${Math.round(el.x)}, ${Math.round(el.y)})`);
+    notes.forEach((el, i) => lines.push(`  N${i + 1} "${oneLine(String(el.text))}" at (${Math.round(el.x)}, ${Math.round(el.y)})`));
   }
   return lines.join("\n");
 }
@@ -147,6 +193,15 @@ function interviewSections(session: RecordingSession, withLevel: boolean): strin
   return lines.join("\n");
 }
 
+/** What a quote may come from: the candidate's own turns and recorded narration, and words written on the board. */
+export function candidateEvidence(session: RecordingSession): EvidenceLine[] {
+  const turns = session.transcript ?? [];
+  const spoken = audioOnlySegments(session.transcription ?? [], turns, session.audioGaps).map((s) => ({ text: s.text, atMs: s.startMs }));
+  const said = turns.filter((t) => t.role === "user").map((t) => ({ text: t.text, atMs: t.startMs }));
+  const board = session.finalScene.elements.filter((el) => !el.isDeleted && el.type === "text" && el.text).map((el) => ({ text: String(el.text) }));
+  return [...said, ...spoken, ...board];
+}
+
 const CHECKLIST_TEXT = RUBRIC_DIMENSIONS.map(
   (dimension) =>
     `${dimension}\n${CHECKLIST.filter((c) => c.dimension === dimension)
@@ -164,7 +219,8 @@ ${CHECKLIST_TEXT}
 
 Rules:
 - Write the evidence first. "quote" is the candidate's own words (or the board element) that meet the check, copied exactly. "at" is its mm:ss on the session clock. If you cannot quote it, the answer is "met": false with an empty quote.
-- Only the candidate's words and drawing count. An interviewer's question or hint never meets a check. If the candidate reached the point only after the interviewer asked about it or suggested it, set "hinted": true.
+- Only the candidate's words and drawing count; an interviewer's words never meet a check. An idea the interviewer supplied meets a check only if the candidate then developed it in their own words or on the board; set "hinted": true for it. An ordinary follow-up question that supplies no idea is not a hint.
+- Ignore length, jargon and a confident tone. Judge only whether the candidate did the thing. A short, plain answer that does it meets the check; a long, fluent one that does not, does not.
 - Judge each check on its own. Do not let one answer decide another.
 - Never invent a quote, time or source. "At no point did the candidate say X" is a "met": false.
 
@@ -234,9 +290,9 @@ ${interviewSections(session, withLevel)}
 
 ${buildEventTimeline(session)}
 
-## Final Board
+## ${session.interview ? "Final Board" : "Final Scene"}
 
-${buildBoardSummary(session)}
+${session.interview ? buildBoardSummary(session) : buildFinalSceneSummary(session)}
 
 Based on the above, provide your evaluation in the required JSON format.`;
 

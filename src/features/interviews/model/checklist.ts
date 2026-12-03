@@ -1,5 +1,5 @@
 import type { HireConfidence, HireDecision, InterviewLevel } from "../../../entities/interview/model/types";
-import type { JudgeReport } from "../../../entities/recording/model/types";
+import type { JudgeAnswer, JudgeCheck, JudgeReport } from "../../../entities/recording/model/types";
 import { RUBRIC_DIMENSIONS } from "./feedback";
 
 export type Dimension = (typeof RUBRIC_DIMENSIONS)[number];
@@ -70,25 +70,40 @@ export const CHECKLIST: readonly Check[] = RUBRIC_DIMENSIONS.flatMap((dimension)
   WORDS[dimension].map(([id, text]) => ({ id, dimension, text })),
 );
 
-export type CheckAnswer = { id: string; met: boolean; hinted: boolean; quote: string; atMs?: number };
-export type VotedCheck = CheckAnswer & { votes: number; runs: number };
+export type CheckAnswer = JudgeAnswer;
+export type VotedCheck = JudgeCheck;
 
-/** Reads one run's JSON. A check with no answer, or a "met" with no quote, counts as not seen: a claim needs evidence. */
-export function parseRunAnswer(raw: unknown): CheckAnswer[] {
+/** What the candidate said or wrote, to ground a quote in. atMs is the session-clock time of a spoken line. */
+export type EvidenceLine = { text: string; atMs?: number };
+
+const squash = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/**
+ * Reads one run's JSON. The run must answer every check once with a yes or no, or it is refused whole (an empty chair).
+ * A "met" counts only if its quote is found in the candidate's own words or on the board; its time is the time of
+ * the spoken line, or the model's mm:ss when the quote is from the board and falls inside the session.
+ */
+export function parseRunAnswer(raw: unknown, evidence: readonly EvidenceLine[], durationMs: number): CheckAnswer[] {
   const list = typeof raw === "object" && raw !== null ? (raw as { checks?: unknown }).checks : undefined;
   if (!Array.isArray(list)) throw new Error("Invalid checklist answer: no checks list.");
   const byId = new Map<string, Record<string, unknown>>();
   for (const item of list) {
-    if (typeof item === "object" && item !== null && typeof (item as { id?: unknown }).id === "string") {
-      byId.set((item as { id: string }).id, item as Record<string, unknown>);
-    }
+    const id = typeof item === "object" && item !== null ? (item as { id?: unknown }).id : undefined;
+    if (typeof id !== "string" || !CHECKLIST.some((c) => c.id === id)) continue;
+    if (byId.has(id)) throw new Error(`Invalid checklist answer: check ${id} is answered twice.`);
+    byId.set(id, item as Record<string, unknown>);
   }
-  if (!CHECKLIST.some((c) => byId.has(c.id))) throw new Error("Invalid checklist answer: no known check ids.");
+  const lines = evidence.map((e) => ({ ...e, text: squash(e.text) }));
   return CHECKLIST.map((c) => {
     const item = byId.get(c.id);
-    const quote = typeof item?.quote === "string" ? item.quote.trim() : "";
-    const met = item?.met === true && quote !== "";
-    return { id: c.id, met, hinted: met && item?.hinted === true, quote: met ? quote : "", atMs: met ? clockToMs(item?.at) : undefined };
+    if (!item || typeof item.met !== "boolean") throw new Error(`Invalid checklist answer: no yes or no for ${c.id}.`);
+    const quote = typeof item.quote === "string" ? item.quote.trim() : "";
+    const key = squash(quote);
+    const line = item.met && key !== "" ? lines.find((l) => l.text.includes(key)) : undefined;
+    if (!line) return { id: c.id, met: false, hinted: false, quote: "" };
+    const said = clockToMs(item.at);
+    const atMs = line.atMs ?? (said !== undefined && said <= durationMs ? said : undefined);
+    return { id: c.id, met: true, hinted: item.hinted === true, quote, atMs };
   });
 }
 
@@ -106,58 +121,47 @@ export function voteChecks(runs: CheckAnswer[][]): VotedCheck[] {
     const answers = runs.map((r) => r[i]);
     const yes = answers.filter((a) => a.met);
     const met = yes.length * 2 > answers.length;
-    // The kept quote comes from the earliest run that met it, so the report cites a real moment.
-    const shown = met ? yes[0] : answers[0];
-    return {
-      id: c.id,
-      met,
-      hinted: met && yes.filter((a) => a.hinted).length * 2 > yes.length,
-      quote: met ? shown.quote : "",
-      atMs: met ? shown.atMs : undefined,
-      votes: yes.length,
-      runs: answers.length,
-    };
+    const hinted = met && yes.filter((a) => a.hinted).length * 2 > yes.length;
+    // The shown quote comes from the first run that agrees with the voted hint status, so quote and hint never disagree.
+    const shown = met ? yes.find((a) => a.hinted === hinted) : undefined;
+    return { id: c.id, met, hinted, quote: shown?.quote ?? "", atMs: shown?.atMs, votes: yes.length, runs: answers.length };
   });
 }
 
 /**
  * Dimension score from its five checks. A pass that came after an interviewer hint counts half.
- * Points 0 or 1 -> 1; 2 -> 2; 3 -> 3; 4 -> 4; 5 -> 5, rounding half up.
+ * None met is 1; otherwise 1 + 0.8 per point, rounded, and at least 2: 1 point 2, 2 points 3, 3 points 3, 4 points 4, 5 points 5.
  */
 export function scoreDimension(checks: readonly VotedCheck[]): number {
   const points = checks.reduce((sum, c) => sum + (c.met ? (c.hinted ? 0.5 : 1) : 0), 0);
-  return Math.min(5, Math.max(1, Math.floor(points + 0.5)));
+  return points === 0 ? 1 : Math.min(5, Math.max(2, 1 + Math.round(points * 0.8)));
 }
 
-// The written hire rule. A level sets how high the average of the eight scores must be for "hire"; one step down is
-// "lean_hire", a further step "lean_no_hire", below that "no_hire". Hire also needs no dimension at 2 or below,
-// and from Senior up the tradeoffs and deep-dive dimensions at 3 or above.
-export const HIRE_RULE: Record<InterviewLevel, { hireAt: number; mustBeAtLeast3: readonly Dimension[] }> = {
-  Junior: { hireAt: 3, mustBeAtLeast3: [] },
-  "Mid-level": { hireAt: 3.5, mustBeAtLeast3: [] },
-  Senior: { hireAt: 4, mustBeAtLeast3: ["Tradeoffs & Reasoning", "Deep Dives"] },
-  Staff: { hireAt: 4.4, mustBeAtLeast3: ["Tradeoffs & Reasoning", "Deep Dives", "Scalability"] },
-};
-const STEP = 0.6;
+// The written hire rule. The bar is the overall score a level must reach for "lean_hire". "hire" needs half a point
+// more and no core area more than one point under the bar. Lean no hire is up to half a point under the bar.
+export const BAR: Record<InterviewLevel, number> = { Junior: 2.5, "Mid-level": 3, Senior: 3.5, Staff: 4 };
+export const CORE_AREAS: readonly Dimension[] = ["Requirements & Scope", "High-Level Architecture", "Tradeoffs & Reasoning", "Deep Dives"];
 
-export function hireDecision(level: InterviewLevel, scores: Record<Dimension, number>): HireDecision {
-  const rule = HIRE_RULE[level];
-  const values = RUBRIC_DIMENSIONS.map((d) => scores[d]);
-  const mean = values.reduce((a, b) => a + b, 0) / values.length;
-  const clean = values.every((v) => v > 2) && rule.mustBeAtLeast3.every((d) => scores[d] >= 3);
-  if (mean >= rule.hireAt && clean) return "hire";
-  if (mean >= rule.hireAt - STEP) return "lean_hire";
-  if (mean >= rule.hireAt - 2 * STEP) return "lean_no_hire";
+export function hireDecision(level: InterviewLevel, scores: Record<Dimension, number>, overall: number): HireDecision {
+  const bar = BAR[level];
+  if (overall >= bar + 0.5 && CORE_AREAS.every((d) => scores[d] >= bar - 1)) return "hire";
+  if (overall >= bar) return "lean_hire";
+  if (overall >= bar - 0.5) return "lean_no_hire";
   return "no_hire";
 }
 
-/** Confidence from how many checks the runs split on. A failed run is an empty chair and lowers it. */
-export function confidenceFrom(voted: readonly VotedCheck[], attempted: number): HireConfidence {
-  const succeeded = voted[0]?.runs ?? 0;
-  const split = voted.filter((c) => c.votes !== 0 && c.votes !== c.runs).length / voted.length;
-  if (succeeded < 2) return "low";
-  if (succeeded < attempted) return split < 0.1 ? "medium" : "low";
-  return split < 0.1 ? "high" : split < 0.25 ? "medium" : "low";
+const STEPS: readonly HireDecision[] = ["no_hire", "lean_no_hire", "lean_hire", "hire"];
+
+/**
+ * High when every run's own hire call agrees, medium when they differ by one step, low otherwise. A run that failed
+ * (an empty chair) lowers it one step more.
+ */
+export function confidenceFrom(runDecisions: readonly HireDecision[], attempted: number): HireConfidence {
+  const steps = runDecisions.map((d) => STEPS.indexOf(d));
+  const spread = Math.max(...steps) - Math.min(...steps);
+  const level = spread === 0 ? 2 : spread === 1 ? 1 : 0;
+  const lowered = Math.max(0, level - (runDecisions.length < attempted ? 1 : 0));
+  return (["low", "medium", "high"] as const)[lowered];
 }
 
 function clock(ms: number): string {
@@ -169,29 +173,46 @@ export type Scored = Pick<JudgeReport, "dimensions" | "overallScore"> & {
   decision: HireDecision;
   confidence: HireConfidence;
   checks: VotedCheck[];
-  runs: { attempted: number; succeeded: number };
+  runs: { attempted: number; succeeded: number; answers: CheckAnswer[][] };
 };
 
-/** Maps voted checks to the saved score, hire call and confidence. */
-export function scoreChecklist(level: InterviewLevel, voted: VotedCheck[], attempted: number): Scored {
+function scoresOf(voted: VotedCheck[]) {
   const scores = {} as Record<Dimension, number>;
-  const dimensions = RUBRIC_DIMENSIONS.map((name) => {
-    const own = CHECKLIST.map((c, i) => ({ c, v: voted[i] })).filter((x) => x.c.dimension === name);
-    scores[name] = scoreDimension(own.map((x) => x.v));
-    const observations = own.map(({ c, v }) =>
-      v.met
-        ? `Seen${v.atMs !== undefined ? ` at ${clock(v.atMs)}` : ""}${v.hinted ? " after an interviewer hint" : ""}: ${c.text} "${v.quote}"`
-        : `Not seen: ${c.text}`,
-    );
-    return { name, score: scores[name], observations };
-  });
-  const mean = RUBRIC_DIMENSIONS.reduce((sum, d) => sum + scores[d], 0) / RUBRIC_DIMENSIONS.length;
+  for (const name of RUBRIC_DIMENSIONS) {
+    scores[name] = scoreDimension(voted.filter((_, i) => CHECKLIST[i].dimension === name));
+  }
+  const overall = Math.round((RUBRIC_DIMENSIONS.reduce((sum, d) => sum + scores[d], 0) / RUBRIC_DIMENSIONS.length) * 10) / 10;
+  return { scores, overall };
+}
+
+/** The hire call one run would have given on its own, for the spread that sets confidence. */
+function decisionOfRun(level: InterviewLevel, run: CheckAnswer[]): HireDecision {
+  const { scores, overall } = scoresOf(voteChecks([run]));
+  return hireDecision(level, scores, overall);
+}
+
+/** Maps the runs' answers to the saved score, hire call and confidence. At least two runs must have answered. */
+export function scoreChecklist(level: InterviewLevel, answers: CheckAnswer[][], attempted: number): Scored {
+  if (answers.length < 2) throw new Error(`Only ${answers.length} of ${attempted} scoring runs answered; at least two are needed.`);
+  const voted = voteChecks(answers);
+  const { scores, overall } = scoresOf(voted);
+  const dimensions = RUBRIC_DIMENSIONS.map((name) => ({
+    name,
+    score: scores[name],
+    observations: CHECKLIST.flatMap((c, i) => {
+      if (c.dimension !== name) return [];
+      const v = voted[i];
+      return v.met
+        ? [`Seen${v.atMs !== undefined ? ` at ${clock(v.atMs)}` : ""}${v.hinted ? " after an interviewer hint" : ""}: ${c.text} "${v.quote}"`]
+        : [`Not seen: ${c.text}`];
+    }),
+  }));
   return {
     dimensions,
-    overallScore: Math.round(mean * 10) / 10,
-    decision: hireDecision(level, scores),
-    confidence: confidenceFrom(voted, attempted),
+    overallScore: overall,
+    decision: hireDecision(level, scores, overall),
+    confidence: confidenceFrom(answers.map((a) => decisionOfRun(level, a)), attempted),
     checks: voted,
-    runs: { attempted, succeeded: voted[0]?.runs ?? 0 },
+    runs: { attempted, succeeded: answers.length, answers },
   };
 }

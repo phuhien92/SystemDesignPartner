@@ -4,8 +4,8 @@ import type { RecordingSession } from "../../src/entities/recording/model/types"
 import { buildJudgePrompt } from "../../src/features/judge/api/buildJudgePrompt";
 import { parseInterviewFeedback, RUBRIC_DIMENSIONS } from "../../src/features/interviews/model/feedback";
 
-// Intent source: approved SYST-34 piece 2 (the transcript is its own section) and SYST-51 (the checklist prompt hides the level) - the interview prompt gets the
-// full transcript as its own section; the rubric text and old (plain recording) prompts stay as they were.
+// Intent source: approved SYST-34 piece 2 - the interview prompt gets the full transcript as its own section - and
+// SYST-51, where the interview prompt asks checklist answers and hides the level. A plain recording's prompt stays as it was.
 
 const base: RecordingSession = {
   schemaVersion: "1.4",

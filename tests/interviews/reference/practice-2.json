@@ -1,0 +1,376 @@
+{
+  "schemaVersion": "1.4",
+  "app": "system-design-ai",
+  "sessionId": "practice-2",
+  "canvasId": "ref",
+  "canvasName": "Practice 2",
+  "startedAt": "2026-12-01T18:00:00.000Z",
+  "endedAt": "2026-12-01T18:40:00.000Z",
+  "durationMs": 2400000,
+  "eventCount": 9,
+  "events": [
+    {
+      "seq": 1,
+      "elapsedMs": 30000,
+      "action": "element_created",
+      "summary": "Created rectangle \"Client\" at (100, 200)"
+    },
+    {
+      "seq": 2,
+      "elapsedMs": 50000,
+      "action": "element_created",
+      "summary": "Created rectangle \"Load balancer\" at (320, 200)"
+    },
+    {
+      "seq": 3,
+      "elapsedMs": 70000,
+      "action": "element_created",
+      "summary": "Created rectangle \"Web service\" at (540, 200)"
+    },
+    {
+      "seq": 4,
+      "elapsedMs": 90000,
+      "action": "element_created",
+      "summary": "Created rectangle \"Order service\" at (760, 200)"
+    },
+    {
+      "seq": 5,
+      "elapsedMs": 110000,
+      "action": "element_created",
+      "summary": "Created rectangle \"Database\" at (100, 360)"
+    },
+    {
+      "seq": 6,
+      "elapsedMs": 190000,
+      "action": "element_created",
+      "summary": "Created arrow"
+    },
+    {
+      "seq": 7,
+      "elapsedMs": 200000,
+      "action": "element_created",
+      "summary": "Created arrow"
+    },
+    {
+      "seq": 8,
+      "elapsedMs": 210000,
+      "action": "element_created",
+      "summary": "Created arrow"
+    },
+    {
+      "seq": 9,
+      "elapsedMs": 220000,
+      "action": "element_created",
+      "summary": "Created arrow"
+    }
+  ],
+  "finalScene": {
+    "elements": [
+      {
+        "id": "q",
+        "type": "text",
+        "x": 100,
+        "y": 60,
+        "text": "Design an online store that sells to ten million shoppers a day."
+      },
+      {
+        "id": "b0",
+        "type": "rectangle",
+        "x": 100,
+        "y": 200,
+        "width": 160,
+        "height": 90,
+        "boundElements": [
+          {
+            "id": "t0",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t0",
+        "type": "text",
+        "x": 120,
+        "y": 230,
+        "text": "Client",
+        "containerId": "b0"
+      },
+      {
+        "id": "b1",
+        "type": "rectangle",
+        "x": 320,
+        "y": 200,
+        "width": 160,
+        "height": 90,
+        "boundElements": [
+          {
+            "id": "t1",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t1",
+        "type": "text",
+        "x": 340,
+        "y": 230,
+        "text": "Load balancer",
+        "containerId": "b1"
+      },
+      {
+        "id": "b2",
+        "type": "rectangle",
+        "x": 540,
+        "y": 200,
+        "width": 160,
+        "height": 90,
+        "boundElements": [
+          {
+            "id": "t2",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "type": "text",
+        "x": 560,
+        "y": 230,
+        "text": "Web service",
+        "containerId": "b2"
+      },
+      {
+        "id": "b3",
+        "type": "rectangle",
+        "x": 760,
+        "y": 200,
+        "width": 160,
+        "height": 90,
+        "boundElements": [
+          {
+            "id": "t3",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "type": "text",
+        "x": 780,
+        "y": 230,
+        "text": "Order service",
+        "containerId": "b3"
+      },
+      {
+        "id": "b4",
+        "type": "rectangle",
+        "x": 100,
+        "y": 360,
+        "width": 160,
+        "height": 90,
+        "boundElements": [
+          {
+            "id": "t4",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t4",
+        "type": "text",
+        "x": 120,
+        "y": 390,
+        "text": "Database",
+        "containerId": "b4"
+      },
+      {
+        "id": "a0",
+        "type": "arrow",
+        "x": 0,
+        "y": 0,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ]
+        ],
+        "startBinding": {
+          "elementId": "b0",
+          "focus": 0,
+          "gap": 4
+        },
+        "endBinding": {
+          "elementId": "b1",
+          "focus": 0,
+          "gap": 4
+        },
+        "endArrowhead": "arrow"
+      },
+      {
+        "id": "a1",
+        "type": "arrow",
+        "x": 0,
+        "y": 0,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ]
+        ],
+        "startBinding": {
+          "elementId": "b1",
+          "focus": 0,
+          "gap": 4
+        },
+        "endBinding": {
+          "elementId": "b2",
+          "focus": 0,
+          "gap": 4
+        },
+        "endArrowhead": "arrow"
+      },
+      {
+        "id": "a2",
+        "type": "arrow",
+        "x": 0,
+        "y": 0,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ]
+        ],
+        "startBinding": {
+          "elementId": "b2",
+          "focus": 0,
+          "gap": 4
+        },
+        "endBinding": {
+          "elementId": "b3",
+          "focus": 0,
+          "gap": 4
+        },
+        "endArrowhead": "arrow"
+      },
+      {
+        "id": "a3",
+        "type": "arrow",
+        "x": 0,
+        "y": 0,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ]
+        ],
+        "startBinding": {
+          "elementId": "b3",
+          "focus": 0,
+          "gap": 4
+        },
+        "endBinding": {
+          "elementId": "b4",
+          "focus": 0,
+          "gap": 4
+        },
+        "endArrowhead": "arrow"
+      }
+    ]
+  },
+  "question": "Design an online store that sells to ten million shoppers a day.",
+  "kind": "interview",
+  "interview": {
+    "questionTitle": "Online store",
+    "question": "Design an online store that sells to ten million shoppers a day.",
+    "level": "Mid-level",
+    "mode": "speak"
+  },
+  "transcript": [
+    {
+      "role": "assistant",
+      "text": "Welcome. Design an online store that sells to ten million shoppers a day.",
+      "startMs": 2000,
+      "endMs": 2000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Should I assume one region, or shoppers around the world?",
+      "startMs": 240000,
+      "endMs": 240000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "That completes the high-level picture from the browser to the database. Now I will go deep on checkout.",
+      "startMs": 405000,
+      "endMs": 405000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "The main parts are the client, a load balancer, the web service, the order service and a database.",
+      "startMs": 570000,
+      "endMs": 570000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "The web service renders catalogue pages; the order service owns carts and orders; the database is the source of truth.",
+      "startMs": 625000,
+      "endMs": 625000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "A request goes client, load balancer, web service, then the order service and the database, as the arrows show.",
+      "startMs": 680000,
+      "endMs": 680000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "The entities are Product with id, title, price and stock; Order with id, shopper id, lines and status; Shopper.",
+      "startMs": 1670000,
+      "endMs": 1670000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "POST /orders takes shopper id and lines and returns an order id; GET /products/{id} returns the product.",
+      "startMs": 1780000,
+      "endMs": 1780000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "As I draw this box, I am showing where the traffic first lands.",
+      "startMs": 1945000,
+      "endMs": 1945000,
+      "source": "speak"
+    },
+    {
+      "role": "user",
+      "text": "Think of the cache as a shelf near the door: popular items are within reach, so we rarely walk to the warehouse.",
+      "startMs": 2000000,
+      "endMs": 2000000,
+      "source": "speak"
+    }
+  ]
+}

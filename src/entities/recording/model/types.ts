@@ -17,13 +17,17 @@ export type JudgeDimension = {
   observations: string[];
 };
 
-/** One yes/no check of the rubric, as voted across the runs (rubric version 2). */
-export type JudgeCheck = {
+/** One run's answer to one yes/no check of the rubric (version 2). */
+export type JudgeAnswer = {
   id: string;
   met: boolean;
   hinted: boolean;
   quote: string;
   atMs?: number;
+};
+
+/** A check as voted across the runs. */
+export type JudgeCheck = JudgeAnswer & {
   /** Runs that said met, out of the runs that answered. */
   votes: number;
   runs: number;
@@ -47,9 +51,9 @@ export type JudgeReport = {
   takeaways?: FeedbackTakeaway[];
   doDifferently?: FeedbackChange[];
   keepDoing?: FeedbackTakeaway[];
-  // Rubric version 2: the voted checks the scores come from, and how many scoring runs were tried and answered.
+  // Rubric version 2: the voted checks the scores come from, and how many scoring runs were tried and answered, with each run's own answers so a minority can be audited.
   checks?: JudgeCheck[];
-  runs?: { attempted: number; succeeded: number };
+  runs?: { attempted: number; succeeded: number; answers: JudgeAnswer[][] };
 };
 
 export type JudgeStatus =

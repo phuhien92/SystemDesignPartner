@@ -1,13 +1,14 @@
-import type { HireDecision, InterviewLevel } from "../../../src/entities/interview/model/types";
-import type { RecordingSession } from "../../../src/entities/recording/model/types";
-import { CHECKLIST } from "../../../src/features/interviews/model/checklist";
+import { mkdirSync, writeFileSync } from "node:fs";
+import type { HireDecision, InterviewLevel } from "../src/entities/interview/model/types";
+import type { RecordingSession } from "../src/entities/recording/model/types";
+import { CHECKLIST } from "../src/features/interviews/model/checklist";
 
-// Reference interviews for the checklist rubric (SYST-51 part 4). Each one is a short practice for the same question
-// with the checks a careful human interviewer would tick set by hand in `met` and `hinted`. They are composed
-// from one line per check, in rubric order on the session clock, so the transcript and the expected checks cannot drift
-// apart; a real model is asked to find the same checks again by scripts/judge-consistency.ts.
+// One-off generator for the reference interviews in tests/interviews/reference (run: pnpm exec vite-node scripts/make-reference-interviews.ts).
+// Each practice is composed from one line per check, in rubric order on the session clock. The sessions it writes carry
+// neutral names and no expected answers; the hand-set checks, scores and hire calls go to expected.json beside them,
+// which only the tests and the consistency script read, never the model. Hand-set expectations follow the rubric text.
 
-export const QUESTION = "Design an online store that sells to ten million shoppers a day.";
+const QUESTION = "Design an online store that sells to ten million shoppers a day.";
 
 const SAYS: Record<string, string> = {
   "req-functional": "Before I draw anything: shoppers browse products, search, add to a cart and check out; sellers list products. Is that the scope?",
@@ -65,10 +66,13 @@ const HINTS: Record<string, string> = {
   "req-clarify": "Any questions about the setup?",
 };
 
+// An interviewer challenge that is not a hint: it names a risk, and the candidate answers it with their own idea.
+const CHALLENGES: Record<string, string> = { "trd-pushback": "A single database sounds risky to me. What if it goes down?" };
+
 const BOXES = ["Client", "Load balancer", "Web service", "Order service", "Database", "Cache", "Queue", "Search index"];
 const ARROWS: [number, number][] = [[0, 1], [1, 2], [2, 3], [3, 4], [2, 5], [3, 6], [2, 7]];
 
-export type Reference = {
+type Reference = {
   name: string;
   level: InterviewLevel;
   /** Check ids a careful human would tick. */
@@ -88,9 +92,9 @@ const ids = (...prefixes: string[]) => CHECKLIST.filter((c) => prefixes.some((p)
 const without = (list: string[], ...drop: string[]) => list.filter((i) => !drop.includes(i));
 
 // Scores are per dimension in rubric order (Requirements, Navigation, Architecture, Tradeoffs, Deep dives, Scalability, Data and API, Communication).
-export const REFERENCES: Reference[] = [
+const REFERENCES: Reference[] = [
   {
-    // Everything but a deep-dive comparison and the partitioning key: 5 5 5 5 4 4 5 5, mean 4.75.
+    // Everything but a second deep dive and the partitioning key: 5 5 5 5 4 4 5 5, mean 4.75; Senior bar 3.5, so hire.
     name: "strong senior",
     level: "Senior",
     met: without(CHECKLIST.map((c) => c.id), "dd-two", "sc-partition"),
@@ -100,7 +104,7 @@ export const REFERENCES: Reference[] = [
     scores: [5, 5, 5, 5, 4, 4, 5, 5],
   },
   {
-    // Draws first, asks one question, no numbers, no comparison: 1 1 3 1 1 1 2 2, mean 1.5.
+    // Draws first, asks one question, no numbers, no comparison: 2 2 3 1 1 1 3 3, mean 2.0; Mid-level bar 3.0, so no hire.
     name: "diagram first",
     level: "Mid-level",
     met: ["req-clarify", "nav-flow", "hla-components", "hla-roles", "hla-flow", "api-entities", "api-calls", "com-narrate", "com-plain"],
@@ -108,10 +112,10 @@ export const REFERENCES: Reference[] = [
     boxes: 5,
     boardFirst: true,
     decision: "no_hire",
-    scores: [1, 1, 3, 1, 1, 1, 2, 2],
+    scores: [2, 2, 3, 1, 1, 1, 3, 3],
   },
   {
-    // A sound mid-level answer with gaps in depth: 4 3 4 3 3 3 4 3, mean 3.375, under the 3.5 bar but within 0.6.
+    // A sound mid-level answer with gaps in depth: 4 3 4 3 3 3 4 3, mean 3.4; bar 3.0 but under 3.5, so lean hire.
     name: "solid mid-level",
     level: "Mid-level",
     met: [
@@ -130,7 +134,7 @@ export const REFERENCES: Reference[] = [
     scores: [4, 3, 4, 3, 3, 3, 4, 3],
   },
   {
-    // Good board, little said: 2 3 5 2 3 4 4 2, mean 3.125 at Senior (bar 4): lean_no_hire from 2.8 up to 3.4.
+    // Good board, little said: 3 3 5 3 3 3 4 3, mean 3.4 at Senior (bar 3.5): within half a point under, so lean no hire.
     name: "quiet drawer",
     level: "Senior",
     met: [
@@ -138,19 +142,19 @@ export const REFERENCES: Reference[] = [
       "nav-order", "nav-flow", "nav-pace",
       ...ids("hla"),
       "trd-options", "trd-reason",
-      "dd-critical", "dd-internals", "dd-numbers",
-      "sc-bottleneck", "sc-redundancy", "sc-cache", "sc-async",
+      "dd-critical", "dd-internals",
+      "sc-bottleneck", "sc-redundancy", "sc-cache",
       "api-entities", "api-store", "api-calls", "api-access",
       "com-plain", "com-wrapup",
     ],
     hinted: [],
     boxes: 8,
     decision: "lean_no_hire",
-    scores: [2, 3, 5, 2, 3, 4, 4, 2],
+    scores: [3, 3, 5, 3, 3, 3, 4, 3],
   },
   {
     // Same depth as the solid answer but led there by the interviewer: hinted passes count half.
-    // 4 3 4 3 3 3 3 3, mean 3.25 at Mid-level; a hinted pass is worth half a point.
+    // 4 3 4 3 3 3 3 3, mean 3.3 at Mid-level (bar 3.0); a hinted pass is worth half a point. Lean hire.
     name: "led by hints",
     level: "Mid-level",
     met: [
@@ -172,7 +176,7 @@ export const REFERENCES: Reference[] = [
 
 const SECOND = 1000;
 
-export function referenceSession(ref: Reference): RecordingSession {
+function referenceSession(ref: Reference, index: number): RecordingSession {
   const transcript: NonNullable<RecordingSession["transcript"]> = [
     { role: "assistant", text: `Welcome. ${QUESTION}`, startMs: 2 * SECOND, endMs: 2 * SECOND, source: "speak" },
   ];
@@ -180,6 +184,7 @@ export function referenceSession(ref: Reference): RecordingSession {
   for (const id of ref.met) {
     const at = slot(id);
     if (ref.hinted.includes(id)) transcript.push({ role: "assistant", text: HINTS[id], startMs: at - 12 * SECOND, endMs: at - 12 * SECOND, source: "speak" });
+    if (CHALLENGES[id]) transcript.push({ role: "assistant", text: CHALLENGES[id], startMs: at - 12 * SECOND, endMs: at - 12 * SECOND, source: "speak" });
     transcript.push({ role: "user", text: SAYS[id], startMs: at, endMs: at, source: "speak" });
   }
   transcript.sort((a, b) => a.startMs - b.startMs);
@@ -207,9 +212,9 @@ export function referenceSession(ref: Reference): RecordingSession {
   return {
     schemaVersion: "1.4",
     app: "system-design-ai",
-    sessionId: `ref-${ref.name.replace(/\W+/g, "-")}`,
+    sessionId: `practice-${index + 1}`,
     canvasId: "ref",
-    canvasName: ref.name,
+    canvasName: `Practice ${index + 1}`,
     startedAt: "2026-12-01T18:00:00.000Z",
     endedAt: "2026-12-01T18:40:00.000Z",
     durationMs: 40 * 60 * SECOND,
@@ -222,3 +227,11 @@ export function referenceSession(ref: Reference): RecordingSession {
     transcript,
   };
 }
+
+const dir = new URL("../tests/interviews/reference/", import.meta.url);
+mkdirSync(dir, { recursive: true });
+REFERENCES.forEach((ref, i) => writeFileSync(new URL(`practice-${i + 1}.json`, dir), `${JSON.stringify(referenceSession(ref, i), null, 2)}\n`));
+writeFileSync(
+  new URL("expected.json", dir),
+  `${JSON.stringify(REFERENCES.map((r, i) => ({ id: `practice-${i + 1}`, label: r.name, level: r.level, met: r.met, hinted: r.hinted, scores: r.scores, decision: r.decision })), null, 2)}\n`,
+);
