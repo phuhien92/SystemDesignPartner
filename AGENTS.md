@@ -39,7 +39,7 @@ tests/               # node --test suites by area; Vitest for the ChatGPT plan f
 
 ## Key patterns
 
-- **Security**: the window runs with `contextIsolation` and a preload bridge (`electron/main.ts`); the Vite dev server binds to 127.0.0.1 only.
+- **Security**: the window runs with `contextIsolation` and a preload bridge (`electron/main.ts`); the Vite dev server binds to 127.0.0.1 only. A link that asks for a new window opens in the system browser, web pages only, and never in an app window (`electron/externalLinks.ts`).
 - **IPC bridge**: the main process does all file I/O. The renderer calls `window.canvasAPI.*`, `window.recordingAPI.*` and so on, typed in `src/vite-env.d.ts`.
 - **No database**: JSON files under `userData/canvases/` (`index.json`, `.excalidraw` per canvas, `recordings/{sessionId}.json`, `.webm` audio, `.judge.json` reports). A running interview is kept as `{sessionId}.draft` and `.draft-audio` beside them (`electron/interviewDrafts.ts`, never `.json`) and offered as Resume on the dashboard (`docs/adr/0008-interview-drafts-saved-while-running.md`). Settings in `userData/settings.json`. ChatGPT plan credentials in `userData/chatgpt-plan.json`, owner-only, main process only. See `docs/adr/0002-json-files-under-userdata.md`.
 - **Recording engine**: `Recorder` (`src/features/recorder/model/Recorder.ts`) diffs Excalidraw scene snapshots into semantic events (element_created, element_moved, text_edited...), coalesces rapid changes, snapshots every 10 events, and supports pause and resume. `AudioRecorder` (`src/shared/lib/audio/AudioRecorder.ts`) records WebM chunks alongside. Schema version "1.5".
