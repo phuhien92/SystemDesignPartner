@@ -3541,6 +3541,36 @@ button {
   white-space: nowrap;
 }
 
+/* .ui-dialog-content stops growing at the window's height. Its one row is held to that height and the form scrolls
+   inside it, with Cancel and Start pinned to the bottom. The scroll box reaches into the dialog's 22px padding, and
+   4px below the buttons, so focus rings are not clipped. */
+.practice-dialog {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.practice-dialog > form {
+  overflow-y: auto;
+  margin: 0 -22px -4px;
+  padding: 0 22px;
+}
+
+/* Pinned so scrolled fields pass under the title rather than under the close button. */
+.practice-dialog .ui-dialog-header {
+  position: sticky;
+  top: 0;
+  background: hsl(var(--popover));
+}
+
+.practice-dialog .ui-dialog-footer {
+  position: sticky;
+  bottom: 0;
+  padding-bottom: 4px;
+  background: hsl(var(--popover));
+  /* Paints the footer's 18px top margin too, so fields scrolling under it stop short of the buttons. A padding would
+     add to the margin above it instead of collapsing with it, and lengthen the dialog when everything fits. */
+  box-shadow: 0 -18px 0 hsl(var(--popover));
+}
+
 .practice-dialog-row {
   display: flex;
   align-items: center;

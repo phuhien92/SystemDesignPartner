@@ -81,7 +81,7 @@ export function StartPracticeDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent onEscapeKeyDown={busy ? (e) => e.preventDefault() : undefined}>
+      <DialogContent className="practice-dialog" onEscapeKeyDown={busy ? (e) => e.preventDefault() : undefined}>
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>Start a practice</DialogTitle>
