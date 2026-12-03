@@ -2267,8 +2267,8 @@ button {
   width: 44px;
   height: 44px;
   border-radius: var(--radius);
-  background: var(--ink);
-  color: var(--ink-foreground);
+  background: none;
+  padding: 0;
   box-shadow: none;
   cursor: pointer;
   z-index: 10;
@@ -2279,8 +2279,6 @@ button {
 }
 
 .chatbot-fab:hover {
-  background: var(--ink);
-  color: var(--ink-foreground);
   filter: brightness(1.08);
 }
 
@@ -2300,8 +2298,8 @@ button {
   min-width: 20px;
   height: 20px;
   border-radius: 999px;
-  background: #fa5252;
-  color: white;
+  background: var(--ink);
+  color: var(--ink-foreground);
   font-size: 10px;
   font-weight: 700;
   display: grid;
@@ -2568,7 +2566,7 @@ button {
   padding: 32px 24px;
 }
 
-.chatbot-empty-state svg {
+.chatbot-empty-state svg:not(.glass-face) {
   opacity: 0.3;
 }
 
@@ -2931,8 +2929,11 @@ button {
   border-radius: 50%;
   padding: 0;
   cursor: pointer;
-  background: var(--ink);
-  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+  background: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  transition: border-color 150ms ease, opacity 150ms ease;
 }
 
 .speak-orb:disabled {
@@ -2956,7 +2957,7 @@ button {
 
 .speak-orb[data-state="interviewer"],
 .speak-orb[data-state="you"] {
-  border-color: var(--ink-foreground);
+  border-color: var(--ink);
 }
 
 .speak-caption--cut {

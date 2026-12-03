@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, MessageCircle, Mic, SendHorizontal, Square, X, MessageCircleX } from "lucide-react";
+import { Loader2, Mic, SendHorizontal, Square, X, MessageCircleX } from "lucide-react";
 import type { ChatbotMessage, ChatbotState } from "../../entities/chatbot";
 import { Button } from "../../shared/components/ui/button";
 import { Input } from "../../shared/components/ui/input";
 import { ScrollArea } from "../../shared/components/ui/scroll-area";
+import { GlassFace } from "../../shared/components";
 import type { LiveInterviewApi } from "../../processes/chatbot/useLiveInterview";
 import { SpeakOverlay } from "./SpeakOverlay";
 
@@ -100,7 +101,7 @@ export function ChatbotPanel({
         onClick={onToggle}
         aria-label={liveActive ? "Open interviewer chat, live interview running" : "Open interviewer chat"}
       >
-        <MessageCircle size={22} />
+        <GlassFace size={44} shape="tile" />
         {liveActive && <span className="chatbot-fab-live" role="status">Live</span>}
         {state.messages.length > 0 && (
           <span className="chatbot-fab-badge">{state.messages.length}</span>
@@ -169,7 +170,7 @@ export function ChatbotPanel({
       <ScrollArea className="chatbot-messages">
         {!hasMessages && (
           <div className="chatbot-empty-state">
-            <MessageCircle size={32} />
+            <GlassFace size={40} shape="tile" />
             <span>Ask clarifying questions about the design problem — just like a real interview.</span>
           </div>
         )}

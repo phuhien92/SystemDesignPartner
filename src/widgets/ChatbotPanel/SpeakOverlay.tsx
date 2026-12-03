@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Keyboard, Mic, MicOff, PhoneOff, SendHorizontal, Square } from "lucide-react";
 import { Button } from "../../shared/components/ui/button";
 import { Input } from "../../shared/components/ui/input";
+import { GlassFace } from "../../shared/components";
+import type { GlassFaceGaze } from "../../shared/components";
 import type { LiveInterviewApi } from "../../processes/chatbot/useLiveInterview";
 
 type OrbState = "off" | "connecting" | "listening" | "interviewer" | "you" | "muted";
@@ -22,6 +24,17 @@ const ORB_LABEL: Record<OrbState, string> = {
   interviewer: "Interviewer speaking",
   you: "You are speaking",
   muted: "Muted",
+};
+
+// The face shuts its eyes when nobody can talk, looks left toward your canvas while it listens to
+// you, and glances right while it speaks.
+const ORB_GAZE: Record<OrbState, GlassFaceGaze> = {
+  off: "closed",
+  connecting: "closed",
+  muted: "closed",
+  listening: "left",
+  you: "left",
+  interviewer: "right",
 };
 
 type Props = { liveInterview: LiveInterviewApi; question: string };
@@ -283,7 +296,9 @@ export function SpeakOverlay({ liveInterview, question }: Props) {
         aria-label={`Interviewer: ${ORB_LABEL[state]}`}
         onClick={orbClick}
         disabled={live.status === "idle" ? !!startBlockedReason : true}
-      />
+      >
+        <GlassFace size={60} shape="circle" gaze={ORB_GAZE[state]} />
+      </button>
     </div>
   );
 }
