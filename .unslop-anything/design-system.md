@@ -16,9 +16,10 @@ Use the roles in `:root` and `:root[data-theme="light"]`. Dark is its own palett
 | secondary text | `hsl(240 5% 42%)` | `hsl(240 6% 76%)` | one line of meta, never a second title |
 | accent | `#1B3A36` | `#D5E4DF` | selection, the focus ring, the brand mark |
 | recording | `#fa5252` | `#fa5252` | recording only, with the timer or the word Recording |
+| enabled | `#3E8C7C` | `#88DDCC` | the dot on an enabled feature toggle, beside its name: the logo's teal, lighter in dark |
 | destructive | the existing `--destructive` | the existing `--destructive` | delete and errors |
 
-One accent, called ink. It is a deep blue-green, the color of old drafting ink, not a bright green and not a blue link. Color marks state: selected, recording, destructive. It does not decorate headings, buttons, or icons.
+One accent, called ink. It is a deep blue-green, the color of old drafting ink, not a bright green and not a blue link. Color marks state: selected, recording, destructive, enabled. It does not decorate headings, buttons, or icons.
 
 The mark is a friendly face: two frosted rounded squares, one turned 45 degrees against the other, with soft outward-bowed sides and two paper eyes `#F4F8F7` glancing right, on an ink tile that runs from near-black `#07130F` to teal `#3E8C7C`. `docs/logo.svg` is for 48 px and up; `docs/logo-small.svg` (no glow, thicker lines, bigger eyes) is for 16 to 32 px, including the header and favicons. Both come from `scripts/make-logo.mjs`; change the geometry there, not in the SVGs. The brief and what it must not copy are in `docs/design-notes/logo.md`.
 
