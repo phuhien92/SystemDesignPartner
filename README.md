@@ -89,6 +89,8 @@ Supports both **text and voice input**. Use the microphone button to speak your 
 
 When you end a practice, the **AI Judge** writes feedback automatically: a **hire call** for the level you chose at the start (no hire, lean no hire, lean hire or hire) with its confidence, a summary, an **overall score**, and what to keep doing and do differently, with the moments in the interview that show each point. It reads the whole interview: the drawing timeline, the final scene and a transcript of everything said. The same feedback is on the practice dashboard whenever you want to revisit it.
 
+Press **Tutor** on an interview's feedback or replay to open **Your personal tutor** beside it. Ask why the feedback says what it says, what happened at a moment in the replay, or for a system design idea in plain words. It has read the feedback, the transcript and the board, and a question asked from the replay tells it where the replay stood. It answers with your OpenRouter key and Smart Model, and the conversation stays in memory until you close the app.
+
 The Judge scores **8 dimensions**, each from 1 to 5 with specific observations:
 
 | Dimension | What it evaluates |
@@ -206,7 +208,7 @@ Click <strong>End interview</strong>. Your drawing, chat or captions, and time a
 <td><h3>6</h3></td>
 <td>
 <strong>Review your feedback</strong><br/>
-Every interview is listed on the dashboard. Open one to read its hire call, scores and what to do differently. Plain recordings still open from the sidebar, where <strong>Judge</strong> runs the evaluation as before.
+Every interview is listed on the dashboard. Open one to read its hire call, scores and what to do differently, and press <strong>Tutor</strong> to ask about it. Plain recordings still open from the sidebar, where <strong>Judge</strong> runs the evaluation as before.
 </td>
 </tr>
 </table>
@@ -220,7 +222,7 @@ All settings are accessible from the **Settings** dialog (⚙️):
 ### API Keys
 | Key | Used For |
 |---|---|
-| OpenRouter API Key | Judge evaluation, question generation, interviewer chatbot |
+| OpenRouter API Key | Judge evaluation, question generation, interviewer chatbot, tutor |
 | Gemini API Key | Audio transcription (speech → text) |
 | OpenAI API Key | Optional. Live spoken interviews with the OpenAI provider (OpenAI Realtime, billed separately by OpenAI); the Gemini provider uses the Gemini key above |
 
@@ -235,7 +237,7 @@ Under **Settings → Typed interview billing** you can choose **ChatGPT plan** i
 | Model Slot | Default | Purpose |
 |---|---|---|
 | Audio Model | `gemini-3.1-flash-live-preview` | Audio → text transcription via Google AI |
-| Smart Model | `nvidia/nemotron-3-ultra-550b-a55b:free` | Judge evaluation (needs strong reasoning) |
+| Smart Model | `nvidia/nemotron-3-ultra-550b-a55b:free` | Judge evaluation (needs strong reasoning) and the tutor |
 | Fast Model | `google/gemini-3.1-flash-lite` | Question gen & chatbot (speed matters) |
 | Live Voice Model | `gpt-realtime-2.1-mini` | Live spoken interviews via OpenAI Realtime |
 

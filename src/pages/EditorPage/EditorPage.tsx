@@ -21,6 +21,7 @@ import { NameDialog } from "../../shared/components/NameDialog";
 import { QuestionDialog } from "../../features/questions";
 import { RecordingDetail } from "../../features/recorder";
 import { SettingsDialog } from "../../features/settings";
+import { TutorPanel, useTutor } from "../../features/tutor";
 import { Sidebar } from "../../widgets/Sidebar";
 import { Toolbar } from "../../widgets/Toolbar";
 import { Button } from "../../shared/components/ui/button";
@@ -168,6 +169,36 @@ export function EditorPage() {
     onClosingChange: setPracticeClosing,
   });
   const [startOpen, setStartOpen] = useState(false);
+
+  // The tutor sits beside an interview's feedback and replay; its conversations outlive the panel while the app is open.
+  const tutor = useTutor({ apiKey: settings.openRouterApiKey, model: settings.smartModel });
+  const [tutorOpen, setTutorOpen] = useState(false);
+  const [tutorExpanded, setTutorExpanded] = useState(false);
+  const replayPositionRef = useRef<number | undefined>(undefined);
+  const practiceLayerRef = useRef<HTMLDivElement>(null);
+  const onInterviewPage = interview.screen === "feedback" || interview.screen === "replay";
+  const tutorSession = onInterviewPage && interview.feedback?.session?.kind === "interview" ? interview.feedback.session : undefined;
+  const tutorShown = tutorOpen && tutorSession !== undefined;
+  const openTutor = tutorSession && !tutorShown ? () => setTutorOpen(true) : undefined;
+
+  useEffect(() => {
+    if (!onInterviewPage) {
+      setTutorOpen(false);
+      setTutorExpanded(false);
+    }
+  }, [onInterviewPage]);
+
+  // Expanded, the tutor covers the page; the page must not take focus behind it.
+  useEffect(() => {
+    if (practiceLayerRef.current) practiceLayerRef.current.inert = tutorShown && tutorExpanded;
+  }, [tutorShown, tutorExpanded, interview.screen]);
+
+  function closeTutor() {
+    setTutorOpen(false);
+    setTutorExpanded(false);
+    // The Tutor button comes back once the panel closes; focus returns to it.
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".tutor-toggle")?.focus());
+  }
 
   // Typed audio and Speak never share the microphone: the practice's recording pauses while a Speak session is open
   // and resumes after it, on the same board and clock.
@@ -524,26 +555,50 @@ export function EditorPage() {
       ) : null}
 
       {interview.screen === "feedback" && interview.feedback ? (
-        <div className="practice-layer">
+        <div ref={practiceLayerRef} className={`practice-layer${tutorShown ? " has-tutor" : ""}`}>
           {captureStrip}
           <FeedbackPage
             view={interview.feedback}
             onBack={() => interview.setScreen("dashboard")}
             onTryAgain={() => void interview.retryFeedback()}
             onOpenReplay={interview.openReplay}
+            onOpenTutor={openTutor}
           />
         </div>
       ) : null}
 
       {interview.screen === "replay" && interview.feedback?.session ? (
-        <div className="practice-layer">
+        <div ref={practiceLayerRef} className={`practice-layer${tutorShown ? " has-tutor" : ""}`}>
           {captureStrip}
           <ReplayPage
             session={interview.feedback.session}
             startAtMs={interview.replayAtMs}
             onBack={() => interview.setScreen("feedback")}
+            onOpenTutor={openTutor}
+            positionRef={replayPositionRef}
           />
         </div>
+      ) : null}
+
+      {tutorShown && tutorSession ? (
+        <TutorPanel
+          key={`${tutorSession.canvasId}/${tutorSession.sessionId}`}
+          thread={tutor.threadFor(tutorSession)}
+          expanded={tutorExpanded}
+          blockedReason={
+            settings.openRouterApiKey.trim() === ""
+              ? "The tutor answers with your OpenRouter key. Add one in Settings, then ask here."
+              : undefined
+          }
+          onOpenSettings={() => setSettingsOpen(true)}
+          onAsk={(text) =>
+            tutor.ask(tutorSession, interview.feedback?.report, text, interview.screen === "replay" ? replayPositionRef.current : undefined)
+          }
+          onRetry={() => tutor.retry(tutorSession, interview.feedback?.report)}
+          onClear={() => tutor.clear(tutorSession)}
+          onToggleExpanded={() => setTutorExpanded((expanded) => !expanded)}
+          onClose={closeTutor}
+        />
       ) : null}
 
       <StartPracticeDialog
