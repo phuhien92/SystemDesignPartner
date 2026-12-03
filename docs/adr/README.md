@@ -30,3 +30,4 @@ Status is one of `Proposed`, `Accepted`, `Superseded by NNNN`, `Rejected`.
 | [0002](0002-json-files-under-userdata.md) | Store canvases and recordings as JSON files under userData | Accepted |
 | [0003](0003-chatgpt-plan-without-fallback.md) | Typed chat on a ChatGPT plan never falls back to OpenRouter | Accepted |
 | [0004](0004-glass-face-logo-rendered-by-electron.md) | Glass face logo, app icon rendered by Electron | Accepted |
+| [0005](0005-keen-design-system-stylesheet.md) | Use Keen's stylesheet, themed in ink, for the practice dashboard | Accepted |
