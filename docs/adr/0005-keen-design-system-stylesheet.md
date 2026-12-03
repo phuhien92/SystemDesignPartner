@@ -10,7 +10,7 @@ Accepted
 
 The saved interviews work (#8) added a practice dashboard, a feedback page and an interview bar. It brought in `@keen/design-system` 0.1.0, our own package (`phuhien92/keen-design-system`), which ships a token stylesheet, React components and a typed token map. Its package says hosts theme it and never modify it. The app has one design system (`.unslop-anything/design-system.md`): one ink accent, system fonts, a 6px radius, and no second palette or font. Keen's defaults are a blue accent, grays and Inter.
 
-This record was written from the code and the commit. The reason for choosing Keen over plain CSS in `src/styles.css` is not written down anywhere; confirm or correct it.
+Keen was chosen so the dashboard's styling stays consistent with the owner's other apps, which share Keen, instead of growing a one-off set of dashboard styles in `src/styles.css`. (The reason was confirmed by the owner on 2026-12-03; the rest of this record was written from the code and the commit.)
 
 ## Decision
 
