@@ -1,6 +1,6 @@
 // Renders the desktop app icon from the logo master with Electron's own Chromium, so the icon is
 // exactly what a browser draws for docs/logo.svg (gradients, glow and glass included).
-// Run: electron scripts/render-icon.mjs [master.svg] [out-dir]   (npm run icon)
+// Run: electron scripts/render-icon.mjs [master.svg] [out-dir]   (pnpm run icon)
 // Writes <out-dir>/icon.png and <out-dir>/icon-source.png: 1024 x 1024, the 32-unit mark centred in a
 // 40-unit frame so the icon keeps transparent padding on every platform.
 import { app, BrowserWindow } from "electron";
