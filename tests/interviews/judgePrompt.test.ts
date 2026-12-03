@@ -4,8 +4,8 @@ import type { RecordingSession } from "../../src/entities/recording/model/types"
 import { buildJudgePrompt } from "../../src/features/judge/api/buildJudgePrompt";
 import { parseInterviewFeedback, RUBRIC_DIMENSIONS } from "../../src/features/interviews/model/feedback";
 
-// Intent source: approved SYST-34 piece 2 - the interview prompt gets the full transcript as its own section - and
-// SYST-51, where the interview prompt asks checklist answers and hides the level. A plain recording's prompt stays as it was.
+// Intent source: the approved interview-prompt plan - the interview prompt gets the full transcript as its own section - and
+// the fair-scoring plan, where the interview prompt asks checklist answers and hides the level. A plain recording's prompt stays as it was.
 
 const base: RecordingSession = {
   schemaVersion: "1.4",
@@ -98,7 +98,7 @@ describe("judge prompt", () => {
   });
 });
 
-// Intent source: approved SYST-34 plan - model checks use a practice the app recorded. The fixture is a Typed
+// Intent source: the approved practice-checks plan - model checks use a practice the app recorded. The fixture is a Typed
 // practice recorded by the app (typed board events, one Speak session with a gap in the audio, one audio segment).
 describe("a practice recorded by the app", () => {
   const session = JSON.parse(readFileSync(new URL("./fixtures/recorded-practice.json", import.meta.url), "utf8")) as RecordingSession;

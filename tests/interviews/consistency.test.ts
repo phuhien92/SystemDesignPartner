@@ -4,7 +4,7 @@ import { runConsistency } from "./reference/consistency";
 import { REFERENCES } from "./reference";
 import { scriptedModel } from "./reference/scripted";
 
-// Intent source: approved SYST-51 part 4 - the consistency script reports agreement with the hand-set checks (Cohen's
+// Intent source: the approved fair-scoring plan, reference-set part - the consistency script reports agreement with the hand-set checks (Cohen's
 // kappa), how often the hire call matches, and failures; an experiment where nothing worked must not look successful.
 
 const first = [REFERENCES[0]];

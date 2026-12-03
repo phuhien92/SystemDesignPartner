@@ -16,11 +16,17 @@ const CONVERSATION_ACTIONS: readonly string[] = ["speech", "candidate_question",
 const MAX_EVENTS = 200;
 const KEEP_EVENTS = 50;
 
-/** The drawing events an interview's judge may be shown: no conversation, and no copy of the question the app wrote. */
+/**
+ * The drawing events an interview's judge may be shown: no conversation, and no copy of the question the app wrote.
+ * Editing the question's own text records its original wording in the event summary, so that wording is replaced and
+ * only what the candidate added stays.
+ */
 function timelineEvents(session: RecordingSession): InteractionEvent[] {
-  return session.interview
-    ? session.events.filter((e) => !CONVERSATION_ACTIONS.includes(e.action) && e.action !== "question_generated")
-    : session.events;
+  if (!session.interview) return session.events;
+  const question = session.question?.trim();
+  return session.events
+    .filter((e) => !CONVERSATION_ACTIONS.includes(e.action) && e.action !== "question_generated")
+    .map((e) => (question && e.summary.includes(question) ? { ...e, summary: e.summary.split(question).join("(the question)") } : e));
 }
 
 function buildEventTimeline(session: RecordingSession): string {
@@ -65,15 +71,19 @@ function typedWords(events: InteractionEvent[]): InteractionEvent[] {
   return events.filter((e) => (e.action === "text_edited" || e.action === "element_created") && /["“]/.test(e.summary)).slice(0, 5);
 }
 
-/** One line per five minutes of the session clock: counts by action, plus the words typed on the board in that span. */
-function summarizeBuckets(events: InteractionEvent[]): string[] {
+/** The middle of a long timeline grouped by five minutes of the session clock, in order. */
+function bucketsOf(events: InteractionEvent[]): [number, InteractionEvent[]][] {
   const buckets = new Map<number, InteractionEvent[]>();
   for (const e of events) {
     const b = Math.floor((e.elapsedMs ?? 0) / BUCKET_MS);
     buckets.set(b, [...(buckets.get(b) ?? []), e]);
   }
-  return [...buckets.entries()]
-    .sort((a, b) => a[0] - b[0])
+  return [...buckets.entries()].sort((a, b) => a[0] - b[0]);
+}
+
+/** One line per five minutes of the session clock: counts by action, plus the words typed on the board in that span. */
+function summarizeBuckets(events: InteractionEvent[]): string[] {
+  return bucketsOf(events)
     .map(([b, list]) => {
       const counts: Record<string, number> = {};
       for (const e of list) counts[e.action] = (counts[e.action] ?? 0) + 1;
@@ -210,7 +220,11 @@ export function candidateEvidence(session: RecordingSession): EvidenceLine[] {
   const events = timelineEvents(session);
   const shown = events.length <= MAX_EVENTS
     ? events
-    : [...events.slice(0, KEEP_EVENTS), ...typedWords(events.slice(KEEP_EVENTS, events.length - KEEP_EVENTS)), ...events.slice(events.length - KEEP_EVENTS)];
+    : [
+        ...events.slice(0, KEEP_EVENTS),
+        ...bucketsOf(events.slice(KEEP_EVENTS, events.length - KEEP_EVENTS)).flatMap(([, list]) => typedWords(list)),
+        ...events.slice(events.length - KEEP_EVENTS),
+      ];
   const drawn = shown.map((e) => ({ text: e.summary, atMs: e.elapsedMs }));
   return [...said, ...spoken, ...board, ...drawn];
 }

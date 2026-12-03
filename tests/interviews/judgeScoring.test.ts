@@ -18,9 +18,9 @@ import { assertDisplayableFeedback, parseInterviewFeedback, RUBRIC_DIMENSIONS } 
 import { REFERENCES } from "./reference";
 import { firstSaid, scriptedModel, writeup } from "./reference/scripted";
 
-// Intent source: approved SYST-51 plan - the judge sees the board as connections, answers yes/no checks, runs three
+// Intent source: the approved fair-scoring plan - the judge sees the board as connections, answers yes/no checks, runs three
 // times with a 2-of-3 vote (two runs still count, fewer is an error), and a written rule per level, not the model,
-// sets the hire call. Review of cf3600b (SYST-58) fixed the rule's numbers, the quorum and the grounding of quotes.
+// sets the hire call. A quote counts only if it is in the records the prompt shows.
 
 describe("the board as a connection list", () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
@@ -95,7 +95,38 @@ describe("the board as a connection list", () => {
     expect(grounded('B1 "Client" -> B2 "Gateway"').met).toBe(true);
     expect(grounded('Edited text to "Redis cache"')).toMatchObject({ met: true, atMs: 61_000 });
     expect(grounded("Design an online store").met).toBe(false);
-    expect(buildJudgePrompt(session)[1].content).not.toContain("Design an online store.\n\n## Event");
+    // The question is in its own section of the prompt and in neither the timeline nor the board.
+    const afterQuestion = buildJudgePrompt(session)[1].content.split("## Event Timeline")[1];
+    expect(afterQuestion).toContain("## Final Board");
+    expect(afterQuestion).not.toContain("online store");
+  });
+
+  it("shows and accepts what the candidate typed in a later five-minute span, and not the question's own words", () => {
+    const question = "Design an online store.";
+    const typed = (seq: number, minute: number, words: string) => ({ seq, elapsedMs: minute * 60_000, action: "text_edited" as const, summary: `Edited text from "" to "${words}"` });
+    const filler = (from: number, count: number, minute: number) =>
+      Array.from({ length: count }, (_, i) => ({ seq: from + i, elapsedMs: (minute + i * 0.001) * 60_000, action: "element_moved" as const, summary: "Moved rectangle" }));
+    // Seven typed notes spread over the middle: the summary quotes up to five per span, so a note in the last span is shown.
+    const events = [
+      ...filler(1, 50, 0),
+      ...[1, 2, 3, 4, 5, 6].map((m, i) => typed(100 + i, m * 5 - 3, `note ${m} words`)),
+      typed(120, 31, "late cache note"),
+      { seq: 121, elapsedMs: 32 * 60_000, action: "text_edited" as const, summary: `Edited text from "${question}" to "${question} Plus notes"` },
+      ...filler(200, 150, 33),
+    ];
+    const session = { ...REFERENCES[0].session, question, events };
+    const prompt = buildJudgePrompt(session)[1].content;
+    const evidence = candidateEvidence(session);
+    for (const words of ["note 1 words", "note 6 words", "late cache note"]) {
+      expect(prompt).toContain(words);
+      expect(evidence.some((l) => l.text.includes(words))).toBe(true);
+    }
+    // Editing the question records its original wording; that wording is gone from the prompt and cannot be quoted.
+    const afterQuestion = prompt.split("## Event Timeline")[1];
+    expect(afterQuestion).not.toContain(question);
+    expect(afterQuestion).toContain("(the question) Plus notes");
+    expect(evidence.some((l) => l.text.includes(question))).toBe(false);
+    expect(evidence.some((l) => l.text.includes("Plus notes"))).toBe(true);
   });
 
   it("skips deleted shapes and keeps loose notes", () => {
@@ -167,22 +198,34 @@ describe("checklist answers", () => {
     checks: CHECKLIST.map((c) => ({ id: c.id, met: false, quote: "", at: "", hinted: false, ...over[c.id] })),
   });
 
-  it("cites the recorded occurrence nearest the quoted time, and shows no time for board words or an invented one", () => {
-    const repeated = [{ text: "We will cache it.", atMs: 60_000 }, { text: "We will cache it, with a TTL.", atMs: 900_000 }, { text: "Redis cache" }];
-    const run = parseRunAnswer(
-      full({
-        "sc-cache": { met: true, quote: "we will cache it", at: "15:02" },
-        "sc-async": { met: true, quote: "we will cache it", at: "00:58" },
-        "hla-components": { met: true, quote: "Redis cache", at: "03:05" },
-        "sc-redundancy": { met: true, quote: "we will cache it", at: "00:99" },
-      }),
-      repeated,
-    );
-    expect(run.find((c) => c.id === "sc-cache")).toMatchObject({ met: true, atMs: 900_000 });
-    expect(run.find((c) => c.id === "sc-async")).toMatchObject({ met: true, atMs: 60_000 });
-    expect(run.find((c) => c.id === "hla-components")).toMatchObject({ met: true, atMs: undefined });
-    // 00:99 is 99 seconds: nearest to the 60 s occurrence, and still a recorded time, never the invented one.
-    expect(run.find((c) => c.id === "sc-redundancy")?.atMs).toBe(60_000);
+  it("cites the recorded occurrence nearest the quoted time, and leaves the time blank when none can be told", () => {
+    const repeated = [{ text: "We will cache it.", atMs: 60_000 }, { text: "We will cache it, with a TTL.", atMs: 900_000 }, { text: "Redis cache" }, { text: "Only once", atMs: 300_000 }];
+    const cite = (quote: string, at: string) => parseRunAnswer(full({ "sc-cache": { met: true, quote, at } }), repeated).find((c) => c.id === "sc-cache")!;
+    expect(cite("we will cache it", "15:02")).toMatchObject({ met: true, atMs: 900_000 });
+    expect(cite("we will cache it", "00:58")).toMatchObject({ met: true, atMs: 60_000 });
+    // Board words have no recorded moment, so a time cited for them is dropped.
+    expect(cite("Redis cache", "03:05")).toMatchObject({ met: true, atMs: undefined });
+    // Not a clock time: 75 is not a second of a minute, though it is close to the 60 s line.
+    expect(cite("we will cache it", "00:75")).toMatchObject({ met: true, atMs: undefined });
+    // A valid time that is nowhere near either recorded occurrence.
+    expect(cite("we will cache it", "08:00")).toMatchObject({ met: true, atMs: undefined });
+    // No time cited: the one recorded occurrence is unambiguous, two are not.
+    expect(cite("only once", "")).toMatchObject({ met: true, atMs: 300_000 });
+    expect(cite("we will cache it", "")).toMatchObject({ met: true, atMs: undefined });
+  });
+
+  it("does not match a quote whose arrow or comparison points the other way", () => {
+    const board = [{ text: 'B1 "Client" -> B2 "Gateway"' }, { text: 'B2 "Gateway" <-> B3 "Database"' }, { text: "p99 < 200ms" }];
+    const met = (quote: string) => parseRunAnswer(full({ "hla-flow": { met: true, quote } }), board).find((c) => c.id === "hla-flow")!.met;
+    expect(met('B1 "Client" -> B2 "Gateway"')).toBe(true);
+    expect(met('B1 "Client" b2 gateway')).toBe(false);
+    expect(met('B2 "Gateway" -> B1 "Client"')).toBe(false);
+    expect(met('B1 "Client" <-> B2 "Gateway"')).toBe(false);
+    expect(met('B1 "Client" -- B2 "Gateway"')).toBe(false);
+    expect(met("p99 < 200ms")).toBe(true);
+    expect(met("p99 > 200ms")).toBe(false);
+    expect(met("p99 200ms")).toBe(false);
+    expect(met("p99<200ms")).toBe(true);
   });
 
   it("counts a met check as not seen when its quote is not in the candidate's words or on the board", () => {
@@ -387,7 +430,7 @@ describe("saved reports", () => {
   });
 
   it("keeps a dissenting run's answer through a file round trip, beside the vote that overrode it", async () => {
-    const ref = REFERENCES[2];
+    const ref = REFERENCES[0];
     const quote = firstSaid(ref).text;
     const report = await runJudge("k", "m", ref.session, () => undefined, scriptedModel(ref, (run, id) => run === 1 && id === "req-functional").chat);
     const reopened = JSON.parse(JSON.stringify(report));

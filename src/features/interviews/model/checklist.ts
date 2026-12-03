@@ -76,13 +76,32 @@ export type VotedCheck = JudgeCheck;
 /** What the candidate said or wrote, to ground a quote in. atMs is the session-clock time of a spoken line. */
 export type EvidenceLine = { text: string; atMs?: number };
 
-const squash = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const ARROWS = new Set(["<->", "->", "<-", "--"]);
+
+/**
+ * Lower-cases and drops punctuation so a quote survives spacing and quote marks. Arrows and comparison signs stay:
+ * they change what the candidate drew or said ("Client -> Gateway" is not "Gateway -> Client", "p99 < 200ms" is not "p99 > 200ms").
+ */
+const squash = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/<->|->|<-|--|[<>=]/g, " $& ")
+    .replace(/[^\p{L}\p{N}<>=+%-]+/gu, " ")
+    .split(" ")
+    .map((t) => (ARROWS.has(t) ? t : t.replace(/-+/g, " ")))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** How far from the time a run cited a recorded line may sit and still be the line it meant. */
+const CITE_TOLERANCE_MS = 30_000;
 
 /**
  * Reads one run's JSON. The run must answer every check once with a yes or no, or it is refused whole (an empty chair).
  * A "met" counts only if its quote is found in the candidate's own words or in the drawing records the prompt showed.
- * The time is that of the recorded occurrence nearest the time the model cited (the first, when it cited none); a
- * quote from the board has no recorded moment, so it keeps no time. The model's own time is never shown.
+ * The time is that of the recorded occurrence nearest the time the model cited, if that is within half a minute. A time
+ * that is malformed or far from every occurrence is left blank, as is the time of a quote with several recorded
+ * occurrences and no usable citation. A quote from the board has no recorded moment. The model's own time is never shown.
  */
 export function parseRunAnswer(raw: unknown, evidence: readonly EvidenceLine[]): CheckAnswer[] {
   const list = typeof raw === "object" && raw !== null ? (raw as { checks?: unknown }).checks : undefined;
@@ -104,10 +123,14 @@ export function parseRunAnswer(raw: unknown, evidence: readonly EvidenceLine[]):
     if (found.length === 0) return { id: c.id, met: false, hinted: false, quote: "" };
     const said = clockToMs(item.at);
     const timed = found.filter((l) => l.atMs !== undefined);
-    const nearest = said === undefined || timed.length === 0
-      ? found[0]
-      : timed.reduce((best, l) => (Math.abs(l.atMs! - said) < Math.abs(best.atMs! - said) ? l : best));
-    return { id: c.id, met: true, hinted: item.hinted === true, quote, atMs: nearest.atMs };
+    const nearest = said === undefined
+      ? found.length === 1 ? found[0] : undefined
+      : timed.reduce<(typeof timed)[number] | undefined>(
+          (best, l) => (best === undefined || Math.abs(l.atMs! - said) < Math.abs(best.atMs! - said) ? l : best),
+          undefined,
+        );
+    const atMs = nearest?.atMs !== undefined && (said === undefined || Math.abs(nearest.atMs - said) <= CITE_TOLERANCE_MS) ? nearest.atMs : undefined;
+    return { id: c.id, met: true, hinted: item.hinted === true, quote, atMs };
   });
 }
 
@@ -116,6 +139,7 @@ function clockToMs(value: unknown): number | undefined {
   const parts = value.trim().split(":");
   if (parts.length < 2 || parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) return undefined;
   const n = parts.map(Number);
+  if (n.slice(1).some((v) => v > 59)) return undefined;
   return (n.length === 3 ? n[0] * 3600 + n[1] * 60 + n[2] : n[0] * 60 + n[1]) * 1000;
 }
 

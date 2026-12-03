@@ -114,7 +114,8 @@
       "api-failure",
       "com-narrate",
       "com-plain",
-      "com-wrapup"
+      "com-wrapup",
+      "sc-partition"
     ],
     "hinted": [],
     "scores": [
@@ -123,11 +124,11 @@
       4,
       3,
       3,
-      3,
+      4,
       4,
       3
     ],
-    "decision": "lean_hire"
+    "decision": "hire"
   },
   {
     "id": "practice-4",
@@ -207,19 +208,16 @@
     ],
     "hinted": [
       "req-estimates",
-      "trd-options",
-      "dd-options",
       "dd-numbers",
-      "sc-redundancy",
-      "sc-partition"
+      "sc-redundancy"
     ],
     "scores": [
       5,
       3,
       4,
       4,
-      3,
-      3,
+      4,
+      4,
       3,
       3
     ],
