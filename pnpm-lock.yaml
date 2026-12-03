@@ -63,6 +63,9 @@ importers:
       vite:
         specifier: ^5.4.21
         version: 5.4.21(@types/node@20.19.43)(sass@1.51.0)
+      vite-node:
+        specifier: 2.1.9
+        version: 2.1.9(@types/node@20.19.43)(sass@1.51.0)
       vite-plugin-electron:
         specifier: ^0.28.8
         version: 0.28.8

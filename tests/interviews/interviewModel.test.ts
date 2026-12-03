@@ -13,6 +13,7 @@ import {
   parseInterviewFeedback,
   RUBRIC_VERSION,
 } from "../../src/features/interviews/model/feedback";
+import { CHECKLIST } from "../../src/features/interviews/model/checklist";
 import { summarizeInterviews } from "../../src/features/interviews/model/summary";
 import { assembleTranscript, audioOnlySegments, audioToSessionMs } from "../../src/features/interviews/model/transcript";
 
@@ -147,6 +148,7 @@ describe("feedback parsing", () => {
     expect(report.decision).toBe("lean_no_hire");
     expect(report.reportVersion).toBe(2);
     expect(report.rubricVersion).toBe(RUBRIC_VERSION);
+    expect(RUBRIC_VERSION).toBe("2");
     expect(report.level).toBe("Mid-level");
     expect(report.takeaways?.[0].moments).toEqual([{ atMs: 31 * 60_000 + 8_000, label: "Cache drawn" }, { atMs: 33_000, label: "" }]);
     expect(report.improvements).toEqual([
@@ -247,9 +249,18 @@ describe("Judge routing", () => {
   }
 
   it("reads an interview answer as version 2 and a plain recording's answer as the old report", async () => {
-    answerWith(rawFeedback);
+    // Through the real chat client: the checklist runs get checks nobody met; the write-up gets prose only.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: { body: string }) => {
+        const checklist = JSON.parse(init.body).messages[0].content.includes("against a checklist");
+        const content = checklist ? { checks: CHECKLIST.map((c) => ({ id: c.id, met: false, quote: "" })) } : rawFeedback;
+        return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }), { status: 200 });
+      }),
+    );
     const fresh = await runJudge("k", "m", { ...session, kind: "interview", interview: { questionTitle: "t", question: "q", level: "Senior", mode: "typed" } }, () => undefined);
-    expect(fresh.decision).toBe("lean_no_hire");
+    expect(fresh.decision).toBe("no_hire");
+    expect(fresh.reportVersion).toBe(2);
     expect(fresh.level).toBe("Senior");
 
     answerWith({ dimensions: rawFeedback.dimensions, overallScore: 3, strengths: ["Clear"], improvements: ["Estimate load"] });

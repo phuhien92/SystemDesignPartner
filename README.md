@@ -87,11 +87,13 @@ Supports both **text and voice input**. Use the microphone button to speak your 
 
 ### ⚖️ AI Judge & Scoring
 
-When you end a practice, the **AI Judge** writes feedback automatically: a **hire call** for the level you chose at the start (no hire, lean no hire, lean hire or hire) with its confidence, a summary, an **overall score**, and what to keep doing and do differently, with the moments in the interview that show each point. It reads the whole interview: the drawing timeline, the final scene and a transcript of everything said. The same feedback is on the practice dashboard whenever you want to revisit it.
+When you end a practice, the app writes feedback automatically: a **hire call** for the level you chose at the start (no hire, lean no hire, lean hire or hire) with its confidence, a summary, an **overall score**, and what to keep doing and do differently, with the moments in the interview that show each point. The **Judge model** reads the whole interview: a transcript of everything said, the drawing timeline, and your board as a list of boxes and the arrows between them (taken from the saved board; it does not see a picture, and your question text is left out). The same feedback is on the practice dashboard whenever you want to revisit it.
 
 Press **Tutor** on an interview's feedback or replay to open **Your personal tutor** beside it. Ask why the feedback says what it says, what happened at a moment in the replay, or for a system design idea in plain words. It has read the feedback, the transcript and the board, and a question asked from the replay tells it where the replay stood. It answers with your OpenRouter key and Smart Model, and the conversation stays in memory until you close the app.
 
-The Judge scores **8 dimensions**, each from 1 to 5 with specific observations:
+The Judge model does not pick the scores. It answers a fixed checklist of 40 yes/no checks (five per dimension), each with a quote from you or your board, three times independently. A check counts when at least two of the three runs say yes, and at least two runs must answer or you are asked to try again. The app then turns the checks into **8 dimension scores**, each from 1 to 5 (a check you reached only after an interviewer hint counts half), averages them into the overall score, and applies a written rule for your level to get the hire call. Confidence is high when the three runs' own hire calls agree, medium when they differ by one step, and lower when they differ more or a run failed. Each observation shows the quote (with its time when it comes from what was said or a recorded drawing event), or "Not seen". Typing and speaking count the same. Another model call then writes the summary and what to change from those results; it cannot change a score.
+
+The 8 dimensions:
 
 | Dimension | What it evaluates |
 |---|---|

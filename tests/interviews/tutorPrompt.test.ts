@@ -56,7 +56,12 @@ describe("tutor prompt", () => {
     expect(system.content).toContain("Moments: 0:04 Scale question");
     expect(system.content).toContain("What to say or draw: Label the first box Web servers and say what it serves.");
     expect(system.content).toContain("[0:04] Candidate: Round 1: I will start with the buyer flow.");
-    expect(system.content).toContain('"Design an online store that sells to ten million\nshoppers a day."');
+    expect(system.content).toContain("## Interview Question\n\nDesign an online store that sells to ten million shoppers a day.");
+    // The tutor reads the same record as coaching, level included, and the board as a list of the two boxes drawn.
+    expect(system.content).toContain("## Candidate Level\n\nMid-level");
+    const board = system.content.split("## Final Board")[1] ?? "";
+    expect(board).toContain("B1 rectangle (no label) at (294, 286)");
+    expect(board).toContain("B2 rectangle (no label) at (294, 426)");
     expect(messages.slice(1)).toEqual([{ role: "user", content: "Why is this a no hire?" }]);
   });
 

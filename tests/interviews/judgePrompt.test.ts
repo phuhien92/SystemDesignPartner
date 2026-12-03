@@ -4,8 +4,8 @@ import type { RecordingSession } from "../../src/entities/recording/model/types"
 import { buildJudgePrompt } from "../../src/features/judge/api/buildJudgePrompt";
 import { parseInterviewFeedback, RUBRIC_DIMENSIONS } from "../../src/features/interviews/model/feedback";
 
-// Intent source: approved SYST-34 piece 2 - the feedback prompt names the level chosen at start and gets the
-// full transcript as its own section; the rubric text and old (plain recording) prompts stay as they were.
+// Intent source: the approved interview-prompt plan - the interview prompt gets the full transcript as its own section - and
+// the fair-scoring plan, where the interview prompt asks checklist answers and hides the level. A plain recording's prompt stays as it was.
 
 const base: RecordingSession = {
   schemaVersion: "1.4",
@@ -23,7 +23,7 @@ const base: RecordingSession = {
 };
 
 describe("judge prompt", () => {
-  it("asks an interview for a hire call at its level and includes the whole transcript", () => {
+  it("asks an interview for checklist answers and includes the whole transcript", () => {
     const turns = Array.from({ length: 300 }, (_, i) => ({
       role: (i % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
       text: `turn ${i}`,
@@ -37,9 +37,7 @@ describe("judge prompt", () => {
       interview: { questionTitle: "E-commerce", question: "Design an online store.", level: "Senior", mode: "speak" },
       transcript: turns,
     });
-    expect(system.content).toContain("hire call for Senior");
-    expect(system.content).toContain('"decision": "no_hire" | "lean_no_hire" | "lean_hire" | "hire"');
-    expect(user.content).toContain("## Candidate Level\n\nSenior");
+    expect(system.content).toContain("against a checklist");
     expect(user.content).toContain("[0:00] Candidate: turn 0");
     expect(user.content).toContain("[24:55] Interviewer: turn 299");
     expect(user.content.match(/Candidate: turn|Interviewer: turn/g)).toHaveLength(300);
@@ -57,21 +55,23 @@ describe("judge prompt", () => {
       ],
     });
     expect(system.content).not.toContain('"strengths"');
-    expect(system.content).not.toContain('"improvements"');
     expect(system.content).not.toContain("Write each improvement as one string");
     expect(user.content.match(/Who are the users\?/g)).toHaveLength(1);
     expect(user.content).toContain("Created rectangle");
   });
 
-  it("spells every dimension name the parser requires in the interview answer format", () => {
-    const [system] = buildJudgePrompt({
+  it("keeps the app's question-generated event out of an interview's timeline but shows board events", () => {
+    const [, user] = buildJudgePrompt({
       ...base,
       kind: "interview",
       interview: { questionTitle: "E-commerce", question: "Design an online store.", level: "Senior", mode: "typed" },
-      transcript: [],
+      events: [
+        { seq: 1, elapsedMs: 0, action: "question_generated", summary: "Generated question about stores" },
+        { seq: 2, elapsedMs: 9000, action: "element_created", summary: "Created rectangle" },
+      ],
     });
-    const schema = system.content.slice(system.content.indexOf("Respond in valid JSON"));
-    for (const name of RUBRIC_DIMENSIONS) expect(schema).toContain(`"${name}"`);
+    expect(user.content).not.toContain("Generated question about stores");
+    expect(user.content).toContain("Created rectangle");
   });
 
   it("gives the Judge dictated speech once and keeps narration only the audio has", () => {
@@ -98,16 +98,15 @@ describe("judge prompt", () => {
   });
 });
 
-// Intent source: approved SYST-34 plan - model checks use a practice the app recorded. The fixture is a Typed
+// Intent source: the approved practice-checks plan - model checks use a practice the app recorded. The fixture is a Typed
 // practice recorded by the app (typed board events, one Speak session with a gap in the audio, one audio segment).
 describe("a practice recorded by the app", () => {
   const session = JSON.parse(readFileSync(new URL("./fixtures/recorded-practice.json", import.meta.url), "utf8")) as RecordingSession;
 
-  it("gives the Judge the level, each spoken caption once and the exact dimension names", () => {
+  it("gives the Judge each spoken caption once and every dimension's checks", () => {
     const [system, user] = buildJudgePrompt(session);
     for (const turn of session.transcript ?? []) expect(user.content.split(turn.text)).toHaveLength(2);
-    expect(user.content).toContain(session.interview?.level);
-    for (const name of RUBRIC_DIMENSIONS) expect(system.content).toContain(`"${name}"`);
+    for (const name of RUBRIC_DIMENSIONS) expect(system.content).toContain(`\n${name}\n`);
   });
 
   it("reads an answer with the exact names as a version 2 report and refuses a renamed dimension", () => {
