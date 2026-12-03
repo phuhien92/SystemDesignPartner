@@ -149,10 +149,6 @@ function interviewSections(session: RecordingSession): string {
 }
 
 export function buildJudgePrompt(session: RecordingSession): ChatMessage[] {
-  const durationMin = Math.floor(session.durationMs / 60000);
-  const durationSec = Math.floor((session.durationMs % 60000) / 1000);
-  const durationStr = `${durationMin}m ${durationSec}s`;
-
   const systemMessage = `You are a senior system design interviewer evaluating a candidate's high-level design (HLD) interview performance.
 
 You are given a recording of the candidate's drawing and verbal explanations on an Excalidraw canvas.
@@ -180,11 +176,22 @@ Be evidence-based. Quote the candidate's actual actions. When something is missi
 
 ${responseFormat(session)}`;
 
+  return [
+    { role: "system", content: systemMessage },
+    { role: "user", content: `${buildInterviewRecord(session)}\n\nBased on the above, provide your evaluation in the required JSON format.` },
+  ];
+}
+
+/** The session as the Judge reads it: question, level, transcript, drawing timeline and final scene. The tutor reads the same record. */
+export function buildInterviewRecord(session: RecordingSession): string {
+  const durationMin = Math.floor(session.durationMs / 60000);
+  const durationSec = Math.floor((session.durationMs % 60000) / 1000);
+  const durationStr = `${durationMin}m ${durationSec}s`;
   const question =
     session.question?.trim() ||
     "(full text not recorded; see the question_generated event in the timeline)";
 
-  const userMessage = `## Session: ${session.canvasName || "Untitled"}
+  return `## Session: ${session.canvasName || "Untitled"}
 
 - Duration: ${durationStr}
 - Total events: ${session.eventCount}
@@ -201,12 +208,5 @@ ${buildEventTimeline(session)}
 
 ## Final Scene
 
-${buildFinalSceneSummary(session)}
-
-Based on the above, provide your evaluation in the required JSON format.`;
-
-  return [
-    { role: "system", content: systemMessage },
-    { role: "user", content: userMessage },
-  ];
+${buildFinalSceneSummary(session)}`;
 }
