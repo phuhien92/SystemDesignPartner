@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { ChevronDown, ChevronUp, Keyboard, Mic, MicOff, PhoneOff, SendHorizontal, Square } from "lucide-react";
 import { Button } from "../../shared/components/ui/button";
 import { Input } from "../../shared/components/ui/input";
+import { GlassFace } from "../../shared/components";
 import type { LiveInterviewApi } from "../../processes/chatbot/useLiveInterview";
 import { orbState, type OrbState } from "../../shared/lib/orb/orbState";
 import { OrbEyes } from "./OrbEyes";
@@ -276,6 +277,7 @@ export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef }: Pro
         onClick={orbClick}
         disabled={live.status === "idle" ? !!startBlockedReason : true}
       >
+        <GlassFace size={60} shape="circle" gaze="none" />
         <OrbEyes state={state} active={active} canvasEditedAtRef={canvasEditedAtRef} cutInAt={live.cutInAt} />
       </button>
     </div>
