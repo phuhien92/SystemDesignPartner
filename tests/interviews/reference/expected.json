@@ -11,7 +11,6 @@
       "req-clarify",
       "nav-order",
       "nav-crux",
-      "nav-flow",
       "nav-pace",
       "nav-return",
       "hla-components",
@@ -41,16 +40,17 @@
       "com-plain",
       "com-checkin",
       "com-wrapup",
-      "com-gaps"
+      "com-gaps",
+      "sc-partition"
     ],
     "hinted": [],
     "scores": [
       5,
-      5,
+      4,
       5,
       5,
       4,
-      4,
+      5,
       5,
       5
     ],
@@ -94,7 +94,6 @@
       "req-estimates",
       "req-clarify",
       "nav-order",
-      "nav-flow",
       "nav-pace",
       "hla-components",
       "hla-roles",
@@ -138,7 +137,6 @@
       "req-functional",
       "req-quality",
       "nav-order",
-      "nav-flow",
       "nav-pace",
       "hla-components",
       "hla-roles",
@@ -183,7 +181,6 @@
       "req-estimates",
       "req-out-of-scope",
       "nav-order",
-      "nav-flow",
       "nav-pace",
       "hla-components",
       "hla-roles",
@@ -210,24 +207,22 @@
     ],
     "hinted": [
       "req-estimates",
-      "req-out-of-scope",
       "trd-options",
-      "trd-cost",
       "dd-options",
       "dd-numbers",
       "sc-redundancy",
       "sc-partition"
     ],
     "scores": [
-      4,
+      5,
       3,
       4,
-      3,
+      4,
       3,
       3,
       3,
       3
     ],
-    "decision": "lean_hire"
+    "decision": "hire"
   }
 ]

@@ -210,7 +210,7 @@ export function parseInterviewFeedback(raw: unknown, context: FeedbackContext): 
  * write-up carries no score or hire call; parseInterviewFeedback refuses anything the page could not draw.
  */
 export function checklistReport(scored: Scored, writeup: unknown, context: FeedbackContext): JudgeReport {
-  const { checks, runs, ...scores } = scored;
+  const { checks, runs, reason: _reason, ...scores } = scored;
   const written = isRecord(writeup) ? writeup : {};
   const report = parseInterviewFeedback({ ...written, ...scores }, context);
   return { ...report, checks, runs };

@@ -44,7 +44,7 @@ export async function runJudge(
       // A run that fails or answers badly is an empty chair: the vote goes on without it, but needs two to count.
       const settled = await Promise.allSettled(
         Array.from({ length: RUNS }, async () =>
-          parseRunAnswer(JSON.parse(extractJson(await chat(apiKey, model, messages, { temperature: 0 }))), evidence, session.durationMs),
+          parseRunAnswer(JSON.parse(extractJson(await chat(apiKey, model, messages, { temperature: 0 }))), evidence),
         ),
       );
       const answers = settled.flatMap((r): CheckAnswer[][] => (r.status === "fulfilled" ? [r.value] : []));

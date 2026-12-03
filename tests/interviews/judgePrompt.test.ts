@@ -60,6 +60,20 @@ describe("judge prompt", () => {
     expect(user.content).toContain("Created rectangle");
   });
 
+  it("keeps the app's question-generated event out of an interview's timeline but shows board events", () => {
+    const [, user] = buildJudgePrompt({
+      ...base,
+      kind: "interview",
+      interview: { questionTitle: "E-commerce", question: "Design an online store.", level: "Senior", mode: "typed" },
+      events: [
+        { seq: 1, elapsedMs: 0, action: "question_generated", summary: "Generated question about stores" },
+        { seq: 2, elapsedMs: 9000, action: "element_created", summary: "Created rectangle" },
+      ],
+    });
+    expect(user.content).not.toContain("Generated question about stores");
+    expect(user.content).toContain("Created rectangle");
+  });
+
   it("gives the Judge dictated speech once and keeps narration only the audio has", () => {
     const [, user] = buildJudgePrompt({
       ...base,

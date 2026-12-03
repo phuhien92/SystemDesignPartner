@@ -1,6 +1,5 @@
 import type { ChatMessage } from "../../../shared/lib/ai/chatCompletion";
 import type { InteractionEvent, RecordingSession } from "../../../entities/recording";
-import type { InterviewLevel } from "../../../entities/interview/model/types";
 import { CHECKLIST, type EvidenceLine, type Scored } from "../../interviews/model/checklist";
 import { RUBRIC_DIMENSIONS } from "../../interviews/model/feedback";
 import { audioOnlySegments, formatClock as formatClockMs, transcriptToText } from "../../interviews/model/transcript";
@@ -14,12 +13,20 @@ function formatElapsed(ms: number): string {
 
 const CONVERSATION_ACTIONS: readonly string[] = ["speech", "candidate_question", "interviewer_response"];
 
-function buildEventTimeline(session: RecordingSession): string {
-  const events = session.interview
-    ? session.events.filter((e) => !CONVERSATION_ACTIONS.includes(e.action))
+const MAX_EVENTS = 200;
+const KEEP_EVENTS = 50;
+
+/** The drawing events an interview's judge may be shown: no conversation, and no copy of the question the app wrote. */
+function timelineEvents(session: RecordingSession): InteractionEvent[] {
+  return session.interview
+    ? session.events.filter((e) => !CONVERSATION_ACTIONS.includes(e.action) && e.action !== "question_generated")
     : session.events;
-  const maxEvents = 200;
-  const keep = 50;
+}
+
+function buildEventTimeline(session: RecordingSession): string {
+  const events = timelineEvents(session);
+  const maxEvents = MAX_EVENTS;
+  const keep = KEEP_EVENTS;
 
   if (events.length <= maxEvents) {
     return events
@@ -53,6 +60,11 @@ function buildEventTimeline(session: RecordingSession): string {
 
 const BUCKET_MS = 5 * 60_000;
 
+/** The events in a span that wrote words on the board, at most five; the five-minute summary quotes these. */
+function typedWords(events: InteractionEvent[]): InteractionEvent[] {
+  return events.filter((e) => (e.action === "text_edited" || e.action === "element_created") && /["“]/.test(e.summary)).slice(0, 5);
+}
+
 /** One line per five minutes of the session clock: counts by action, plus the words typed on the board in that span. */
 function summarizeBuckets(events: InteractionEvent[]): string[] {
   const buckets = new Map<number, InteractionEvent[]>();
@@ -65,7 +77,7 @@ function summarizeBuckets(events: InteractionEvent[]): string[] {
     .map(([b, list]) => {
       const counts: Record<string, number> = {};
       for (const e of list) counts[e.action] = (counts[e.action] ?? 0) + 1;
-      const typed = list.filter((e) => e.action === "text_edited" || e.action === "element_created").map((e) => e.summary).filter((t) => /["“]/.test(t)).slice(0, 5);
+      const typed = typedWords(list).map((e) => e.summary);
       const parts = Object.entries(counts).map(([a, n]) => `${n} ${a}`).join(", ");
       return `  ${formatElapsed(b * BUCKET_MS)}-${formatElapsed((b + 1) * BUCKET_MS)}: ${parts}${typed.length ? `; ${typed.join("; ")}` : ""}`;
     });
@@ -159,13 +171,6 @@ export function buildBoardSummary(session: RecordingSession): string {
   return lines.join("\n");
 }
 
-const LEVEL_BAR: Record<InterviewLevel, string> = {
-  Junior: "expects a sound basic design with clear components and data flow; depth, estimates and tradeoffs are a bonus",
-  "Mid-level": "expects requirements and rough numbers, a coherent end-to-end design, and at least one tradeoff argued with a reason",
-  Senior: "expects the candidate to drive the interview: scope and numbers first, the crux found early, two or three deep dives with compared options, and failure modes",
-  Staff: "expects everything at Senior plus judgment across the whole system: what to leave out, how it evolves, operational and organizational cost, and ambiguity resolved without prompting",
-};
-
 const OLD_FORMAT = `Then give:
 - Overall score (1-5), on the same anchors, reflecting the dimension scores
 - Strengths — list all notable strengths with specific evidence
@@ -193,13 +198,21 @@ function interviewSections(session: RecordingSession, withLevel: boolean): strin
   return lines.join("\n");
 }
 
-/** What a quote may come from: the candidate's own turns and recorded narration, and words written on the board. */
+/**
+ * What a quote may come from: the candidate's own turns and recorded narration, and exactly the drawing records the
+ * prompt shows (the board lines and the timeline events it prints or quotes). The question the app wrote is in neither.
+ */
 export function candidateEvidence(session: RecordingSession): EvidenceLine[] {
   const turns = session.transcript ?? [];
   const spoken = audioOnlySegments(session.transcription ?? [], turns, session.audioGaps).map((s) => ({ text: s.text, atMs: s.startMs }));
   const said = turns.filter((t) => t.role === "user").map((t) => ({ text: t.text, atMs: t.startMs }));
-  const board = session.finalScene.elements.filter((el) => !el.isDeleted && el.type === "text" && el.text).map((el) => ({ text: String(el.text) }));
-  return [...said, ...spoken, ...board];
+  const board = buildBoardSummary(session).split("\n").map((text) => ({ text }));
+  const events = timelineEvents(session);
+  const shown = events.length <= MAX_EVENTS
+    ? events
+    : [...events.slice(0, KEEP_EVENTS), ...typedWords(events.slice(KEEP_EVENTS, events.length - KEEP_EVENTS)), ...events.slice(events.length - KEEP_EVENTS)];
+  const drawn = shown.map((e) => ({ text: e.summary, atMs: e.elapsedMs }));
+  return [...said, ...spoken, ...board, ...drawn];
 }
 
 const CHECKLIST_TEXT = RUBRIC_DIMENSIONS.map(
@@ -221,6 +234,7 @@ Rules:
 - Write the evidence first. "quote" is the candidate's own words (or the board element) that meet the check, copied exactly. "at" is its mm:ss on the session clock. If you cannot quote it, the answer is "met": false with an empty quote.
 - Only the candidate's words and drawing count; an interviewer's words never meet a check. An idea the interviewer supplied meets a check only if the candidate then developed it in their own words or on the board; set "hinted": true for it. An ordinary follow-up question that supplies no idea is not a hint.
 - Ignore length, jargon and a confident tone. Judge only whether the candidate did the thing. A short, plain answer that does it meets the check; a long, fluent one that does not, does not.
+- The candidate may type or speak, and both appear as "Candidate:" lines. They count the same: credit clear reasoning shared alongside drawing in either way, and apply the same standard to drawing that is never explained.
 - Judge each check on its own. Do not let one answer decide another.
 - Never invent a quote, time or source. "At no point did the candidate say X" is a "met": false.
 
@@ -316,7 +330,7 @@ export function buildWriteupPrompt(session: RecordingSession, scored: Scored): C
     .join("\n\n");
   const system = `You are a senior system design interviewer writing feedback for a candidate after a practice interview.
 
-The scoring is already done by a fixed checklist; you do not score. You are given each area's result and the evidence behind it, the hire call for the ${level} level (${level} ${LEVEL_BAR[level]}), and the session. Explain the result; never change, soften or contradict a score or the hire call.
+The scoring is already done by a fixed checklist; you do not score. You are given each area's result and the evidence behind it, the hire call for the ${level} level with the reason the app's rule gave it, and the session. Explain the result; never change, soften or contradict a score or the hire call.
 
 Write times as "mm:ss" on the session clock. Never invent a link, article, quote or source. Use only evidence in the results, transcript, timeline and board.
 
@@ -337,7 +351,7 @@ summary says in a few sentences what decided the hire call. takeaways are the tw
   const user = `${sessionMessage(session, true)}
 ## Checklist Result
 
-Hire call for ${level}: ${scored.decision} (${scored.confidence} confidence). Overall ${scored.overallScore}/5.
+Hire call for ${level}: ${scored.decision} (${scored.confidence} confidence). Overall ${scored.overallScore}/5.\nWhy: ${scored.reason}
 
 ${results}
 

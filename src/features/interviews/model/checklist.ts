@@ -58,7 +58,7 @@ const WORDS: Record<Dimension, readonly [string, string][]> = {
     ["api-failure", "Addressed failure modes (retries, idempotency, partial failure or consistency)."],
   ],
   Communication: [
-    ["com-narrate", "Explained their reasoning out loud while drawing; no stretch of about two minutes of silent drawing."],
+    ["com-narrate", "Explained their reasoning while drawing, by voice or in typed messages; no stretch of about two minutes of drawing with nothing explained."],
     ["com-plain", "Used clear terms and explained jargon or used an analogy."],
     ["com-checkin", "Checked in with the interviewer at a transition or invited feedback."],
     ["com-wrapup", "Summarised the design end to end and named its bottlenecks and next improvements."],
@@ -80,10 +80,11 @@ const squash = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, 
 
 /**
  * Reads one run's JSON. The run must answer every check once with a yes or no, or it is refused whole (an empty chair).
- * A "met" counts only if its quote is found in the candidate's own words or on the board; its time is the time of
- * the spoken line, or the model's mm:ss when the quote is from the board and falls inside the session.
+ * A "met" counts only if its quote is found in the candidate's own words or in the drawing records the prompt showed.
+ * The time is that of the recorded occurrence nearest the time the model cited (the first, when it cited none); a
+ * quote from the board has no recorded moment, so it keeps no time. The model's own time is never shown.
  */
-export function parseRunAnswer(raw: unknown, evidence: readonly EvidenceLine[], durationMs: number): CheckAnswer[] {
+export function parseRunAnswer(raw: unknown, evidence: readonly EvidenceLine[]): CheckAnswer[] {
   const list = typeof raw === "object" && raw !== null ? (raw as { checks?: unknown }).checks : undefined;
   if (!Array.isArray(list)) throw new Error("Invalid checklist answer: no checks list.");
   const byId = new Map<string, Record<string, unknown>>();
@@ -99,11 +100,14 @@ export function parseRunAnswer(raw: unknown, evidence: readonly EvidenceLine[], 
     if (!item || typeof item.met !== "boolean") throw new Error(`Invalid checklist answer: no yes or no for ${c.id}.`);
     const quote = typeof item.quote === "string" ? item.quote.trim() : "";
     const key = squash(quote);
-    const line = item.met && key !== "" ? lines.find((l) => l.text.includes(key)) : undefined;
-    if (!line) return { id: c.id, met: false, hinted: false, quote: "" };
+    const found = item.met && key !== "" ? lines.filter((l) => l.text.includes(key)) : [];
+    if (found.length === 0) return { id: c.id, met: false, hinted: false, quote: "" };
     const said = clockToMs(item.at);
-    const atMs = line.atMs ?? (said !== undefined && said <= durationMs ? said : undefined);
-    return { id: c.id, met: true, hinted: item.hinted === true, quote, atMs };
+    const timed = found.filter((l) => l.atMs !== undefined);
+    const nearest = said === undefined || timed.length === 0
+      ? found[0]
+      : timed.reduce((best, l) => (Math.abs(l.atMs! - said) < Math.abs(best.atMs! - said) ? l : best));
+    return { id: c.id, met: true, hinted: item.hinted === true, quote, atMs: nearest.atMs };
   });
 }
 
@@ -142,13 +146,26 @@ export function scoreDimension(checks: readonly VotedCheck[]): number {
 export const BAR: Record<InterviewLevel, number> = { Junior: 2.5, "Mid-level": 3, Senior: 3.5, Staff: 4 };
 export const CORE_AREAS: readonly Dimension[] = ["Requirements & Scope", "High-Level Architecture", "Tradeoffs & Reasoning", "Deep Dives"];
 
-export function hireDecision(level: InterviewLevel, scores: Record<Dimension, number>, overall: number): HireDecision {
+export function decideHire(level: InterviewLevel, scores: Record<Dimension, number>, overall: number): { decision: HireDecision; reason: string } {
   const bar = BAR[level];
-  if (overall >= bar + 0.5 && CORE_AREAS.every((d) => scores[d] >= bar - 1)) return "hire";
-  if (overall >= bar) return "lean_hire";
-  if (overall >= bar - 0.5) return "lean_no_hire";
-  return "no_hire";
+  const floor = bar - 1;
+  const low = CORE_AREAS.filter((d) => scores[d] < floor);
+  const facts = `Overall ${overall} against the ${level} bar of ${bar}`;
+  if (overall >= bar + 0.5 && low.length === 0) {
+    return { decision: "hire", reason: `${facts}: at least ${bar + 0.5} for hire, and no core area under ${floor}.` };
+  }
+  if (overall >= bar) {
+    const why = low.length
+      ? `hire also needs every core area at ${floor} or more, but ${low.map((d) => `${d} scored ${scores[d]}`).join(" and ")}`
+      : `hire needs ${bar + 0.5}`;
+    return { decision: "lean_hire", reason: `${facts}, which reaches lean hire; ${why}.` };
+  }
+  if (overall >= bar - 0.5) return { decision: "lean_no_hire", reason: `${facts}: under the bar by no more than 0.5.` };
+  return { decision: "no_hire", reason: `${facts}: more than 0.5 under the bar.` };
 }
+
+export const hireDecision = (level: InterviewLevel, scores: Record<Dimension, number>, overall: number): HireDecision =>
+  decideHire(level, scores, overall).decision;
 
 const STEPS: readonly HireDecision[] = ["no_hire", "lean_no_hire", "lean_hire", "hire"];
 
@@ -171,6 +188,8 @@ function clock(ms: number): string {
 
 export type Scored = Pick<JudgeReport, "dimensions" | "overallScore"> & {
   decision: HireDecision;
+  /** Why the written rule gave this call, for the coaching write-up. */
+  reason: string;
   confidence: HireConfidence;
   checks: VotedCheck[];
   runs: { attempted: number; succeeded: number; answers: CheckAnswer[][] };
@@ -196,6 +215,7 @@ export function scoreChecklist(level: InterviewLevel, answers: CheckAnswer[][], 
   if (answers.length < 2) throw new Error(`Only ${answers.length} of ${attempted} scoring runs answered; at least two are needed.`);
   const voted = voteChecks(answers);
   const { scores, overall } = scoresOf(voted);
+  const hire = decideHire(level, scores, overall);
   const dimensions = RUBRIC_DIMENSIONS.map((name) => ({
     name,
     score: scores[name],
@@ -210,7 +230,8 @@ export function scoreChecklist(level: InterviewLevel, answers: CheckAnswer[][], 
   return {
     dimensions,
     overallScore: overall,
-    decision: hireDecision(level, scores, overall),
+    decision: hire.decision,
+    reason: hire.reason,
     confidence: confidenceFrom(answers.map((a) => decisionOfRun(level, a)), attempted),
     checks: voted,
     runs: { attempted, succeeded: answers.length, answers },

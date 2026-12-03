@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RecordingSession } from "../../src/entities/recording/model/types";
 import { Recorder } from "../../src/features/recorder/model/Recorder";
-import { buildBoardSummary, buildJudgePrompt } from "../../src/features/judge/api/buildJudgePrompt";
+import { buildBoardSummary, buildJudgePrompt, buildWriteupPrompt, candidateEvidence } from "../../src/features/judge/api/buildJudgePrompt";
 import { runJudge, type Chat } from "../../src/features/judge/lib/runJudge";
 import {
   CHECKLIST,
   confidenceFrom,
+  decideHire,
   hireDecision,
   parseRunAnswer,
   scoreChecklist,
@@ -14,42 +15,12 @@ import {
   type Dimension,
 } from "../../src/features/interviews/model/checklist";
 import { assertDisplayableFeedback, parseInterviewFeedback, RUBRIC_DIMENSIONS } from "../../src/features/interviews/model/feedback";
-import { REFERENCES, type Reference } from "./reference";
+import { REFERENCES } from "./reference";
+import { firstSaid, scriptedModel, writeup } from "./reference/scripted";
 
 // Intent source: approved SYST-51 plan - the judge sees the board as connections, answers yes/no checks, runs three
 // times with a 2-of-3 vote (two runs still count, fewer is an error), and a written rule per level, not the model,
 // sets the hire call. Review of cf3600b (SYST-58) fixed the rule's numbers, the quorum and the grounding of quotes.
-
-const writeup = {
-  summary: "The checklist decided it.",
-  takeaways: [{ title: "Flow", detail: "Drawn first.", moments: [] }],
-  doDifferently: [{ title: "Numbers", whatHappened: "None.", example: "1,200 a second.", drill: "Redo.", moments: [] }],
-  keepDoing: [{ title: "Board", detail: "Clear.", moments: [] }],
-};
-
-const firstSaid = (ref: Reference) => ref.session.transcript!.find((t) => t.role === "user")!;
-
-type Seen = { temperatures: number[]; calls: number };
-
-/** A model that answers the checklist from a reference's hand-set checks, quoting a real candidate line. */
-function scriptedModel(ref: Reference, flip: (run: number, id: string) => boolean = () => false): { chat: Chat; seen: Seen } {
-  let run = 0;
-  const seen: Seen = { temperatures: [], calls: 0 };
-  const quote = firstSaid(ref).text;
-  const chat: Chat = async (_k, _m, messages, options) => {
-    seen.calls++;
-    if (!messages[0].content.includes("against a checklist")) return JSON.stringify(writeup);
-    seen.temperatures.push(options.temperature);
-    const mine = run++;
-    return JSON.stringify({
-      checks: CHECKLIST.map((c) => {
-        const met = ref.met.includes(c.id) !== flip(mine, c.id);
-        return { id: c.id, quote: met ? quote : "", at: "", hinted: met && ref.hinted.includes(c.id), met };
-      }),
-    });
-  };
-  return { chat, seen };
-}
 
 describe("the board as a connection list", () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
@@ -111,6 +82,22 @@ describe("the board as a connection list", () => {
     expect(text).not.toContain("Design an online store");
   });
 
+  it("lets a quote come from exactly what the prompt shows: a connection line or a timeline-only drawing, but never the question", async () => {
+    const session = await recordBoard([
+      { id: "q", type: "text", x: 100, y: 60, text: "Design an online store.", version: 1, isDeleted: false },
+      ...box("c", 100, "Client"),
+      ...box("g", 320, "Gateway"),
+      ...arrow("a1", "c", "g", { end: "arrow" }),
+    ]);
+    const evidence = candidateEvidence({ ...session, events: [...session.events, { seq: 99, elapsedMs: 61_000, action: "text_edited", summary: 'Edited text to "Redis cache"' }] });
+    const answer = (quote: string) => ({ checks: CHECKLIST.map((c) => ({ id: c.id, met: c.id === "hla-flow", quote: c.id === "hla-flow" ? quote : "", hinted: false })) });
+    const grounded = (quote: string) => parseRunAnswer(answer(quote), evidence).find((c) => c.id === "hla-flow")!;
+    expect(grounded('B1 "Client" -> B2 "Gateway"').met).toBe(true);
+    expect(grounded('Edited text to "Redis cache"')).toMatchObject({ met: true, atMs: 61_000 });
+    expect(grounded("Design an online store").met).toBe(false);
+    expect(buildJudgePrompt(session)[1].content).not.toContain("Design an online store.\n\n## Event");
+  });
+
   it("skips deleted shapes and keeps loose notes", () => {
     const session = {
       ...REFERENCES[0].session,
@@ -155,6 +142,22 @@ describe("the board as a connection list", () => {
     expect(system.content).not.toContain('"decision"');
     expect(system.content).toContain("Ignore length, jargon and a confident tone");
     expect(system.content).toContain("An ordinary follow-up question that supplies no idea is not a hint");
+    expect(system.content).toContain("The candidate may type or speak");
+    expect(CHECKLIST.find((c) => c.id === "com-narrate")?.text).toContain("by voice or in typed messages");
+  });
+
+  it("gives the coaching call the numbers and the blocking area that decided the hire call", () => {
+    const flat = (n: number) => Object.fromEntries(RUBRIC_DIMENSIONS.map((d) => [d, n])) as Record<Dimension, number>;
+    const scores = { ...flat(5), "Deep Dives": 1 };
+    expect(decideHire("Mid-level", scores, 4.5)).toEqual({
+      decision: "lean_hire",
+      reason: "Overall 4.5 against the Mid-level bar of 3, which reaches lean hire; hire also needs every core area at 2 or more, but Deep Dives scored 1.",
+    });
+    const scored = { ...scoreChecklist("Mid-level", [CHECKLIST.map((c) => ({ id: c.id, met: true, hinted: false, quote: "q" })), CHECKLIST.map((c) => ({ id: c.id, met: true, hinted: false, quote: "q" }))], 3), reason: decideHire("Mid-level", scores, 4.5).reason };
+    const [system, user] = buildWriteupPrompt(REFERENCES[0].session, scored);
+    expect(user.content).toContain("Why: Overall 4.5 against the Mid-level bar of 3");
+    expect(user.content).toContain("Deep Dives scored 1");
+    expect(system.content).not.toContain("expects");
   });
 });
 
@@ -164,33 +167,36 @@ describe("checklist answers", () => {
     checks: CHECKLIST.map((c) => ({ id: c.id, met: false, quote: "", at: "", hinted: false, ...over[c.id] })),
   });
 
-  it("takes the time of the spoken line a quote comes from, and the model's time only for board words inside the session", () => {
+  it("cites the recorded occurrence nearest the quoted time, and shows no time for board words or an invented one", () => {
+    const repeated = [{ text: "We will cache it.", atMs: 60_000 }, { text: "We will cache it, with a TTL.", atMs: 900_000 }, { text: "Redis cache" }];
     const run = parseRunAnswer(
       full({
-        "sc-cache": { met: true, quote: "cache product pages for sixty seconds", at: "09:99" },
-        "hla-components": { met: true, quote: "Redis Cache", at: "03:05" },
-        "hla-roles": { met: true, quote: "redis cache", at: "99:00" },
+        "sc-cache": { met: true, quote: "we will cache it", at: "15:02" },
+        "sc-async": { met: true, quote: "we will cache it", at: "00:58" },
+        "hla-components": { met: true, quote: "Redis cache", at: "03:05" },
+        "sc-redundancy": { met: true, quote: "we will cache it", at: "00:99" },
       }),
-      evidence,
-      40 * 60_000,
+      repeated,
     );
-    expect(run.find((c) => c.id === "sc-cache")).toMatchObject({ met: true, atMs: 125_000 });
-    expect(run.find((c) => c.id === "hla-components")).toMatchObject({ met: true, atMs: 185_000 });
-    expect(run.find((c) => c.id === "hla-roles")).toMatchObject({ met: true, atMs: undefined });
+    expect(run.find((c) => c.id === "sc-cache")).toMatchObject({ met: true, atMs: 900_000 });
+    expect(run.find((c) => c.id === "sc-async")).toMatchObject({ met: true, atMs: 60_000 });
+    expect(run.find((c) => c.id === "hla-components")).toMatchObject({ met: true, atMs: undefined });
+    // 00:99 is 99 seconds: nearest to the 60 s occurrence, and still a recorded time, never the invented one.
+    expect(run.find((c) => c.id === "sc-redundancy")?.atMs).toBe(60_000);
   });
 
   it("counts a met check as not seen when its quote is not in the candidate's words or on the board", () => {
-    const run = parseRunAnswer(full({ "sc-cache": { met: true, quote: "we shard by user id" }, "sc-async": { met: true, quote: "  " } }), evidence, 60_000);
+    const run = parseRunAnswer(full({ "sc-cache": { met: true, quote: "we shard by user id" }, "sc-async": { met: true, quote: "  " } }), evidence);
     expect(run.find((c) => c.id === "sc-cache")).toMatchObject({ met: false, quote: "" });
     expect(run.find((c) => c.id === "sc-async")?.met).toBe(false);
   });
 
   it("refuses a run that skips a check, answers one twice, or gives no yes or no", () => {
     const base = full();
-    expect(() => parseRunAnswer({ checks: base.checks.slice(1) }, evidence, 1)).toThrow(/no yes or no for req-functional/);
-    expect(() => parseRunAnswer({ checks: [...base.checks, base.checks[0]] }, evidence, 1)).toThrow(/answered twice/);
-    expect(() => parseRunAnswer({ checks: [{ ...base.checks[0], met: "yes" }, ...base.checks.slice(1)] }, evidence, 1)).toThrow(/no yes or no/);
-    expect(() => parseRunAnswer({ checks: [{ id: "req-functional", met: true, quote: "x" }] }, evidence, 1)).toThrow();
+    expect(() => parseRunAnswer({ checks: base.checks.slice(1) }, evidence)).toThrow(/no yes or no for req-functional/);
+    expect(() => parseRunAnswer({ checks: [...base.checks, base.checks[0]] }, evidence)).toThrow(/answered twice/);
+    expect(() => parseRunAnswer({ checks: [{ ...base.checks[0], met: "yes" }, ...base.checks.slice(1)] }, evidence)).toThrow(/no yes or no/);
+    expect(() => parseRunAnswer({ checks: [{ id: "req-functional", met: true, quote: "x" }] }, evidence)).toThrow();
   });
 });
 
@@ -284,7 +290,7 @@ describe.each(REFERENCES.map((r) => [r.label, r] as const))("reference interview
     assertDisplayableFeedback(report, { sessionId: ref.session.sessionId, level: ref.level });
   });
 
-  it("keeps the same dimension scores when one run in three disagrees, and says so in confidence", async () => {
+  it("keeps the same dimension scores when one run in three disagrees on a third of the checks", async () => {
     const { chat } = scriptedModel(ref, (run, id) => run === 1 && CHECKLIST.findIndex((c) => c.id === id) % 3 === 0);
     const report = await runJudge("k", "m", ref.session, () => undefined, chat);
     expect(report.dimensions.map((d) => d.score)).toEqual(ref.scores);
@@ -378,6 +384,20 @@ describe("saved reports", () => {
     expect(() => assertDisplayableFeedback(current, { sessionId: ref.session.sessionId, level: ref.level })).not.toThrow();
     expect(() => assertDisplayableFeedback({ ...current, decision: undefined })).toThrow(/hire call|no hire/i);
     expect(() => assertDisplayableFeedback({ ...current, dimensions: current.dimensions.map((d: { observations: string[] }) => ({ ...d, observations: [" "] })) })).toThrow(/observation/);
+  });
+
+  it("keeps a dissenting run's answer through a file round trip, beside the vote that overrode it", async () => {
+    const ref = REFERENCES[2];
+    const quote = firstSaid(ref).text;
+    const report = await runJudge("k", "m", ref.session, () => undefined, scriptedModel(ref, (run, id) => run === 1 && id === "req-functional").chat);
+    const reopened = JSON.parse(JSON.stringify(report));
+    const answerOf = (run: number) => reopened.runs.answers[run].find((a: { id: string }) => a.id === "req-functional");
+    expect(answerOf(1)).toEqual({ id: "req-functional", met: false, hinted: false, quote: "" });
+    expect(answerOf(0)).toMatchObject({ met: true, quote });
+    expect(reopened.checks.find((c: { id: string }) => c.id === "req-functional")).toMatchObject({ met: true, votes: 2, runs: 3, quote });
+    // One dissent on one check moves that run's requirements score but not its hire call.
+    expect(reopened.confidence).toBe("high");
+    expect(() => assertDisplayableFeedback(reopened, { sessionId: ref.session.sessionId, level: ref.level })).not.toThrow();
   });
 
   it("still opens a version 1 report from before interviews", () => {
