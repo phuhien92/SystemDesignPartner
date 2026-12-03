@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronUp, Link2, Loader2, Maximize2, MessageCircleX, Minimize2, Minus, SendHorizontal, X } from "lucide-react";
+import { Check, ChevronUp, Copy, Link2, Loader2, Maximize2, MessageCircleX, Minimize2, Minus, SendHorizontal, X } from "lucide-react";
 import { Button } from "../../../shared/components/ui/button";
 import { Input } from "../../../shared/components/ui/input";
-import { formatClock } from "../../interviews/model/transcript";
-import { readAnswer } from "../lib/answerLinks";
+import { Message, MessageActions, MessageBody, MessageMeta } from "../../../shared/components";
+import { answerCopyText, readAnswer } from "../lib/answerLinks";
+import { tutorMessageDetail } from "../lib/messageDetail";
 import { minimizedTutorStatus } from "../model/tutorWindow";
 import type { TutorThread } from "../model/types";
 
@@ -14,7 +15,7 @@ function AnswerText({ text }: { text: string }) {
   return (
     <>
       {parts.length > 0 && (
-        <p className="tutor-message-text">
+        <>
           {parts.map((part, i) =>
             typeof part === "string" ? (
               part
@@ -24,7 +25,7 @@ function AnswerText({ text }: { text: string }) {
               </a>
             ),
           )}
-        </p>
+        </>
       )}
       {sources.length > 0 && (
         <ul className="tutor-sources" aria-label="Sources">
@@ -39,6 +40,31 @@ function AnswerText({ text }: { text: string }) {
         </ul>
       )}
     </>
+  );
+}
+
+function CopyAnswerButton({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(answerCopyText(text));
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState("idle"), 2000);
+  };
+
+  const label = state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : "Copy answer";
+  return (
+    <Button type="button" variant="ghost" size="sm" className="tutor-copy" onClick={copy}>
+      {state === "copied" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+      {label}
+    </Button>
   );
 }
 
@@ -183,13 +209,15 @@ export function TutorPanel({
           <p>Ask a question in the box below.</p>
         </div>
         {thread.messages.map((m, i) => (
-          <div key={i} className={`tutor-message tutor-message--${m.role}`}>
-            <span className="tutor-message-who">
-              {m.role === "user" ? "You" : "Tutor"}
-              {m.atMs !== undefined && <span className="tutor-message-at"> · at {formatClock(m.atMs)} in the replay</span>}
-            </span>
-            {m.role === "assistant" ? <AnswerText text={m.text} /> : <p className="tutor-message-text">{m.text}</p>}
-          </div>
+          <Message key={i} from={m.role}>
+            <MessageMeta who={m.role === "user" ? "You" : "Tutor"} detail={tutorMessageDetail(m.atMs)} />
+            <MessageBody>{m.role === "assistant" ? <AnswerText text={m.text} /> : m.text}</MessageBody>
+            {m.role === "assistant" && (
+              <MessageActions>
+                <CopyAnswerButton text={m.text} />
+              </MessageActions>
+            )}
+          </Message>
         ))}
         {thinking && (
           <p className="tutor-status" role="status">

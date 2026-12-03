@@ -21,4 +21,4 @@ Deferred: saving conversations with the recording, a separate tutor model settin
 ## Consequences
 
 - Each question resends the whole record, so a long interview costs more per question on a paid model.
-- A user who wants to keep an answer has to copy it before closing the app.
+- A user who wants to keep an answer has to copy it before closing the app; each answer has a Copy answer button that keeps its source links.
