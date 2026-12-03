@@ -1,75 +1,84 @@
-# Agent Instructions
+# Agent instructions
+
+`CLAUDE.md` is a symlink to this file. Edit this one. `tests/agents/agents-md.test.ts` keeps it under a size budget, checks every path it names exists, and checks the Electron version below against `package.json`.
 
 ## Project
 
-SystemDesignPartner — an Electron + React + TypeScript desktop app for system design interview practice. Users draw on an Excalidraw canvas, record sessions with audio, chat with an AI interviewer, and get AI-scored evaluations.
+SystemDesignPartner is an Electron desktop app for practising system design interviews. Users draw on an Excalidraw canvas, record sessions with audio, talk or type with an AI interviewer, and get AI-scored evaluations.
 
 ## Stack
 
-- Electron 31, React 18, TypeScript (strict), Vite, Excalidraw 0.18
-- Radix UI primitives, Lucide icons, vanilla CSS (`src/styles.css`)
-- No Tailwind, no state management library, no utility libraries
+- Electron 32, React 18, TypeScript (strict), Vite with `vite-plugin-electron`, Excalidraw 0.18
+- Radix UI primitives, Lucide icons, vanilla CSS in one file (`src/styles.css`)
+- pnpm only (`pnpm-lock.yaml`, version pinned in `package.json`). No Tailwind, no state management library, no utility libraries
 
 ## Structure
 
+Feature-sliced: `shared` < `entities` < `features` < `processes` < `widgets` < `pages` < `app`. Import from layers to the left. One exception exists today: `src/widgets/ToastContainer/ToastContainer.tsx` reads the toast context from `src/app/providers/`.
+
 ```
 electron/
-  main.ts          # Main process — all file I/O via IPC handlers
-  preload.ts       # Context bridge — exposes canvasAPI, recordingAPI, settingsAPI, recorderAPI, liveAPI, chatgptPlanAPI
-  chatgptPlan/     # ChatGPT plan sign-in (OAuth), token storage and Responses streaming — tokens never leave the main process
+  main.ts            # Main process: all file I/O through IPC handlers
+  preload.ts         # Context bridge: canvasAPI, recordingAPI, settingsAPI, recorderAPI, liveAPI, chatgptPlanAPI
+  chatgptPlan/       # ChatGPT plan sign-in, token storage, Responses streaming. Tokens never leave the main process
 src/
-  App.tsx           # Root component, all app state lives here
-  canvas/           # Canvas CRUD & Excalidraw serialization
-  recorder/         # Recording engine (diff-based), AudioRecorder, transcription merge
-  chatbot/          # AI interviewer chatbot (prompts + runner)
-  judge/            # AI judge scoring (prompts + runner)
-  questions/        # Interview question generator
-  openrouter/       # OpenRouter chat completion client (retries, timeouts)
-  gemini/           # Gemini audio transcription client
-  settings/         # Settings types, defaults, validation, React context
-  components/       # All React UI components
-  styles.css        # All CSS (single file)
-  vite-env.d.ts     # Window API type declarations
+  App.tsx            # Providers + EditorPage
+  app/providers/     # Settings and toast contexts
+  entities/          # Types per domain (canvas, chatbot, chatgpt-plan, recording, settings)
+  features/          # canvas, chatbot, judge, questions, recorder, settings (api/, lib/, model/, ui/)
+  processes/         # Hooks that run a flow across features (useCanvasProcess, useChatbotProcess, useLiveInterview, useRecordingProcess)
+  widgets/           # ChatbotPanel, Sidebar, Toolbar, ToastContainer
+  pages/EditorPage/  # The one screen; owns app state with the process hooks
+  shared/            # components/ (ui primitives, GlassFace), lib/ (ai, audio, canvas, gemini, geminiLive, orb, realtime)
+  styles.css         # All CSS
+  vite-env.d.ts      # window.*API types
+docs/adr/            # Architecture decision records
+scripts/             # make-logo.mjs, render-icon.mjs, install-mac.sh
+tests/               # node --test suites by area; Vitest for the ChatGPT plan flow and the Speak orb timing
 ```
 
-## Key Patterns
+## Key patterns
 
-- **IPC bridge**: Main process handles file I/O. Renderer calls `window.canvasAPI.*`, `window.recordingAPI.*`, etc. Types declared in `vite-env.d.ts`.
-- **No database**: JSON files stored in `userData/canvases/`. Canvas index at `index.json`, canvas data as `.excalidraw`, recordings as `{sessionId}.json`, audio as `.webm`, judge reports as `.judge.json`. ChatGPT plan credentials live in `userData/chatgpt-plan.json` (owner-only, main process only).
-- **Recording engine**: `Recorder` class diffs Excalidraw scene snapshots to produce semantic events (element_created, element_moved, text_edited, etc.). Coalesces rapid changes. Periodic snapshots every 10 events.
-- **AI calls**: OpenRouter calls go through `chatCompletion()` in `src/openrouter/chatCompletion.ts` (3 retries, exponential backoff, 2min timeout). The one exception is typed interviewer replies when Settings selects "ChatGPT plan": they go through `window.chatgptPlanAPI` to `electron/chatgptPlan/` and never fall back to OpenRouter on failure. Audio transcription uses Gemini directly in `src/gemini/client.ts`.
-- **Named exports only** — no default exports anywhere.
-- **Type imports** — always use `import type` for type-only imports.
-- **State management** — all state in `AppContent` component via `useState`/`useRef`. No Redux/Zustand.
+- **Security**: the window runs with `contextIsolation` and a preload bridge (`electron/main.ts`); the Vite dev server binds to 127.0.0.1 only.
+- **IPC bridge**: the main process does all file I/O. The renderer calls `window.canvasAPI.*`, `window.recordingAPI.*` and so on, typed in `src/vite-env.d.ts`.
+- **No database**: JSON files under `userData/canvases/` (`index.json`, `.excalidraw` per canvas, `recordings/{sessionId}.json`, `.webm` audio, `.judge.json` reports). Settings in `userData/settings.json`. ChatGPT plan credentials in `userData/chatgpt-plan.json`, owner-only, main process only. See `docs/adr/0002-json-files-under-userdata.md`.
+- **Recording engine**: `Recorder` (`src/features/recorder/model/Recorder.ts`) diffs Excalidraw scene snapshots into semantic events (element_created, element_moved, text_edited...), coalesces rapid changes, snapshots every 10 events, and supports pause and resume. `AudioRecorder` (`src/shared/lib/audio/AudioRecorder.ts`) records WebM chunks alongside. Schema version "1.3".
+- **AI calls**: OpenRouter goes through `chatCompletion()` in `src/shared/lib/ai/chatCompletion.ts` (3 retries, exponential backoff, 2 minute timeout), shared by the judge, the chatbot and question generation. Typed interviewer replies on a ChatGPT plan go through `window.chatgptPlanAPI` to `electron/chatgptPlan/` and never fall back to OpenRouter (`docs/adr/0003-chatgpt-plan-without-fallback.md`). Transcription uses Gemini in `src/shared/lib/gemini/geminiClient.ts`, with a structured JSON output schema and chunking for long audio.
+- **Speak orb**: `src/shared/lib/orb/orbState.ts` maps the live session to a state and `src/shared/lib/orb/eyePose.ts` gives each state its eye pose; `src/widgets/ChatbotPanel/OrbEyes.tsx` animates them over the glass face.
+- **Prompts**: the chatbot prompt (`src/features/chatbot/api/buildChatbotPrompt.ts`) never reveals solutions. The judge prompt (`src/features/judge/api/buildJudgePrompt.ts`) is a system and user message pair with the full event timeline and final scene summary.
 
 ## Commands
 
 ```
-npm run dev          # Dev server + Electron
-npm run build        # TS compile + Vite production build
-npm run dist:mac     # Package macOS .dmg
-npm run dist:linux   # Package Linux .AppImage
-npm test             # node --test for pure modules (the app-icon tests start Electron, under xvfb-run on a headless Linux box; the Mac installer tests need a POSIX sh and are skipped on Windows), then Vitest for the ChatGPT plan flow against a fake OpenAI server and for the Speak orb timing through the real live-interview hook and both voice adapters against fake transports
+pnpm run dev         # Dev server + Electron
+pnpm run typecheck   # tsc --noEmit for the renderer and node configs
+pnpm run build       # Compile + Vite production build
+pnpm run icon        # App icon from docs/logo.svg (needs a display; see docs/adr/0004)
+pnpm run dist:mac    # Package macOS (also dist:linux, dist:win)
+pnpm test            # node --test for pure modules (the app-icon tests start Electron, under xvfb-run on a headless Linux box; the Mac installer tests need a POSIX sh and are skipped on Windows), then Vitest for the ChatGPT plan flow against a fake OpenAI server and for the Speak orb timing through the real live-interview hook and both voice adapters against fake transports
 ```
 
-## How to Add Things
+CI (`.github/workflows/ci.yml`) runs typecheck and tests on every pull request and push to main, plus a secret scan.
 
-- **New IPC channel**: handler in `electron/main.ts` → expose in `electron/preload.ts` → type in `src/vite-env.d.ts`
-- **New setting**: field in `src/settings/types.ts` (type + default) → UI in `src/components/SettingsDialog.tsx`
-- **New recorded action**: add to `RecordedAction` union in `src/recorder/types.ts` → emit via `recorder.recordCustomEvent()`
-- **Change AI prompts**: edit `src/judge/buildJudgePrompt.ts`, `src/chatbot/buildChatbotPrompt.ts`, or `src/questions/generateQuestion.ts`
+## How to add things
+
+- **IPC channel**: handler in `electron/main.ts`, expose in `electron/preload.ts`, type in `src/vite-env.d.ts`
+- **Setting**: field and default in `src/entities/settings/model/types.ts`, UI in `src/features/settings/ui/SettingsDialog.tsx`
+- **Recorded action**: add to the `RecordedAction` union in `src/entities/recording/model/types.ts`, emit with `recorder.recordCustomEvent()`
+- **AI prompt change**: `src/features/judge/api/buildJudgePrompt.ts`, `src/features/chatbot/api/buildChatbotPrompt.ts` or `src/features/questions/api/generateQuestion.ts`
+- **Logo change**: geometry in `scripts/make-logo.mjs`, then `node scripts/make-logo.mjs` and `pnpm run icon`
 
 ## Rules
 
-- Keep all styles in `src/styles.css` — no CSS modules, no CSS-in-JS, no Tailwind
-- UI follows `.unslop-anything/design-system.md`. Do not add a second palette, font, or radius.
-- Use native APIs (`fetch`, `crypto.randomUUID()`) — no axios, no lodash
-- Functional components only, hooks only — no class components
-- TypeScript strict mode — no `any` unless unavoidable (Excalidraw types are loose)
-- Canvas theme must go through `normalizeCanvasTheme()` — only "dark" or "light"
-- Excalidraw component is keyed by `activeCanvasId` to force remount on switch
-- Recording schema version is "1.3" — bump if changing the session format
+- Named exports only. `import type` for type-only imports. Functional components and hooks only.
+- TypeScript strict. No `any` unless unavoidable (Excalidraw types are loose).
+- All styles in `src/styles.css`: no CSS modules, CSS-in-JS or Tailwind. UI follows `.unslop-anything/design-system.md`; do not add a second palette, font or radius.
+- Native APIs (`fetch`, `crypto.randomUUID()`), no axios, no lodash. (`class-variance-authority` stays for the shared UI primitives.)
+- Canvas theme goes through `normalizeCanvasTheme()`: only "dark" or "light". The Excalidraw component is keyed by `activeCanvasId` to remount on switch.
+- Bump the recording schema version (now "1.3") when the session format changes.
 - A new dependency or AI provider route, an IPC or storage format change, or a `schemaVersion` bump ships with a decision record in `docs/adr/` (see its README). Read the records before undoing a past choice.
+- Tests never touch the real `userData` folder.
+- Pull requests fill in `.github/pull_request_template.md`: verified, ran without error, needs a human, not run.
 
 ## Behavioral Guidelines
 

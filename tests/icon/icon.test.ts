@@ -35,7 +35,9 @@ function render(t: TestContext, master?: string) {
     args.push(resolve("docs/logo.svg"), join(dir, "build"));
   }
   // Chromium's sandbox refuses to start as root, which is how containers usually run.
-  if (process.getuid?.() === 0) args.unshift("--no-sandbox");
+  // Chromium's sandbox refuses root, and on CI runners (Ubuntu 24.04 blocks unprivileged user namespaces,
+  // and the installed chrome-sandbox helper is not setuid) it cannot start. The test only draws a local SVG.
+  if (process.getuid?.() === 0 || (process.env.CI && process.platform === "linux")) args.unshift("--no-sandbox");
   const [cmd, all] = headlessLinux ? ["xvfb-run", ["-a", ELECTRON, ...args]] : [ELECTRON, args];
   const result = spawnSync(cmd, all, { encoding: "utf8", timeout: 60_000 });
   return { ...result, dir };
