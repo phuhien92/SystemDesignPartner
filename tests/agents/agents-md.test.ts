@@ -7,7 +7,8 @@ import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 const root = new URL("../../", import.meta.url);
 const agents = readFileSync(new URL("AGENTS.md", root), "utf8");
 
-test("CLAUDE.md is a symlink to AGENTS.md", () => {
+// A Windows checkout without symlink support writes CLAUDE.md as a one-line file instead.
+test("CLAUDE.md is a symlink to AGENTS.md", { skip: process.platform === "win32" && "symlinks are optional on Windows" }, () => {
   const claude = new URL("CLAUDE.md", root);
   assert.ok(lstatSync(claude).isSymbolicLink(), "CLAUDE.md must be a symlink so the two files cannot drift");
   assert.equal(readlinkSync(claude), "AGENTS.md");

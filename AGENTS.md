@@ -14,7 +14,7 @@ SystemDesignPartner is an Electron desktop app for practising system design inte
 
 ## Structure
 
-Feature-sliced: `shared` < `entities` < `features` < `processes` < `widgets` < `pages` < `app`. A layer imports only from layers to its left.
+Feature-sliced: `shared` < `entities` < `features` < `processes` < `widgets` < `pages` < `app`. Import from layers to the left. One exception exists today: `src/widgets/ToastContainer/ToastContainer.tsx` reads the toast context from `src/app/providers/`.
 
 ```
 electron/
@@ -39,11 +39,12 @@ tests/               # node --test suites by area; Vitest for the ChatGPT plan f
 
 ## Key patterns
 
+- **Security**: the window runs with `contextIsolation` and a preload bridge (`electron/main.ts`); the Vite dev server binds to 127.0.0.1 only.
 - **IPC bridge**: the main process does all file I/O. The renderer calls `window.canvasAPI.*`, `window.recordingAPI.*` and so on, typed in `src/vite-env.d.ts`.
 - **No database**: JSON files under `userData/canvases/` (`index.json`, `.excalidraw` per canvas, `recordings/{sessionId}.json`, `.webm` audio, `.judge.json` reports). Settings in `userData/settings.json`. ChatGPT plan credentials in `userData/chatgpt-plan.json`, owner-only, main process only. See `docs/adr/0002-json-files-under-userdata.md`.
-- **Recording engine**: `Recorder` (`src/features/recorder/model/Recorder.ts`) diffs Excalidraw scene snapshots into semantic events (element_created, element_moved, text_edited...), coalesces rapid changes and snapshots every 10 events. Schema version "1.3".
-- **AI calls**: OpenRouter goes through `chatCompletion()` in `src/shared/lib/ai/chatCompletion.ts` (3 retries, exponential backoff, 2 minute timeout). Typed interviewer replies on a ChatGPT plan go through `window.chatgptPlanAPI` to `electron/chatgptPlan/` and never fall back to OpenRouter (`docs/adr/0003-chatgpt-plan-without-fallback.md`). Transcription uses Gemini in `src/shared/lib/gemini/geminiClient.ts`.
-- **Prompts**: the chatbot prompt (`src/features/chatbot/api/buildChatbotPrompt.ts`) never reveals solutions. The judge prompt (`src/features/judge/api/buildJudgePrompt.ts`) sends the full event timeline and final scene summary.
+- **Recording engine**: `Recorder` (`src/features/recorder/model/Recorder.ts`) diffs Excalidraw scene snapshots into semantic events (element_created, element_moved, text_edited...), coalesces rapid changes, snapshots every 10 events, and supports pause and resume. `AudioRecorder` (`src/shared/lib/audio/AudioRecorder.ts`) records WebM chunks alongside. Schema version "1.3".
+- **AI calls**: OpenRouter goes through `chatCompletion()` in `src/shared/lib/ai/chatCompletion.ts` (3 retries, exponential backoff, 2 minute timeout), shared by the judge, the chatbot and question generation. Typed interviewer replies on a ChatGPT plan go through `window.chatgptPlanAPI` to `electron/chatgptPlan/` and never fall back to OpenRouter (`docs/adr/0003-chatgpt-plan-without-fallback.md`). Transcription uses Gemini in `src/shared/lib/gemini/geminiClient.ts`, with a structured JSON output schema and chunking for long audio.
+- **Prompts**: the chatbot prompt (`src/features/chatbot/api/buildChatbotPrompt.ts`) never reveals solutions. The judge prompt (`src/features/judge/api/buildJudgePrompt.ts`) is a system and user message pair with the full event timeline and final scene summary.
 
 ## Commands
 
@@ -70,8 +71,8 @@ CI (`.github/workflows/ci.yml`) runs typecheck and tests on every pull request a
 
 - Named exports only. `import type` for type-only imports. Functional components and hooks only.
 - TypeScript strict. No `any` unless unavoidable (Excalidraw types are loose).
-- All styles in `src/styles.css`. UI follows `.unslop-anything/design-system.md`; do not add a second palette, font or radius.
-- Native APIs (`fetch`, `crypto.randomUUID()`), no axios, no lodash.
+- All styles in `src/styles.css`: no CSS modules, CSS-in-JS or Tailwind. UI follows `.unslop-anything/design-system.md`; do not add a second palette, font or radius.
+- Native APIs (`fetch`, `crypto.randomUUID()`), no axios, no lodash. (`class-variance-authority` stays for the shared UI primitives.)
 - Canvas theme goes through `normalizeCanvasTheme()`: only "dark" or "light". The Excalidraw component is keyed by `activeCanvasId` to remount on switch.
 - Bump the recording schema version (now "1.3") when the session format changes.
 - A new dependency or AI provider route, an IPC or storage format change, or a `schemaVersion` bump ships with a decision record in `docs/adr/` (see its README). Read the records before undoing a past choice.
