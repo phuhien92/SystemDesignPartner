@@ -127,6 +127,18 @@ describe("a connection that drops", () => {
     expect(harness.net.channels).toHaveLength(2);
   });
 
+  test("a minute of sleep with the line dropping meanwhile gives one reconnect on wake", async () => {
+    const harness = await talk();
+    await harness.advance(60_000);
+    await drop(harness);
+    await harness.advance(DELAY);
+    expect(harness.net.channels).toHaveLength(2);
+    await harness.serverOpenai({ type: "session.updated" });
+    expect(harness.hook().live.status).toBe("live");
+    await harness.advance(10 * 60_000);
+    expect(harness.net.channels).toHaveLength(2);
+  });
+
   test("a second drop ends the session with the error and opens no third connection", async () => {
     const harness = await talk();
     await drop(harness);
