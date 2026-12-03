@@ -17,7 +17,6 @@ type PracticeDashboardProps = {
   onStart: () => void;
   onReturnToInterview: () => void;
   onOpenFeedback: (row: InterviewSummary) => void;
-  onOpenCanvases: () => void;
   onRetryLoad: () => void;
 };
 
@@ -36,7 +35,6 @@ export function PracticeDashboard({
   onStart,
   onReturnToInterview,
   onOpenFeedback,
-  onOpenCanvases,
   onRetryLoad,
 }: PracticeDashboardProps) {
   const stats = summarizeInterviews(interviews);
@@ -53,9 +51,6 @@ export function PracticeDashboard({
             </p>
           </div>
           <div className="practice-actions">
-            <Button type="button" variant="outline" onClick={onOpenCanvases}>
-              Open canvases
-            </Button>
             {runningTitle ? (
               <Button type="button" onClick={onReturnToInterview}>
                 Return to “{runningTitle}”
