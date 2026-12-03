@@ -1,9 +1,15 @@
-import { chatCompletion } from "../../../shared/lib/ai/chatCompletion";
+import { chatCompletion, type ChatMessage } from "../../../shared/lib/ai/chatCompletion";
 import type { RecordingSession } from "../../../entities/recording";
 import type { JudgeStatus } from "../../../entities/recording";
-import { buildJudgePrompt } from "../api/buildJudgePrompt";
+import { buildJudgePrompt, buildWriteupPrompt } from "../api/buildJudgePrompt";
 import type { JudgeReport } from "../model/types";
-import { parseInterviewFeedback } from "../../interviews/model/feedback";
+import { checklistReport } from "../../interviews/model/feedback";
+import { parseRunAnswer, scoreChecklist, voteChecks, type CheckAnswer } from "../../interviews/model/checklist";
+
+export type Chat = (apiKey: string, model: string, messages: ChatMessage[], options: { temperature: number }) => Promise<string>;
+
+// Three independent checklist runs on the same model; a check passes on two of three (checklist.ts).
+const RUNS = 3;
 
 function extractJson(text: string): string {
   const fenceMatch = text.match(/```(?:json)?\s*\n?([\s\S]*?)\n?\s*```/);
@@ -23,22 +29,31 @@ export async function runJudge(
   model: string,
   session: RecordingSession,
   onStatusChange: (status: JudgeStatus) => void,
+  chat: Chat = chatCompletion,
 ): Promise<JudgeReport> {
   const { sessionId } = session;
   onStatusChange({ state: "running", sessionId });
 
   try {
-    const messages = buildJudgePrompt(session);
-    const response = await chatCompletion(apiKey, model, messages, { temperature: 0.3 });
-
-    const jsonText = extractJson(response);
-    const parsed = JSON.parse(jsonText) as Record<string, unknown>;
-
     const judgedAt = new Date().toISOString();
     let report: JudgeReport;
     if (session.interview) {
-      report = parseInterviewFeedback(parsed, { sessionId, model, judgedAt, level: session.interview.level });
+      const messages = buildJudgePrompt(session);
+      // A run that fails or answers badly is an empty chair: the vote goes on without it and confidence drops.
+      const settled = await Promise.allSettled(
+        Array.from({ length: RUNS }, async () => parseRunAnswer(JSON.parse(extractJson(await chat(apiKey, model, messages, { temperature: 0.3 }))))),
+      );
+      const answers = settled.flatMap((r): CheckAnswer[][] => (r.status === "fulfilled" ? [r.value] : []));
+      if (answers.length === 0) {
+        const first = settled.find((r): r is PromiseRejectedResult => r.status === "rejected");
+        throw new Error(`None of the ${RUNS} scoring runs gave a usable answer: ${first?.reason instanceof Error ? first.reason.message : String(first?.reason)}`);
+      }
+      const scored = scoreChecklist(session.interview.level, voteChecks(answers), RUNS);
+      const writeup = JSON.parse(extractJson(await chat(apiKey, model, buildWriteupPrompt(session, scored), { temperature: 0.3 })));
+      report = checklistReport(scored, writeup, { sessionId, model, judgedAt, level: session.interview.level });
     } else {
+      const response = await chat(apiKey, model, buildJudgePrompt(session), { temperature: 0.3 });
+      const parsed = JSON.parse(extractJson(response)) as Record<string, unknown>;
       if (!validateReport(parsed)) {
         throw new Error("Invalid judge response: missing required fields (dimensions, overallScore)");
       }

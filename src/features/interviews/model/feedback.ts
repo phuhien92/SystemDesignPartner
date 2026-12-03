@@ -7,9 +7,10 @@ import {
   type InterviewLevel,
 } from "../../../entities/interview/model/types";
 import type { JudgeReport } from "../../../entities/recording/model/types";
+import type { Scored } from "./checklist";
 
 // Bump when the rubric text or its anchors in buildJudgePrompt change, so later scoring compares like with like.
-export const RUBRIC_VERSION = "1";
+export const RUBRIC_VERSION = "2";
 
 const CONFIDENCES: readonly HireConfidence[] = ["low", "medium", "high"];
 
@@ -202,4 +203,15 @@ export function parseInterviewFeedback(raw: unknown, context: FeedbackContext): 
     doDifferently,
     keepDoing,
   };
+}
+
+/**
+ * Builds the saved report from the voted checklist (scores, hire call, confidence) and the written feedback. The model's
+ * write-up carries no score or hire call; parseInterviewFeedback refuses anything the page could not draw.
+ */
+export function checklistReport(scored: Scored, writeup: unknown, context: FeedbackContext): JudgeReport {
+  const { checks, runs, ...scores } = scored;
+  const written = isRecord(writeup) ? writeup : {};
+  const report = parseInterviewFeedback({ ...written, ...scores }, context);
+  return { ...report, checks, runs };
 }

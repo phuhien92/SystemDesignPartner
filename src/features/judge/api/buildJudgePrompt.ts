@@ -1,6 +1,8 @@
 import type { ChatMessage } from "../../../shared/lib/ai/chatCompletion";
-import type { RecordingSession } from "../../../entities/recording";
+import type { InteractionEvent, RecordingSession } from "../../../entities/recording";
 import type { InterviewLevel } from "../../../entities/interview/model/types";
+import { CHECKLIST, type Scored } from "../../interviews/model/checklist";
+import { RUBRIC_DIMENSIONS } from "../../interviews/model/feedback";
 import { audioOnlySegments, formatClock as formatClockMs, transcriptToText } from "../../interviews/model/transcript";
 
 function formatElapsed(ms: number): string {
@@ -31,53 +33,83 @@ function buildEventTimeline(session: RecordingSession): string {
   const first = events.slice(0, keep);
   const middle = events.slice(keep, events.length - keep);
   const last = events.slice(events.length - keep);
+  const line = (e: InteractionEvent) =>
+    `${String(e.seq).padStart(4)}  ${e.elapsedMs != null ? formatElapsed(e.elapsedMs) : "??:??"}  ${e.action.padEnd(20)} ${e.summary}`;
 
-  const lines: string[] = [];
-  for (const e of first) {
-    const elapsed = e.elapsedMs != null ? formatElapsed(e.elapsedMs) : "??:??";
-    lines.push(`${String(e.seq).padStart(4)}  ${elapsed}  ${e.action.padEnd(20)} ${e.summary}`);
-  }
-  lines.push(`  ... (${middle.length} events omitted — summarized below) ...`);
-  lines.push(
-    `  Middle summary: ${middle.filter((e) => e.action === "speech").length} speech events, ${middle.filter((e) => e.action !== "speech").length} drawing events`,
-  );
-  for (const e of last) {
-    const elapsed = e.elapsedMs != null ? formatElapsed(e.elapsedMs) : "??:??";
-    lines.push(`${String(e.seq).padStart(4)}  ${elapsed}  ${e.action.padEnd(20)} ${e.summary}`);
-  }
-
+  const lines = first.map(line);
+  lines.push(`  ... (${middle.length} events in the middle, summarized every ${BUCKET_MS / 60000} minutes) ...`);
+  lines.push(...summarizeBuckets(middle));
+  lines.push(...last.map(line));
   return lines.join("\n");
 }
 
-function buildFinalSceneSummary(session: RecordingSession): string {
-  const elements = session.finalScene.elements;
-  if (elements.length === 0) return "(no elements)";
+const BUCKET_MS = 5 * 60_000;
 
-  const byType: Record<string, number> = {};
-  const textContents: string[] = [];
+/** One line per five minutes of the session clock: counts by action, plus the words typed on the board in that span. */
+function summarizeBuckets(events: InteractionEvent[]): string[] {
+  const buckets = new Map<number, InteractionEvent[]>();
+  for (const e of events) {
+    const b = Math.floor((e.elapsedMs ?? 0) / BUCKET_MS);
+    buckets.set(b, [...(buckets.get(b) ?? []), e]);
+  }
+  return [...buckets.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([b, list]) => {
+      const counts: Record<string, number> = {};
+      for (const e of list) counts[e.action] = (counts[e.action] ?? 0) + 1;
+      const typed = list.filter((e) => e.action === "text_edited" || e.action === "element_created").map((e) => e.summary).filter((t) => /["“]/.test(t)).slice(0, 5);
+      const parts = Object.entries(counts).map(([a, n]) => `${n} ${a}`).join(", ");
+      return `  ${formatElapsed(b * BUCKET_MS)}-${formatElapsed((b + 1) * BUCKET_MS)}: ${parts}${typed.length ? `; ${typed.join("; ")}` : ""}`;
+    });
+}
 
+function oneLine(text: string, max = 80): string {
+  return text.replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/**
+ * The saved board as boxes and the arrows between them, built from each arrow's two saved ends. The question text the
+ * app puts on the board is left out: the judge already has it as the question.
+ */
+export function buildBoardSummary(session: RecordingSession): string {
+  const question = oneLine(session.question ?? "", 10_000);
+  const elements = session.finalScene.elements.filter((el) => !el.isDeleted);
+  const labelOf = new Map<string, string>();
   for (const el of elements) {
-    const type = el.type || "unknown";
-    byType[type] = (byType[type] || 0) + 1;
-
-    if (type === "text" && el.text) {
-      const text = String(el.text).slice(0, 80);
-      const x = Math.round(el.x);
-      const y = Math.round(el.y);
-      textContents.push(`  - "${text}" at (${x}, ${y})`);
-    }
+    if (el.type === "text" && el.containerId && el.text) labelOf.set(el.containerId, oneLine(String(el.text)));
   }
+  const notes = elements.filter(
+    (el) => el.type === "text" && !el.containerId && el.text && oneLine(String(el.text), 10_000) !== question,
+  );
+  const arrows = elements.filter((el) => el.type === "arrow");
+  const boxes = elements.filter((el) => el.type !== "text" && el.type !== "arrow");
+  if (boxes.length + arrows.length + notes.length === 0) return "(nothing drawn)";
 
-  const typeSummary = Object.entries(byType)
-    .map(([t, c]) => `${c} ${t}`)
-    .join(", ");
+  const names = new Map<string, string>();
+  const lines = [`Boxes and shapes (${boxes.length}):`];
+  boxes.forEach((el, i) => {
+    const name = `B${i + 1}`;
+    names.set(el.id, name);
+    const label = labelOf.get(el.id);
+    lines.push(`  ${name} ${el.type}${label ? ` "${label}"` : " (no label)"} at (${Math.round(el.x)}, ${Math.round(el.y)})`);
+  });
 
-  const lines = [`Elements (${elements.length} total): ${typeSummary}`];
-  if (textContents.length > 0) {
-    lines.push("Text elements:");
-    lines.push(...textContents);
+  const end = (b: { elementId: string } | null | undefined) => {
+    const name = b ? names.get(b.elementId) : undefined;
+    if (!b || !name) return "(unattached)";
+    const label = labelOf.get(b.elementId);
+    return label ? `${name} "${label}"` : name;
+  };
+  lines.push(`Connections (${arrows.length} arrows):`);
+  for (const el of arrows) {
+    const both = el.startArrowhead && el.endArrowhead;
+    const label = labelOf.get(el.id);
+    lines.push(`  ${end(el.startBinding)} ${both ? "<->" : "->"} ${end(el.endBinding)}${label ? ` [label: "${label}"]` : ""}`);
   }
-
+  if (notes.length > 0) {
+    lines.push("Notes written on the board (not inside a shape):");
+    for (const el of notes) lines.push(`  "${oneLine(String(el.text))}" at (${Math.round(el.x)}, ${Math.round(el.y)})`);
+  }
   return lines.join("\n");
 }
 
@@ -104,42 +136,9 @@ Respond in valid JSON matching this schema:
   "improvements": [string, string, ...]
 }`;
 
-function responseFormat(session: RecordingSession): string {
-  const interview = session.interview;
-  if (!interview) return OLD_FORMAT;
-  return `Then give an overall score (1-5), on the same anchors, reflecting the dimension scores.
-
-This is a practice interview for the ${interview.level} level. The level only sets the bar; the eight dimensions and their 1 to 5 anchors above do not change. The ${interview.level} bar ${LEVEL_BAR[interview.level]}.
-Give a hire call for ${interview.level}: one of "no_hire", "lean_no_hire", "lean_hire", "hire", and your confidence ("low", "medium" or "high"). Base it on the evidence in the transcript, the timeline and the final scene, and say in the summary what decided it.
-Write times as "mm:ss" on the session clock shown in the transcript and timeline. Never invent a link, article or source.
-
-Score each of the eight dimensions exactly once, named exactly as written in the schema below.
-
-Respond in valid JSON matching this schema (and nothing else):
-{
-  "decision": "no_hire" | "lean_no_hire" | "lean_hire" | "hire",
-  "confidence": "low" | "medium" | "high",
-  "summary": string,
-  "dimensions": [
-    { "name": "Requirements & Scope" | "Problem Navigation" | "High-Level Architecture" | "Tradeoffs & Reasoning" | "Deep Dives" | "Scalability" | "Data & API Design" | "Communication", "score": number, "observations": [string, string, ...] }
-  ],
-  "overallScore": number,
-  "takeaways": [
-    { "title": string, "detail": string, "moments": [{ "at": "mm:ss", "label": string }] }
-  ],
-  "doDifferently": [
-    { "title": string, "whatHappened": string, "example": string, "drill": string, "moments": [{ "at": "mm:ss", "label": string }] }
-  ],
-  "keepDoing": [
-    { "title": string, "detail": string, "moments": [{ "at": "mm:ss", "label": string }] }
-  ]
-}
-takeaways are the two or three things that mattered most. In doDifferently, "example" is the exact thing to say or draw next time and "drill" is a short exercise to practice it.`;
-}
-
-function interviewSections(session: RecordingSession): string {
+function interviewSections(session: RecordingSession, withLevel: boolean): string {
   if (!session.interview) return "";
-  const lines = [`\n## Candidate Level\n\n${session.interview.level}\n`];
+  const lines = withLevel ? [`\n## Candidate Level\n\n${session.interview.level}\n`] : [""];
   const turns = session.transcript ?? [];
   const spoken = audioOnlySegments(session.transcription ?? [], turns, session.audioGaps).map((s) => ({ startMs: s.startMs, line: `[${formatClockMs(s.startMs)}] Candidate (recorded audio): ${s.text}` }));
   const chat = turns.map((t) => ({ startMs: t.startMs, line: transcriptToText([t]) }));
@@ -148,10 +147,36 @@ function interviewSections(session: RecordingSession): string {
   return lines.join("\n");
 }
 
+const CHECKLIST_TEXT = RUBRIC_DIMENSIONS.map(
+  (dimension) =>
+    `${dimension}\n${CHECKLIST.filter((c) => c.dimension === dimension)
+      .map((c) => `  ${c.id}: ${c.text}`)
+      .join("\n")}`,
+).join("\n\n");
+
+const CHECKLIST_SYSTEM = `You are a senior system design interviewer checking a practice interview against a checklist.
+
+You are given the interview question, everything said (with session-clock times), the drawing timeline, and the final board as boxes and the arrows between them.
+
+Answer each check below with yes or no. Do not give scores, a rating or a hire call; the app works those out. The level the candidate chose is not shown to you and does not change any check.
+
+${CHECKLIST_TEXT}
+
+Rules:
+- Write the evidence first. "quote" is the candidate's own words (or the board element) that meet the check, copied exactly. "at" is its mm:ss on the session clock. If you cannot quote it, the answer is "met": false with an empty quote.
+- Only the candidate's words and drawing count. An interviewer's question or hint never meets a check. If the candidate reached the point only after the interviewer asked about it or suggested it, set "hinted": true.
+- Judge each check on its own. Do not let one answer decide another.
+- Never invent a quote, time or source. "At no point did the candidate say X" is a "met": false.
+
+Respond with valid JSON and nothing else, one entry for every check id above:
+{
+  "checks": [
+    { "id": string, "quote": string, "at": "mm:ss" | "", "hinted": boolean, "met": boolean }
+  ]
+}`;
+
 export function buildJudgePrompt(session: RecordingSession): ChatMessage[] {
-  const durationMin = Math.floor(session.durationMs / 60000);
-  const durationSec = Math.floor((session.durationMs % 60000) / 1000);
-  const durationStr = `${durationMin}m ${durationSec}s`;
+  if (session.interview) return buildChecklistPrompt(session);
 
   const systemMessage = `You are a senior system design interviewer evaluating a candidate's high-level design (HLD) interview performance.
 
@@ -178,13 +203,23 @@ For each dimension, provide:
 
 Be evidence-based. Quote the candidate's actual actions. When something is missing, note that "at no point did the candidate address X" rather than assuming they thought about it.
 
-${responseFormat(session)}`;
+${OLD_FORMAT}`;
 
+  return [
+    { role: "system", content: systemMessage },
+    { role: "user", content: sessionMessage(session, false) },
+  ];
+}
+
+function sessionMessage(session: RecordingSession, withLevel: boolean): string {
+  const durationMin = Math.floor(session.durationMs / 60000);
+  const durationSec = Math.floor((session.durationMs % 60000) / 1000);
+  const durationStr = `${durationMin}m ${durationSec}s`;
   const question =
     session.question?.trim() ||
     "(full text not recorded; see the question_generated event in the timeline)";
 
-  const userMessage = `## Session: ${session.canvasName || "Untitled"}
+  return `## Session: ${session.canvasName || "Untitled"}
 
 - Duration: ${durationStr}
 - Total events: ${session.eventCount}
@@ -194,19 +229,65 @@ ${responseFormat(session)}`;
 ## Interview Question
 
 ${question}
-${interviewSections(session)}
+${interviewSections(session, withLevel)}
 ## Event Timeline
 
 ${buildEventTimeline(session)}
 
-## Final Scene
+## Final Board
 
-${buildFinalSceneSummary(session)}
+${buildBoardSummary(session)}
 
 Based on the above, provide your evaluation in the required JSON format.`;
 
+}
+
+function buildChecklistPrompt(session: RecordingSession): ChatMessage[] {
   return [
-    { role: "system", content: systemMessage },
-    { role: "user", content: userMessage },
+    { role: "system", content: CHECKLIST_SYSTEM },
+    { role: "user", content: sessionMessage(session, false) },
+  ];
+}
+
+/**
+ * The last call writes the feedback around results the app already settled. It sees the voted checks and the hire call
+ * and may not change them.
+ */
+export function buildWriteupPrompt(session: RecordingSession, scored: Scored): ChatMessage[] {
+  const level = session.interview?.level ?? "Mid-level";
+  const results = scored.dimensions
+    .map((d) => `${d.name}: ${d.score}/5\n${d.observations.map((o) => `  - ${o}`).join("\n")}`)
+    .join("\n\n");
+  const system = `You are a senior system design interviewer writing feedback for a candidate after a practice interview.
+
+The scoring is already done by a fixed checklist; you do not score. You are given each area's result and the evidence behind it, the hire call for the ${level} level (${level} ${LEVEL_BAR[level]}), and the session. Explain the result; never change, soften or contradict a score or the hire call.
+
+Write times as "mm:ss" on the session clock. Never invent a link, article, quote or source. Use only evidence in the results, transcript, timeline and board.
+
+Respond in valid JSON matching this schema (and nothing else):
+{
+  "summary": string,
+  "takeaways": [
+    { "title": string, "detail": string, "moments": [{ "at": "mm:ss", "label": string }] }
+  ],
+  "doDifferently": [
+    { "title": string, "whatHappened": string, "example": string, "drill": string, "moments": [{ "at": "mm:ss", "label": string }] }
+  ],
+  "keepDoing": [
+    { "title": string, "detail": string, "moments": [{ "at": "mm:ss", "label": string }] }
+  ]
+}
+summary says in a few sentences what decided the hire call. takeaways are the two or three things that mattered most. In doDifferently, "example" is the exact thing to say or draw next time and "drill" is a short exercise to practice it. Base doDifferently on checks that were not seen and keepDoing on checks that were.`;
+  const user = `${sessionMessage(session, true)}
+## Checklist Result
+
+Hire call for ${level}: ${scored.decision} (${scored.confidence} confidence). Overall ${scored.overallScore}/5.
+
+${results}
+
+Write the feedback in the required JSON format.`;
+  return [
+    { role: "system", content: system },
+    { role: "user", content: user },
   ];
 }
