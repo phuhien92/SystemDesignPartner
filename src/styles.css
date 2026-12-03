@@ -2290,8 +2290,8 @@ button {
   width: 44px;
   height: 44px;
   border-radius: var(--radius);
-  background: var(--ink);
-  color: var(--ink-foreground);
+  background: none;
+  padding: 0;
   box-shadow: none;
   cursor: pointer;
   z-index: 10;
@@ -2302,8 +2302,6 @@ button {
 }
 
 .chatbot-fab:hover {
-  background: var(--ink);
-  color: var(--ink-foreground);
   filter: brightness(1.08);
 }
 
@@ -2323,8 +2321,8 @@ button {
   min-width: 20px;
   height: 20px;
   border-radius: 999px;
-  background: #fa5252;
-  color: white;
+  background: var(--ink);
+  color: var(--ink-foreground);
   font-size: 10px;
   font-weight: 700;
   display: grid;
@@ -2591,7 +2589,7 @@ button {
   padding: 32px 24px;
 }
 
-.chatbot-empty-state svg {
+.chatbot-empty-state svg:not(.glass-face) {
   opacity: 0.3;
 }
 
@@ -2955,7 +2953,7 @@ button {
   border-radius: 50%;
   padding: 0;
   cursor: pointer;
-  background: #1b3a36;
+  background: none;
   transition: opacity 150ms ease;
 }
 
@@ -2972,6 +2970,12 @@ button {
   opacity: 0.55;
 }
 
+/* The glass face sits inside the orb's border; the eyes draw on top of it. */
+.speak-orb .glass-face {
+  position: absolute;
+  inset: 0;
+}
+
 /* Fills the whole 64px orb, border included, so the 64-unit viewBox maps one unit to one pixel. */
 .speak-orb-eyes {
   position: absolute;
@@ -2983,7 +2987,7 @@ button {
 
 .speak-orb-eyes path {
   fill: none;
-  stroke: #d5e4df;
+  stroke: #f4f8f7;
   stroke-linecap: round;
 }
 
