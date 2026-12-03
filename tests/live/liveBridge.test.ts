@@ -127,3 +127,26 @@ test("Gemini token failures give plain messages that never contain the key", asy
   assert.ok(!JSON.stringify(rejected).includes("AIza-secret"));
   assert.equal((await setup({ body: "{}" }).bridge.geminiToken()).ok, false);
 });
+
+// Intent source: SYST-60 part 5 — Gemini Speak retries only token failures another attempt can clear.
+test("Gemini token failures are marked retryable only for a busy or unreachable Google", async () => {
+  for (const status of [429, 500, 503]) {
+    const result = await setup({ status }).bridge.geminiToken();
+    assert.equal(result.ok === false && result.retryable, true);
+  }
+  for (const status of [400, 403, 404]) {
+    const result = await setup({ status }).bridge.geminiToken();
+    assert.equal(result.ok === false && result.retryable, undefined);
+  }
+  const unreachable = createLiveBridge({
+    safe: { isEncryptionAvailable: () => true, getSelectedStorageBackend: () => "keychain", encryptString: (s: string) => Buffer.from(s), decryptString: (b: Buffer) => b.toString() },
+    file: { read: async () => null, write: async () => undefined, remove: async () => undefined },
+    geminiKey: async () => "AIza-secret",
+    now: () => 0,
+    fetch: (async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch,
+  });
+  const result = await unreachable.geminiToken();
+  assert.equal(result.ok === false && result.retryable, true);
+});

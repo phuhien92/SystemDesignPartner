@@ -39,7 +39,8 @@ export type LiveBridge = {
   clearKey(): Promise<void>;
   signal(request: { offerSdp: string; model: string }): Promise<BridgeResult<{ sdp: string }>>;
   // A short-lived token for one Gemini Live connection, minted from the Gemini key the app already holds.
-  geminiToken(): Promise<BridgeResult<{ token: string }>>;
+  // retryable marks a failure another attempt can clear: no connection, or Google busy or down.
+  geminiToken(): Promise<BridgeResult<{ token: string }> | { ok: false; error: string; retryable: true }>;
 };
 
 function realtimeCallBody(offerSdp: string, model: string): { contentType: string; body: string } {
@@ -155,12 +156,15 @@ export function createLiveBridge(deps: { safe: SafeStorageLike; file: KeyFile; f
           }),
         });
       } catch {
-        return { ok: false, error: "Could not reach Google. Check your connection." };
+        return { ok: false, error: "Could not reach Google. Check your connection.", retryable: true };
       }
       if (response.status === 400 || response.status === 401 || response.status === 403) {
         return { ok: false, error: "Google rejected the Gemini API key." };
       }
-      if (!response.ok) return { ok: false, error: `Google could not start the session (status ${response.status}).` };
+      if (!response.ok) {
+        const error = `Google could not start the session (status ${response.status}).`;
+        return response.status === 429 || response.status >= 500 ? { ok: false, error, retryable: true } : { ok: false, error };
+      }
       try {
         const token = (JSON.parse(await response.text()) as { name?: unknown }).name;
         if (typeof token === "string" && token) return { ok: true, token };

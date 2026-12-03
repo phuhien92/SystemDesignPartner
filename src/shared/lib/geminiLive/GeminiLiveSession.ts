@@ -29,6 +29,14 @@ export type GeminiLiveOptions = {
 };
 
 const MAX_RECONNECTS = 3;
+// A start that has not produced a live session by then is given up, whatever step is stuck.
+const START_LIMIT_MS = 15_000;
+// One token request that never answers must not hold the session; the main process sets no limit of its own.
+const TOKEN_ATTEMPT_LIMIT_MS = 6_000;
+const TOKEN_BACKOFF_MS = [500, 1_500];
+// After a turn is sent the service answers with captions or audio. This long with nothing at all means
+// the link is dead even though the socket still looks open.
+const SILENT_LINK_MS = 20_000;
 
 // Posts the microphone in 80 ms blocks; the audio context itself runs at the rate the service wants.
 const CAPTURE_WORKLET = `
@@ -73,6 +81,8 @@ export class GeminiLiveSession {
   private reconnects = 0;
   private turnEndedAt: number | null = null;
   private interviewerSpeaking = false;
+  private startTimer: ReturnType<typeof setTimeout> | null = null;
+  private silenceTimer: ReturnType<typeof setTimeout> | null = null;
   private resolveReady: (() => void) | null = null;
   private rejectReady: ((error: Error) => void) | null = null;
   private readonly options: GeminiLiveOptions;
@@ -92,6 +102,10 @@ export class GeminiLiveSession {
     return new Promise<void>((resolve, reject) => {
       this.resolveReady = resolve;
       this.rejectReady = reject;
+      this.startTimer = setTimeout(
+        () => this.fail("Could not start the live connection in time. Check your connection and try again."),
+        START_LIMIT_MS,
+      );
       void this.connect();
     });
   }
@@ -127,7 +141,10 @@ export class GeminiLiveSession {
       this.pushReleaseTimer = null;
       if (heldMs >= MIN_PUSH_TO_TALK_MS) {
         this.turnEndedAt = performance.now();
-        if (this.send(AUDIO_STREAM_END)) this.callbacks.onTurnSubmitted();
+        if (this.send(AUDIO_STREAM_END)) {
+          this.watchForSilence();
+          this.callbacks.onTurnSubmitted();
+        }
       }
     }, PUSH_TO_TALK_TAIL_MS);
   }
@@ -146,7 +163,10 @@ export class GeminiLiveSession {
       this.staleUntilInterrupt || (this.turnOpen && (this.interviewerSpeaking || this.state.assistantItem !== null));
     // The service interrupts its own reply on a client turn; flush what is already queued here.
     this.apply(cutOffReply(this.state));
-    if (this.send(userTurnMessage(text))) this.callbacks.onTurnSubmitted();
+    if (this.send(userTurnMessage(text))) {
+      this.watchForSilence();
+      this.callbacks.onTurnSubmitted();
+    }
     this.callbacks.onCaption({ kind: "caption", role: "user", itemId: `typed-${Date.now()}`, text, final: true });
   }
 
@@ -212,7 +232,7 @@ export class GeminiLiveSession {
   }
 
   private async openSocket(): Promise<void> {
-    const minted = await window.liveAPI.geminiToken();
+    const minted = await this.mintToken();
     if (this.closed) return;
     if (!minted.ok) {
       this.fail(minted.error);
@@ -226,6 +246,46 @@ export class GeminiLiveSession {
     socket.onmessage = (event) => void this.onMessage(event.data);
     socket.onclose = () => this.onSocketClosed(socket);
     socket.onerror = () => undefined; // onclose follows and carries the handling
+  }
+
+  // A failed request that another attempt can clear is retried after a short wait, so one blip does not end a
+  // session. Answers that will not change, such as a rejected key, end it at once.
+  private async mintToken(): Promise<Awaited<ReturnType<typeof window.liveAPI.geminiToken>>> {
+    for (let attempt = 0; ; attempt += 1) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const answer = await Promise.race([
+        window.liveAPI.geminiToken().catch(() => ({ ok: false as const, error: "Could not reach Google. Check your connection.", retryable: true as const })),
+        new Promise<{ ok: false; error: string; retryable: true }>((resolve) => {
+          timer = setTimeout(
+            () => resolve({ ok: false, error: "Google did not answer. Check your connection.", retryable: true }),
+            TOKEN_ATTEMPT_LIMIT_MS,
+          );
+        }),
+      ]);
+      clearTimeout(timer);
+      if (answer.ok || !answer.retryable || attempt >= TOKEN_BACKOFF_MS.length || this.closed) return answer;
+      await new Promise((resolve) => setTimeout(resolve, TOKEN_BACKOFF_MS[attempt]));
+      if (this.closed) return answer;
+    }
+  }
+
+  private clearStartTimer(): void {
+    if (this.startTimer) clearTimeout(this.startTimer);
+    this.startTimer = null;
+  }
+
+  private watchForSilence(): void {
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+    const socket = this.socket;
+    this.silenceTimer = setTimeout(() => {
+      this.silenceTimer = null;
+      if (this.closed || !socket || this.socket !== socket) return;
+      // Handled like a drop: reconnect from the saved handle if there is one, otherwise end.
+      socket.onclose = null;
+      socket.onmessage = null;
+      socket.close();
+      this.onSocketClosed(socket);
+    }, SILENT_LINK_MS);
   }
 
   private onSocketClosed(socket: WebSocket): void {
@@ -244,6 +304,8 @@ export class GeminiLiveSession {
   private async onMessage(data: unknown): Promise<void> {
     const text = typeof data === "string" ? data : data instanceof Blob ? await data.text() : "";
     if (this.closed) return;
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+    this.silenceTimer = null;
     for (const event of parseServerMessage(text)) {
       if (event.type === "setup_complete" && this.reconnects > 0) {
         this.reconnects = 0;
@@ -273,6 +335,8 @@ export class GeminiLiveSession {
       case "sendOpening":
         this.turnEndedAt = performance.now();
         this.send(userTurnMessage(this.options.openingInstruction));
+        this.watchForSilence();
+        this.clearStartTimer();
         this.resolveReady?.();
         this.resolveReady = null;
         this.rejectReady = null;
@@ -287,7 +351,10 @@ export class GeminiLiveSession {
         this.callbacks.onCandidateSpeaking(effect.speaking);
         if (!effect.speaking) {
           this.turnEndedAt = performance.now();
-          if (this.mode === "auto") this.callbacks.onTurnSubmitted();
+          if (this.mode === "auto") {
+            this.watchForSilence();
+            this.callbacks.onTurnSubmitted();
+          }
         }
         break;
       case "markInterrupted":
@@ -356,6 +423,9 @@ export class GeminiLiveSession {
   private finish(error?: string): void {
     if (this.closed) return;
     this.closed = true;
+    this.clearStartTimer();
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+    this.silenceTimer = null;
     this.cancelPushRelease();
     this.flushAudio();
     this.stream?.getTracks().forEach((track) => track.stop());
