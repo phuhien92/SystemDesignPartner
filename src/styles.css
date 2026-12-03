@@ -31,6 +31,7 @@
   --ring: 161 8% 86%;
   --ink: #d5e4df;
   --ink-foreground: #1b3a36;
+  --enabled: #88ddcc;
   --radius: 6px;
 }
 
@@ -58,6 +59,7 @@
   --ring: 172 37% 17%;
   --ink: #1b3a36;
   --ink-foreground: #fff;
+  --enabled: #3e8c7c;
 }
 
 /* Keen's stylesheet is themed in ink: every semantic role reads the app palette above, so Keen's blue, gray and
@@ -2135,8 +2137,7 @@ button {
 }
 
 .settings-toggle--on .settings-toggle-dot {
-  background: hsl(var(--ring));
-  box-shadow: 0 0 6px hsl(var(--ring) / 0.5);
+  background: var(--enabled);
 }
 
 .audio-player {
