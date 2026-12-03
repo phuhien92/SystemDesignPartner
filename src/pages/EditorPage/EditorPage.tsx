@@ -1,5 +1,5 @@
 import { CaptureUpdateAction, Excalidraw, hashElementsVersion } from "@excalidraw/excalidraw";
-import logoUrl from "../../../docs/logo.svg";
+import logoUrl from "../../../docs/logo-small.svg";
 import { PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import {
   CaptureStrip,
