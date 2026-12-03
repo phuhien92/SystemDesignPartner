@@ -84,7 +84,7 @@ npm test             # node --test for pure modules (the app-icon tests start El
 - The `window.*API` objects are typed in `src/vite-env.d.ts`
 - Canvas theme is normalized via `normalizeCanvasTheme()` — only "dark" or "light"
 - The Excalidraw component is keyed by `activeCanvasId` to force remount on canvas switch
-- Recording sessions include a `schemaVersion` field (currently "1.3")
+- Recording sessions include a `schemaVersion` field (currently "1.4")
 - The judge prompt is in `src/judge/buildJudgePrompt.ts` — it constructs a system+user message pair with the full event timeline and final scene summary
 - The chatbot prompt is in `src/chatbot/buildChatbotPrompt.ts` — it instructs the AI to never reveal solutions
 

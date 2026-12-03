@@ -60,6 +60,29 @@
   --ink-foreground: #fff;
 }
 
+/* Keen's stylesheet is themed in ink: every semantic role reads the app palette above, so Keen's blue, gray and
+   Inter defaults never show. The app theme flips those variables; data-keen-mode follows it for Keen's own rules. */
+:root,
+:root[data-keen-mode="light"],
+:root[data-keen-mode="dark"] {
+  --keen-color-semantic-action: var(--ink);
+  --keen-color-semantic-text-on-action: var(--ink-foreground);
+  --keen-color-semantic-border: hsl(var(--border));
+  --keen-color-semantic-border-strong: hsl(var(--muted-foreground));
+  --keen-color-semantic-danger: hsl(var(--destructive-foreground));
+  --keen-color-semantic-danger-surface: hsl(var(--destructive));
+  --keen-color-semantic-focus: hsl(var(--ring));
+  --keen-color-semantic-surface: hsl(var(--background));
+  --keen-color-semantic-surface-raised: hsl(var(--card));
+  --keen-color-semantic-text-primary: hsl(var(--foreground));
+  --keen-color-semantic-text-subtle: hsl(var(--muted-foreground));
+  --keen-color-semantic-warning: hsl(var(--foreground));
+  --keen-color-semantic-warning-surface: hsl(var(--muted));
+  --keen-font-semantic-family-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --keen-radius-semantic-control: 6px;
+  --keen-radius-semantic-container: 6px;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -3069,4 +3092,489 @@ button {
   font-size: 11px;
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* Practice dashboard, interview bar and feedback page. Rules: .unslop-anything/design-system.md. */
+.app-shell {
+  position: relative;
+}
+
+.app-shell.has-interview-bar {
+  grid-template-rows: 52px auto minmax(0, 1fr);
+}
+
+.practice-layer {
+  /* The one place these screens read a palette: Keen's semantic roles, themed in ink above. */
+  --practice-surface: var(--keen-color-semantic-surface-raised);
+  --practice-surface-subtle: hsl(var(--muted));
+  --practice-border: var(--keen-color-semantic-border);
+  --practice-text: var(--keen-color-semantic-text-primary);
+  --practice-text-muted: var(--keen-color-semantic-text-subtle);
+  --practice-accent: var(--keen-color-semantic-action);
+  --practice-on-accent: var(--keen-color-semantic-text-on-action);
+  --practice-danger: var(--keen-color-semantic-danger);
+
+  position: absolute;
+  inset: 52px 0 0;
+  z-index: 30;
+  overflow: auto;
+  background: var(--keen-color-semantic-surface);
+  color: var(--practice-text);
+}
+
+.app-shell.has-interview-bar .practice-layer {
+  top: 97px;
+}
+
+.capture-strip {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--practice-border);
+  background: var(--practice-surface);
+  font-size: 12px;
+}
+
+.practice-page {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 24px 24px 48px;
+}
+
+.practice-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.practice-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.practice-meta {
+  margin: 4px 0 0;
+  color: var(--practice-text-muted);
+  font-size: 11px;
+}
+
+.practice-muted {
+  color: var(--practice-text-muted);
+  font-size: 11px;
+}
+
+.practice-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.practice-section {
+  margin-bottom: 24px;
+}
+
+.practice-section-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hire-counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hire-count {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.hire-count-value {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hire-count-bar {
+  display: block;
+  height: 4px;
+  background: var(--practice-surface-subtle);
+  border-radius: 2px;
+}
+
+.hire-count-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--practice-accent);
+  border-radius: 2px;
+}
+
+.hire-count-label {
+  color: var(--practice-text-muted);
+  font-size: 11px;
+}
+
+.practice-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--practice-border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.practice-state--error {
+  border-color: var(--practice-danger);
+}
+
+.practice-empty {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 16px 0;
+  font-size: 12px;
+}
+
+.practice-empty p {
+  margin: 0;
+  max-width: 56ch;
+}
+
+.practice-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.practice-table th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--practice-border);
+  color: var(--practice-text-muted);
+  font-size: 11px;
+  font-weight: 400;
+  text-align: left;
+}
+
+.practice-table td {
+  height: 44px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--practice-border);
+  vertical-align: middle;
+}
+
+.practice-table tbody tr {
+  transition: background-color 150ms;
+}
+
+.practice-table tbody tr:hover {
+  background: var(--practice-surface-subtle);
+}
+
+.practice-row-title {
+  display: block;
+  font-weight: 600;
+}
+
+.practice-row-date {
+  display: block;
+  color: var(--practice-text-muted);
+  font-size: 11px;
+}
+
+.practice-row-action {
+  text-align: right;
+}
+
+.interview-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 45px;
+  padding: 0 12px;
+  border-bottom: 1px solid hsl(var(--border) / 0.6);
+  background: hsl(var(--card));
+  font-size: 12px;
+}
+
+.interview-bar-info {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.interview-bar-title {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.interview-bar-meta {
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.interview-bar-timer {
+  color: #fa5252;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.practice-dialog-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.practice-fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0 12px;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+}
+
+.practice-fieldset legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.practice-radio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.feedback-back {
+  margin: 0 0 8px -8px;
+}
+
+.feedback-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px;
+  gap: 24px;
+  align-items: start;
+}
+
+.feedback-hire {
+  margin-bottom: 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--practice-border);
+}
+
+.feedback-hire-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.hire-scale {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+  color: var(--practice-text-muted);
+  font-size: 11px;
+}
+
+.hire-scale-step {
+  display: block;
+  height: 4px;
+  margin-bottom: 4px;
+  background: var(--practice-surface-subtle);
+  border-radius: 2px;
+}
+
+.hire-scale .is-passed .hire-scale-step,
+.hire-scale .is-current .hire-scale-step {
+  background: var(--practice-accent);
+}
+
+.hire-scale .is-current {
+  color: var(--practice-text);
+  font-weight: 600;
+}
+
+.feedback-summary {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.feedback-section {
+  margin-bottom: 24px;
+}
+
+.feedback-list {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.feedback-list h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.feedback-list p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.feedback-example {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--practice-accent);
+  background: var(--practice-surface-subtle);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.feedback-example-label {
+  display: block;
+  color: var(--practice-text-muted);
+  font-size: 11px;
+}
+
+.time-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.time-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--practice-border);
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.time-chip-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.time-chip-label {
+  color: var(--practice-text-muted);
+}
+
+.score-list {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.score-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px 48px;
+  align-items: center;
+  gap: 12px;
+}
+
+.score-bar {
+  display: block;
+  height: 4px;
+  background: var(--practice-surface-subtle);
+  border-radius: 2px;
+}
+
+.score-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--practice-accent);
+  border-radius: 2px;
+}
+
+.score-value {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.score-list details {
+  margin-top: 4px;
+  color: var(--practice-text-muted);
+  font-size: 12px;
+}
+
+.score-list summary:focus-visible,
+.feedback-outline a:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.feedback-outline {
+  position: sticky;
+  top: 24px;
+  font-size: 12px;
+}
+
+.feedback-outline-title {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--practice-text-muted);
+  font-size: 11px;
+}
+
+.feedback-outline ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feedback-outline a {
+  color: var(--practice-text);
+  text-decoration: none;
+  transition: color 150ms;
+}
+
+.feedback-outline a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 760px) {
+  .feedback-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .feedback-outline {
+    display: none;
+  }
 }

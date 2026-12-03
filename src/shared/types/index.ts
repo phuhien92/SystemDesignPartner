@@ -4,6 +4,8 @@ export type ChatbotMessage = {
   timestamp: string;
   elapsedMs: number;
   source: "text" | "voice";
+  /** Dictated turns: session-clock time when the candidate began speaking; elapsedMs is when it was sent. */
+  spokenFromMs?: number;
 };
 
 export type TranscriptionSegment = {

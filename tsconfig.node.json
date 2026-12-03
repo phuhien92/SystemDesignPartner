@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "types": ["node", "electron"]
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "electron", "tests/chatgpt-plan/fakeOpenAi.ts", "tests/chatgpt-plan/harness.ts", "tests/chatgpt-plan/signIn.test.ts", "tests/chatgpt-plan/inference.test.ts", "src/entities/settings/model/types.ts", "src/entities/canvas/model/types.ts", "src/entities/recording/model/types.ts", "src/entities/chatgpt-plan/model/types.ts", "src/shared/types/**/*"]
+  "include": ["vite.config.ts", "vitest.config.ts", "electron", "tests/chatgpt-plan/fakeOpenAi.ts", "tests/chatgpt-plan/harness.ts", "tests/chatgpt-plan/signIn.test.ts", "tests/chatgpt-plan/inference.test.ts", "src/entities/settings/model/types.ts", "src/entities/canvas/model/types.ts", "src/entities/recording/model/types.ts", "src/entities/chatgpt-plan/model/types.ts", "src/entities/interview/model/types.ts", "src/features/interviews/model/feedback.ts", "src/shared/types/**/*"]
 }

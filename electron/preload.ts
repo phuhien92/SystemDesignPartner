@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld("recordingAPI", {
     ipcRenderer.invoke("recording:load", canvasId, sessionId),
   save: (canvasId: string, session: RecordingSession) =>
     ipcRenderer.invoke("recording:save", canvasId, session),
+  saveExisting: (canvasId: string, session: RecordingSession) =>
+    ipcRenderer.invoke("recording:save-existing", canvasId, session),
   delete: (canvasId: string, sessionId: string) =>
     ipcRenderer.invoke("recording:delete", canvasId, sessionId),
   saveAudio: (canvasId: string, sessionId: string, buffer: ArrayBuffer) =>
@@ -31,6 +33,10 @@ contextBridge.exposeInMainWorld("recordingAPI", {
     ipcRenderer.invoke("recording:save-judge", canvasId, sessionId, report),
   loadJudge: (canvasId: string, sessionId: string) =>
     ipcRenderer.invoke("recording:load-judge", canvasId, sessionId),
+});
+
+contextBridge.exposeInMainWorld("interviewAPI", {
+  list: () => ipcRenderer.invoke("interview:list"),
 });
 
 contextBridge.exposeInMainWorld("settingsAPI", {

@@ -1,5 +1,7 @@
 import type { ChatMessage } from "../../../shared/lib/ai/chatCompletion";
 import type { RecordingSession } from "../../../entities/recording";
+import type { InterviewLevel } from "../../../entities/interview/model/types";
+import { audioOnlySegments, formatClock as formatClockMs, transcriptToText } from "../../interviews/model/transcript";
 
 function formatElapsed(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
@@ -8,8 +10,12 @@ function formatElapsed(ms: number): string {
   return `${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
 }
 
+const CONVERSATION_ACTIONS: readonly string[] = ["speech", "candidate_question", "interviewer_response"];
+
 function buildEventTimeline(session: RecordingSession): string {
-  const events = session.events;
+  const events = session.interview
+    ? session.events.filter((e) => !CONVERSATION_ACTIONS.includes(e.action))
+    : session.events;
   const maxEvents = 200;
   const keep = 50;
 
@@ -75,6 +81,73 @@ function buildFinalSceneSummary(session: RecordingSession): string {
   return lines.join("\n");
 }
 
+const LEVEL_BAR: Record<InterviewLevel, string> = {
+  Junior: "expects a sound basic design with clear components and data flow; depth, estimates and tradeoffs are a bonus",
+  "Mid-level": "expects requirements and rough numbers, a coherent end-to-end design, and at least one tradeoff argued with a reason",
+  Senior: "expects the candidate to drive the interview: scope and numbers first, the crux found early, two or three deep dives with compared options, and failure modes",
+  Staff: "expects everything at Senior plus judgment across the whole system: what to leave out, how it evolves, operational and organizational cost, and ambiguity resolved without prompting",
+};
+
+const OLD_FORMAT = `Then give:
+- Overall score (1-5), on the same anchors, reflecting the dimension scores
+- Strengths — list all notable strengths with specific evidence
+- Improvements — list all areas for improvement with concrete examples of what to say/do instead
+Be constructive. Write each improvement as one string in this form: "Dimension, mm:ss: what happened. Next time: the exact thing to say or draw."
+
+Respond in valid JSON matching this schema:
+{
+  "dimensions": [
+    { "name": string, "score": number, "observations": [string, string, ...] }
+  ],
+  "overallScore": number,
+  "strengths": [string, string, ...],
+  "improvements": [string, string, ...]
+}`;
+
+function responseFormat(session: RecordingSession): string {
+  const interview = session.interview;
+  if (!interview) return OLD_FORMAT;
+  return `Then give an overall score (1-5), on the same anchors, reflecting the dimension scores.
+
+This is a practice interview for the ${interview.level} level. The level only sets the bar; the eight dimensions and their 1 to 5 anchors above do not change. The ${interview.level} bar ${LEVEL_BAR[interview.level]}.
+Give a hire call for ${interview.level}: one of "no_hire", "lean_no_hire", "lean_hire", "hire", and your confidence ("low", "medium" or "high"). Base it on the evidence in the transcript, the timeline and the final scene, and say in the summary what decided it.
+Write times as "mm:ss" on the session clock shown in the transcript and timeline. Never invent a link, article or source.
+
+Score each of the eight dimensions exactly once, named exactly as written in the schema below.
+
+Respond in valid JSON matching this schema (and nothing else):
+{
+  "decision": "no_hire" | "lean_no_hire" | "lean_hire" | "hire",
+  "confidence": "low" | "medium" | "high",
+  "summary": string,
+  "dimensions": [
+    { "name": "Requirements & Scope" | "Problem Navigation" | "High-Level Architecture" | "Tradeoffs & Reasoning" | "Deep Dives" | "Scalability" | "Data & API Design" | "Communication", "score": number, "observations": [string, string, ...] }
+  ],
+  "overallScore": number,
+  "takeaways": [
+    { "title": string, "detail": string, "moments": [{ "at": "mm:ss", "label": string }] }
+  ],
+  "doDifferently": [
+    { "title": string, "whatHappened": string, "example": string, "drill": string, "moments": [{ "at": "mm:ss", "label": string }] }
+  ],
+  "keepDoing": [
+    { "title": string, "detail": string, "moments": [{ "at": "mm:ss", "label": string }] }
+  ]
+}
+takeaways are the two or three things that mattered most. In doDifferently, "example" is the exact thing to say or draw next time and "drill" is a short exercise to practice it.`;
+}
+
+function interviewSections(session: RecordingSession): string {
+  if (!session.interview) return "";
+  const lines = [`\n## Candidate Level\n\n${session.interview.level}\n`];
+  const turns = session.transcript ?? [];
+  const spoken = audioOnlySegments(session.transcription ?? [], turns, session.audioGaps).map((s) => ({ startMs: s.startMs, line: `[${formatClockMs(s.startMs)}] Candidate (recorded audio): ${s.text}` }));
+  const chat = turns.map((t) => ({ startMs: t.startMs, line: transcriptToText([t]) }));
+  const all = [...chat, ...spoken].sort((a, b) => a.startMs - b.startMs).map((l) => l.line);
+  lines.push(`## Transcript\n\nEverything said, with session-clock times (pauses removed):\n\n${all.length > 0 ? all.join("\n") : "(nothing was said)"}\n`);
+  return lines.join("\n");
+}
+
 export function buildJudgePrompt(session: RecordingSession): ChatMessage[] {
   const durationMin = Math.floor(session.durationMs / 60000);
   const durationSec = Math.floor((session.durationMs % 60000) / 1000);
@@ -105,21 +178,7 @@ For each dimension, provide:
 
 Be evidence-based. Quote the candidate's actual actions. When something is missing, note that "at no point did the candidate address X" rather than assuming they thought about it.
 
-Then give:
-- Overall score (1-5), on the same anchors, reflecting the dimension scores
-- Strengths — list all notable strengths with specific evidence
-- Improvements — list all areas for improvement with concrete examples of what to say/do instead
-Be constructive. Write each improvement as one string in this form: "Dimension, mm:ss: what happened. Next time: the exact thing to say or draw."
-
-Respond in valid JSON matching this schema:
-{
-  "dimensions": [
-    { "name": string, "score": number, "observations": [string, string, ...] }
-  ],
-  "overallScore": number,
-  "strengths": [string, string, ...],
-  "improvements": [string, string, ...]
-}`;
+${responseFormat(session)}`;
 
   const question =
     session.question?.trim() ||
@@ -135,7 +194,7 @@ Respond in valid JSON matching this schema:
 ## Interview Question
 
 ${question}
-
+${interviewSections(session)}
 ## Event Timeline
 
 ${buildEventTimeline(session)}
