@@ -406,6 +406,7 @@ export function EditorPage() {
       <div className={`app-shell${interviewActive ? " has-interview-bar" : ""}`}>
         <header className="top-bar">
           <div className="brand">
+            {!editorHidden && (
             <Button
               type="button"
               className="collapse-button"
@@ -420,6 +421,7 @@ export function EditorPage() {
                 <PanelLeftClose aria-hidden="true" size={16} />
               )}
             </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -429,15 +431,17 @@ export function EditorPage() {
             >
               <Settings aria-hidden="true" size={16} />
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => interview.setScreen("dashboard")}>
-              Practice
-            </Button>
+            {interview.screen !== "dashboard" && (
+              <Button type="button" variant="outline" size="sm" onClick={() => interview.setScreen("dashboard")}>
+                Practice
+              </Button>
+            )}
             <img className="brand-mark" src={logoUrl} alt="" width={24} height={24} />
             <div>
               <div className="title-line">
                 <h1>SystemDesignPartner</h1>
               </div>
-              <p>{canvas.activeCanvas?.name ?? "No canvas selected"}</p>
+              {!editorHidden && <p>{canvas.activeCanvas?.name ?? "No canvas selected"}</p>}
             </div>
           </div>
         <Toolbar
@@ -445,7 +449,9 @@ export function EditorPage() {
           isPaused={recording.isPaused}
           durationMs={recording.durationMs}
           theme={canvas.activeTheme}
-          hasRecording={Boolean(recording.lastSession)}
+          hasRecording={Boolean(recording.lastSession) && recording.lastSession?.kind !== "interview"}
+          showBoardControls={!editorHidden}
+          showRecordingControls={!interviewActive}
           onThemeChange={handleThemeChange}
           startDisabledReason={
             practiceClosing
@@ -483,7 +489,8 @@ export function EditorPage() {
           isPaused={recording.isPaused}
           ending={interview.ending}
           onEnd={() => void interview.endInterview()}
-          onShowPractices={() => interview.setScreen("dashboard")}
+          onPause={recording.pauseRecording}
+          onResume={recording.resumeRecording}
         />
       ) : null}
 
