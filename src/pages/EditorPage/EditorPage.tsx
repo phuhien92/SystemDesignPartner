@@ -1,4 +1,4 @@
-import { Excalidraw, hashElementsVersion } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, Excalidraw, hashElementsVersion } from "@excalidraw/excalidraw";
 import logoUrl from "../../../docs/logo.svg";
 import { PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import {
@@ -134,11 +134,20 @@ export function EditorPage() {
     const api = excalidrawApiRef.current;
     if (!api || apiCanvasIdRef.current !== canvasId) throw new Error("The board did not open.");
     const draft = createTextElement({ text, x: 100, y: 60, fontSize: 28, theme: canvas.activeTheme });
-    api.updateScene({ elements: [...api.getSceneElements(), draft] });
+    api.updateScene({ elements: [...api.getSceneElements(), draft], captureUpdate: CaptureUpdateAction.NEVER });
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     await document.fonts.ready;
     const measured = createTextElement({ text, x: 100, y: 60, fontSize: 28, theme: canvas.activeTheme });
-    api.updateScene({ elements: [...api.getSceneElements().filter((el) => el.id !== draft.id), measured] });
+    api.updateScene({
+      elements: [...api.getSceneElements().filter((el) => el.id !== draft.id), measured],
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+    // NEVER keeps the question out of Undo; recording must also start from a scene that already holds it, or the
+    // swap would be saved as the candidate's first drawing events.
+    for (let i = 0; i < 100 && !canvas.sceneRef.current.elements.some((el) => el.id === measured.id); i++) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    if (!canvas.sceneRef.current.elements.some((el) => el.id === measured.id)) throw new Error("The board did not show the question.");
   }
 
   const interview = useInterviewProcess({
