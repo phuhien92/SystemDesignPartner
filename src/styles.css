@@ -607,13 +607,18 @@ button {
   border-radius: calc(var(--radius) - 4px);
 }
 
+/* Dimmed so the selected ink icon stands out without a fill; 0.75 keeps the
+   icon above 3:1 contrast on the light card. */
 .theme-toggle-button.ui-button--ghost {
-  color: hsl(var(--muted-foreground));
+  color: hsl(var(--muted-foreground) / 0.75);
 }
 
-.theme-toggle-button.ui-button--default {
-  background: hsl(var(--accent));
-  color: hsl(var(--accent-foreground));
+/* The selected theme shows by its ink icon alone; :hover is listed so the
+   shared default-button hover does not bring back a fill. */
+.theme-toggle-button.ui-button--default,
+.theme-toggle-button.ui-button--default:hover {
+  background: transparent;
+  color: var(--ink);
 }
 
 .theme-toggle-button.ui-button--ghost:hover {
