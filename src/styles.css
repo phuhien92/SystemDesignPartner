@@ -3223,12 +3223,13 @@ button {
   white-space: nowrap;
 }
 
-/* Baseline-aligned so the word sits on the title's baseline; the spinner, which has no baseline, is centred instead. */
+/* Baseline-aligned so the word sits on the title's baseline; the spinner, which has no baseline, is centred instead.
+   Full text colour, not muted: from the corner of the window, this word is the only news of the tutor. */
 .tutor-bar-status {
   display: inline-flex;
   align-items: baseline;
   gap: 4px;
-  color: var(--practice-text-muted);
+  color: var(--practice-text);
   font-size: 12px;
   white-space: nowrap;
 }
