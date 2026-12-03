@@ -58,4 +58,18 @@ describe("joining recordings", () => {
     const session = await recorder.stop({ elements: [], appState: { theme: "light", viewBackgroundColor: "#ffffff" } }, { transcript: [] });
     expect(webmDurationMs(new Uint8Array(await session!.audioBlob!.arrayBuffer()))).toBe(3880);
   });
+
+  it("joins earlier audio that already holds two recordings when nothing new follows", async () => {
+    const recorder = new Recorder();
+    const meta = { questionTitle: "t", question: "q", level: "Senior" as const, mode: "typed" as const };
+    const draft = {
+      draftVersion: 1, savedAt: "2026-12-02T18:00:00.000Z", sessionId: "s-2", canvasId: "c-1", canvasName: "t", interview: meta,
+      startedAt: "2026-12-02T18:00:00.000Z", elapsedMs: 3_880, events: [], audioGaps: [], audio: { mimeType: "audio/webm", savedMs: 3_880 },
+      resumes: [], messages: [], captions: [],
+    };
+    const scene = { elements: [], appState: { theme: "light", viewBackgroundColor: "#ffffff" } };
+    await recorder.restoreInterview(draft, scene, new Blob([ONE, TWO], { type: "audio/webm" }), false);
+    const session = await recorder.stop(scene, { transcript: [] });
+    expect(webmDurationMs(new Uint8Array(await session!.audioBlob!.arrayBuffer()))).toBe(3880);
+  });
 });

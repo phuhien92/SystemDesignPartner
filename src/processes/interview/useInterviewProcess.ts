@@ -402,7 +402,9 @@ export function useInterviewProcess(options: Options) {
     async (row: Pick<InterviewDraftSummary, "canvasId" | "sessionId">) => {
       const restored = await restoreInterrupted(row, false);
       if (!restored) return;
-      if (!(await finishInterview(restored))) setScreen("editor");
+      // The editor shows End's "Saving and writing feedback" state, so the wait for the save is visible and a failed save can be retried there.
+      setScreen("editor");
+      await finishInterview(restored);
     },
     [restoreInterrupted, finishInterview],
   );

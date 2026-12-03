@@ -25,6 +25,6 @@ Deferred: recovering the audio of an interview whose recording was written but w
 ## Consequences
 
 - A close, quit or force quit loses at most the last two seconds of chat and board events, plus the last board autosave delay (half a second) for the drawing itself, instead of the whole interview.
-- The renderer writes the whole draft each time something changes, so a long interview with a snapshot on every board event rewrites a file of the same size as its final recording. This is fine for one interview at a time; watch it if recordings grow.
+- The renderer writes the whole draft every two seconds while an interview runs, so a long interview with a snapshot on every board event rewrites a file of the same size as its final recording. This is fine for one interview at a time; watch it if recordings grow.
 - Drafts that are never resumed or discarded stay on disk, with their audio. They are small next to the audio they hold.
 - Old builds ignore drafts, so downgrading cannot lose or show them.

@@ -233,9 +233,11 @@ function compactEvents(events: InternalInteractionEvent[], keepEverySnapshot = f
 
 /** Two recordings as one file; when they cannot be joined as streams they stay back to back, as MediaRecorder wrote them. */
 async function joinAudio(first: Blob, second: Blob | undefined): Promise<Blob> {
-  if (!second) return first;
-  const joined = joinWebm(new Uint8Array(await first.arrayBuffer()), new Uint8Array(await second.arrayBuffer()));
-  return joined ? new Blob([joined as Uint8Array<ArrayBuffer>], { type: first.type }) : new Blob([first, second], { type: first.type });
+  // The earlier audio can itself hold several recordings back to back, so it goes through the joiner even alone.
+  const parts = [new Uint8Array(await first.arrayBuffer())];
+  if (second) parts.push(new Uint8Array(await second.arrayBuffer()));
+  const joined = joinWebm(...parts);
+  return joined ? new Blob([joined as Uint8Array<ArrayBuffer>], { type: first.type }) : new Blob(second ? [first, second] : [first], { type: first.type });
 }
 
 export class Recorder {
