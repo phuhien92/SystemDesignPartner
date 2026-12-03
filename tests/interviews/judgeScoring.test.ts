@@ -240,13 +240,15 @@ describe("the board as a connection list", () => {
 
   it.each([
     ["while recording is paused", true],
-    ["as the last shape, with recording running", false],
-  ])("still knows the question after it is removed %s, so a candidate note with the same words is kept", async (_label, paused) => {
+    ["while recording is running", false],
+  ])("still knows the question after the board is cleared %s, so a candidate note with the same words is kept", async (_label, paused) => {
     const asked = { id: QUESTION_ELEMENT_ID, type: "text", x: 100, y: 60, text: "Rate limiter", version: 1, isDeleted: false };
     const note = { id: "m", type: "text", x: 500, y: 400, text: "Rate limiter service notes", version: 1, isDeleted: false };
-    const session = await recordSteps("Rate limiter", [{ elements: [asked] }, { elements: [note], paused }]);
-    // The question is gone from the board and no later event names it; only what Start recorded does.
+    // The board is emptied first, then the note is drawn while paused, so no event names the question after Start.
+    const session = await recordSteps("Rate limiter", [{ elements: [asked] }, { elements: [], paused }, { elements: [note], paused: true }]);
     expect(session.finalScene.elements.some((el) => el.id === QUESTION_ELEMENT_ID)).toBe(false);
+    expect(session.events.filter((e) => e.elementId === QUESTION_ELEMENT_ID).map((e) => e.action)).toEqual(["question_generated"]);
+    expect(session.events.some((e) => e.action === "scene_cleared" && e.elementId === undefined)).toBe(!paused);
     expect(session.events[0]).toMatchObject({ action: "question_generated", elementId: QUESTION_ELEMENT_ID, elapsedMs: 0 });
     expect(buildBoardSummary(session)).toContain('N1 "Rate limiter service notes"');
     expect(candidateEvidence(session).some((l) => l.text.includes("Rate limiter service notes"))).toBe(true);
