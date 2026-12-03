@@ -138,7 +138,7 @@ export function SettingsDialog({
               value={form.smartModel}
               onChange={(e) => patch("smartModel", e.target.value)}
             />
-            <span className="settings-field-hint">Used for judge evaluation</span>
+            <span className="settings-field-hint">Used for judge evaluation and the tutor</span>
           </label>
           <label className="settings-field">
             Live voice model
