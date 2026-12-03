@@ -17,7 +17,7 @@
     "install:mac": "npm run pack:mac && sh scripts/install-mac.sh release/mac-arm64/SystemDesignPartner.app /Applications && rm -rf release/mac-arm64",
     "pack:win": "npm run icon && npm run build && electron-builder --win --dir",
     "dist:win": "npm run icon && npm run build && electron-builder --win",
-    "test": "node --test --experimental-strip-types \"tests/geminiLive/*.test.ts\" \"tests/icon/*.test.ts\" \"tests/realtime/*.test.ts\" \"tests/live/*.test.ts\" && vitest run",
+    "test": "node --test --experimental-strip-types \"tests/adr/*.test.ts\" \"tests/geminiLive/*.test.ts\" \"tests/icon/*.test.ts\" \"tests/realtime/*.test.ts\" \"tests/live/*.test.ts\" && vitest run",
     "preview": "vite preview"
   },
   "dependencies": {

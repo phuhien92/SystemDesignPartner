@@ -88,6 +88,10 @@ npm test             # node --test for pure modules (the app-icon tests start El
 - The judge prompt is in `src/judge/buildJudgePrompt.ts` — it constructs a system+user message pair with the full event timeline and final scene summary
 - The chatbot prompt is in `src/chatbot/buildChatbotPrompt.ts` — it instructs the AI to never reveal solutions
 
+## Decision records
+
+A new dependency or AI provider route, an IPC or storage format change, or a `schemaVersion` bump ships with a decision record in `docs/adr/` (see its README). Read the records before undoing a past choice.
+
 ## Common Tasks
 
 - **Adding a new IPC channel**: Add handler in `electron/main.ts`, expose in `electron/preload.ts`, add type in `src/vite-env.d.ts`
