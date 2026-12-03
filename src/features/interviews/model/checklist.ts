@@ -78,15 +78,24 @@ export type EvidenceLine = { text: string; atMs?: number };
 
 const ARROWS = new Set(["<->", "->", "<-", "--"]);
 
+// Stand-ins that keep a sign, a decimal point or a thousands comma inside its number.
+const MINUS = "\uE000";
+const POINT = "\uE001";
+const COMMA = "\uE002";
+
 /**
- * Lower-cases and drops punctuation so a quote survives spacing and quote marks. Arrows and math signs (comparisons included) stay, and a quote must match whole words and numbers:
- * they change what the candidate drew or said ("Client -> Gateway" is not "Gateway -> Client", "p99 < 200ms" is not "p99 > 200ms").
+ * Lower-cases and drops punctuation so a quote survives spacing and quote marks. Arrows, math signs and the sign and
+ * point of a number stay, and a quote must match whole words and numbers, because they change what the candidate drew
+ * or said ("Client -> Gateway" is not "Gateway -> Client", "p99 < 200ms" is not "p99 > 200ms", "2.5s" is not "2 5s").
  */
 const squash = (text: string) =>
   text
     .toLowerCase()
+    .replace(/(?<![\p{L}\p{N}<-])-(?=\d)/gu, MINUS)
+    .replace(/(?<=\d)\.(?=\d)/g, POINT)
+    .replace(/(?<=\d),(?=\d{3}(?!\d))/g, COMMA)
     .replace(/<->|->|<-|--|\p{Sm}/gu, " $& ")
-    .replace(/[^\p{L}\p{N}\p{Sm}%-]+/gu, " ")
+    .replace(/[^\p{L}\p{N}\p{Sm}%\--]+/gu, " ")
     .split(" ")
     .map((t) => (ARROWS.has(t) ? t : t.replace(/-+/g, " ")))
     .join(" ")

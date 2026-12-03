@@ -18,9 +18,25 @@ const KEEP_EVENTS = 50;
 
 const QUESTION_MARK = "(the question)";
 
+const oneSpace = (text: string) => text.replace(/\s+/g, " ").trim();
+
 /**
- * Replaces the question the app wrote with a marker, wherever the board or the timeline quotes it. The board wraps the
- * question onto several lines, so the match ignores how whitespace is broken; whatever the candidate added stays.
+ * The ids of the text the app put on the board as the question: free text already there when recording began (the
+ * candidate's own notes all have a creation event) that starts with the question. Only these are redacted, so a
+ * candidate's "Rate limiter service" box survives a question titled "Rate limiter".
+ */
+function questionIds(session: RecordingSession): Set<string> {
+  const question = oneSpace(session.question ?? "");
+  const created = new Set(session.events.filter((e) => e.action === "element_created").map((e) => e.elementId));
+  const ids = session.finalScene.elements
+    .filter((el) => question && el.type === "text" && !el.containerId && el.text && !created.has(el.id) && oneSpace(String(el.text)).startsWith(question))
+    .map((el) => el.id);
+  return new Set(ids);
+}
+
+/**
+ * Replaces the question the app wrote with a marker. The board wraps the question onto several lines, so the match
+ * ignores how whitespace is broken; whatever the candidate added stays.
  */
 function withoutQuestion(text: string, question: string | undefined): string {
   const words = question?.split(/\s+/).filter(Boolean) ?? [];
@@ -35,9 +51,10 @@ function withoutQuestion(text: string, question: string | undefined): string {
  */
 function timelineEvents(session: RecordingSession): InteractionEvent[] {
   if (!session.interview) return session.events;
+  const ids = questionIds(session);
   return session.events
     .filter((e) => !CONVERSATION_ACTIONS.includes(e.action) && e.action !== "question_generated")
-    .map((e) => ({ ...e, summary: withoutQuestion(e.summary, session.question) }));
+    .map((e) => (e.elementId && ids.has(e.elementId) ? { ...e, summary: withoutQuestion(e.summary, session.question) } : e));
 }
 
 function buildEventTimeline(session: RecordingSession): string {
@@ -145,15 +162,16 @@ function oneLine(text: string, max = 80): string {
  * app puts on the board is left out: the judge already has it as the question.
  */
 export function buildBoardSummary(session: RecordingSession): string {
+  const ids = questionIds(session);
   const elements = session.finalScene.elements
     .filter((el) => !el.isDeleted)
-    .map((el) => (el.type === "text" && el.text ? { ...el, text: withoutQuestion(String(el.text), session.question) } : el));
+    .map((el) => (ids.has(el.id) ? { ...el, text: withoutQuestion(String(el.text), session.question) } : el));
   const labelOf = new Map<string, string>();
   for (const el of elements) {
     if (el.type === "text" && el.containerId && el.text) labelOf.set(el.containerId, oneLine(String(el.text)));
   }
   const notes = elements.filter(
-    (el) => el.type === "text" && !el.containerId && el.text && String(el.text).replaceAll(QUESTION_MARK, "").trim() !== "",
+    (el) => el.type === "text" && !el.containerId && el.text && !(ids.has(el.id) && String(el.text).replaceAll(QUESTION_MARK, "").trim() === ""),
   );
   const arrows = elements.filter((el) => el.type === "arrow");
   const boxes = elements.filter((el) => el.type !== "text" && el.type !== "arrow");

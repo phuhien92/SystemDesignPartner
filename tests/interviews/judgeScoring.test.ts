@@ -44,6 +44,9 @@ describe("the board as a connection list", () => {
     ...extra,
   ];
 
+  // The app puts the question on the board before recording starts, so it has no creation event.
+  const askedQuestion = { id: "q", type: "text", x: 100, y: 60, text: "Design an online store.", version: 1, isDeleted: false };
+
   /** Records the board through the real Recorder, as the app saves it. */
   async function recordBoard(elements: object[], initial: object[] = []): Promise<RecordingSession> {
     let saved: RecordingSession | undefined;
@@ -58,7 +61,7 @@ describe("the board as a connection list", () => {
 
   it("lists each box with its label, each arrow in its saved direction with its label, and leaves out the question", async () => {
     const session = await recordBoard([
-      { id: "q", type: "text", x: 100, y: 60, text: "Design an online store.", version: 1, isDeleted: false },
+      askedQuestion,
       ...box("c", 100, "Client"),
       ...box("g", 320, "Gateway"),
       ...box("d", 540, "Database"),
@@ -69,7 +72,7 @@ describe("the board as a connection list", () => {
       ...arrow("a4", "c", "d", {}),
       ...arrow("a5", "g", "n", { end: "arrow" }),
       ...arrow("a6", "g", null, { end: "arrow" }),
-    ]);
+    ], [askedQuestion]);
     const text = buildBoardSummary(session);
     expect(text).toContain('B1 rectangle "Client"');
     expect(text).toContain('B1 "Client" -> B2 "Gateway" [label: "HTTPS"]');
@@ -84,11 +87,11 @@ describe("the board as a connection list", () => {
 
   it("lets a quote come from exactly what the prompt shows: a connection line or a timeline-only drawing, but never the question", async () => {
     const session = await recordBoard([
-      { id: "q", type: "text", x: 100, y: 60, text: "Design an online store.", version: 1, isDeleted: false },
+      askedQuestion,
       ...box("c", 100, "Client"),
       ...box("g", 320, "Gateway"),
       ...arrow("a1", "c", "g", { end: "arrow" }),
-    ]);
+    ], [askedQuestion]);
     const evidence = candidateEvidence({ ...session, events: [...session.events, { seq: 99, elapsedMs: 61_000, action: "text_edited", summary: 'Edited text to "Redis cache"' }] });
     const answer = (quote: string) => ({ checks: CHECKLIST.map((c) => ({ id: c.id, met: c.id === "hla-flow", quote: c.id === "hla-flow" ? quote : "", hinted: false })) });
     const grounded = (quote: string) => parseRunAnswer(answer(quote), evidence).find((c) => c.id === "hla-flow")!;
@@ -111,10 +114,11 @@ describe("the board as a connection list", () => {
       ...filler(1, 50, 0),
       ...[1, 2, 3, 4, 5, 6].map((m, i) => typed(100 + i, m * 5 - 3, `note ${m} words`)),
       typed(120, 31, "late cache note"),
-      { seq: 121, elapsedMs: 32 * 60_000, action: "text_edited" as const, summary: `Edited text from "${question}" to "${question} Plus notes"` },
+      { seq: 121, elapsedMs: 32 * 60_000, action: "text_edited" as const, elementId: "q", summary: `Edited text from "${question}" to "${question} Plus notes"` },
       ...filler(200, 150, 33),
     ];
-    const session = { ...REFERENCES[0].session, question, events };
+    const asked = { id: "q", type: "text", x: 100, y: 60, text: `${question} Plus notes`, version: 2, isDeleted: false };
+    const session = { ...REFERENCES[0].session, question, events, finalScene: { elements: [asked] } } as unknown as RecordingSession;
     const prompt = buildJudgePrompt(session)[1].content;
     const evidence = candidateEvidence(session);
     for (const words of ["note 1 words", "note 6 words", "late cache note"]) {
@@ -162,6 +166,29 @@ describe("the board as a connection list", () => {
     expect(evidence.some((l) => l.text.includes("Use a CDN for images"))).toBe(true);
     // A board that holds only the question has no note at all.
     expect(buildBoardSummary({ ...session, finalScene: { elements: [asked] } } as unknown as RecordingSession)).toBe("(nothing drawn)");
+  });
+
+  it("keeps the candidate's own box and note when they start with the words of a short question", async () => {
+    const asked = { id: "q", type: "text", x: 100, y: 60, text: "Rate limiter", version: 1, isDeleted: false };
+    let saved: RecordingSession | undefined;
+    vi.stubGlobal("window", { recordingAPI: { save: async (_c: string, s: RecordingSession) => (saved = s) } });
+    const recorder = new Recorder();
+    const scene = (elements: object[]) => ({ elements: elements as never, appState: { theme: "light" } });
+    await recorder.start("c1", "Board", scene([asked]), false, "Rate limiter", { questionTitle: "Rate limiter", question: "Rate limiter", level: "Senior", mode: "typed" });
+    const drawn = [asked, ...box("r", 320, "Rate limiter service"), { id: "m", type: "text", x: 500, y: 400, text: "Rate limiter service notes", version: 1, isDeleted: false }];
+    recorder.recordChange(scene(drawn));
+    const edited = drawn.map((el) => ((el as { id: string }).id === "m" ? { ...el, text: "Rate limiter service notes v2", version: 2 } : el));
+    recorder.recordChange(scene(edited));
+    await recorder.stop(scene(edited));
+    const session = saved!;
+    expect(buildBoardSummary(session)).toContain('B1 rectangle "Rate limiter service"');
+    expect(buildBoardSummary(session)).toContain('N1 "Rate limiter service notes v2"');
+    expect(buildBoardSummary(session)).not.toContain("(the question)");
+    const evidence = candidateEvidence(session).map((l) => l.text).join("\n");
+    expect(evidence).toContain("Rate limiter service notes v2");
+    const timeline = buildJudgePrompt(session)[1].content.split("## Event Timeline")[1];
+    expect(timeline).toContain("Rate limiter service notes v2");
+    expect(timeline).not.toContain("(the question)");
   });
 
   it("skips deleted shapes and keeps loose notes", () => {
@@ -268,6 +295,14 @@ describe("checklist answers", () => {
     const metBound = (quote: string) => parseRunAnswer(full({ "hla-flow": { met: true, quote } }), [bound[0]]).find((c) => c.id === "hla-flow")!.met;
     expect(metBound("p99 \u2264 200ms")).toBe(true);
     expect(metBound("p99\u2264200ms")).toBe(true);
+    // A number keeps its sign, its decimal point and its thousands comma.
+    const numbers = [{ text: "p99 < 2.5s and stock >= -5 at 1,000 rps" }];
+    const metNumber = (quote: string) => parseRunAnswer(full({ "hla-flow": { met: true, quote } }), numbers).find((c) => c.id === "hla-flow")!.met;
+    expect(metNumber("p99 < 2.5s and stock >= -5 at 1,000 rps")).toBe(true);
+    expect(metNumber("stock>=-5")).toBe(true);
+    for (const altered of ["p99 < 2", "p99 < 2 5s", "p99 < 5s", "stock >= 5", "stock > -5", "at 1 rps", "at 1 000 rps", "at 000 rps"]) {
+      expect([altered, metNumber(altered)]).toEqual([altered, false]);
+    }
     expect(metBound("p99 \u2265 200ms")).toBe(false);
   });
 
