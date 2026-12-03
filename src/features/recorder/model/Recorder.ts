@@ -8,7 +8,7 @@ import {
 } from "./diff";
 import { activeElapsedMs } from "./clock";
 import { saveRecording } from "./RecordingStore";
-import type { InterviewMeta } from "../../../entities/interview/model/types";
+import { QUESTION_ELEMENT_ID, type InterviewMeta } from "../../../entities/interview/model/types";
 import type { InteractionEvent, RecordingSession, RecordedAction } from "./types";
 import type { ExcalidrawElementData } from "../../../shared/types";
 
@@ -273,6 +273,17 @@ export class Recorder {
       totalPausedMs: 0,
     };
     this.previousSnapshot = snapshot(scene);
+    // The question's element can be removed before any event names it, so its id is kept from Start for the judge.
+    if (interview && scene.elements.some((el) => el.id === QUESTION_ELEMENT_ID)) {
+      this.activeSession.events.push({
+        seq: 1,
+        action: "question_generated",
+        summary: "Question placed on the board",
+        elementId: QUESTION_ELEMENT_ID,
+        timestamp: new Date(now).toISOString(),
+        elapsedMs: 0,
+      });
+    }
 
     if (enableAudio) {
       try {

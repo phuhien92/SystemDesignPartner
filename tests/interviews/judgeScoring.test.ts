@@ -238,6 +238,36 @@ describe("the board as a connection list", () => {
     expect(candidateEvidence(session).some((l) => l.text.includes("Rate limiter service notes"))).toBe(true);
   });
 
+  it.each([
+    ["while recording is paused", true],
+    ["as the last shape, with recording running", false],
+  ])("still knows the question after it is removed %s, so a candidate note with the same words is kept", async (_label, paused) => {
+    const asked = { id: QUESTION_ELEMENT_ID, type: "text", x: 100, y: 60, text: "Rate limiter", version: 1, isDeleted: false };
+    const note = { id: "m", type: "text", x: 500, y: 400, text: "Rate limiter service notes", version: 1, isDeleted: false };
+    const session = await recordSteps("Rate limiter", [{ elements: [asked] }, { elements: [note], paused }]);
+    // The question is gone from the board and no later event names it; only what Start recorded does.
+    expect(session.finalScene.elements.some((el) => el.id === QUESTION_ELEMENT_ID)).toBe(false);
+    expect(session.events[0]).toMatchObject({ action: "question_generated", elementId: QUESTION_ELEMENT_ID, elapsedMs: 0 });
+    expect(buildBoardSummary(session)).toContain('N1 "Rate limiter service notes"');
+    expect(candidateEvidence(session).some((l) => l.text.includes("Rate limiter service notes"))).toBe(true);
+    expect(buildJudgePrompt(session)[1].content).not.toContain("(the question)");
+  });
+
+  it("finds an older recording's edited and deleted question even when its words contain quote marks and the word to", async () => {
+    const question = 'Move a ticket from "queued" to "done" without losing it.';
+    const asked = { id: "q", type: "text", x: 100, y: 60, text: question, version: 1, isDeleted: false };
+    const session = await recordSteps(question, [
+      { elements: [asked] },
+      { elements: [{ ...asked, text: `${question} Add retries`, version: 2 }] },
+      { elements: [] },
+    ]);
+    expect(session.events.some((e) => e.action === "text_edited" && e.summary.includes('"queued" to "done"'))).toBe(true);
+    const timeline = buildJudgePrompt(session)[1].content.split("## Event Timeline")[1];
+    expect(timeline).not.toContain("queued");
+    expect(timeline).toContain("(the question) Add retries");
+    expect(candidateEvidence(session).some((l) => l.text.includes("queued"))).toBe(false);
+  });
+
   it("skips deleted shapes and keeps loose notes", () => {
     const session = {
       ...REFERENCES[0].session,
