@@ -20,7 +20,7 @@
     "install:mac": "pnpm run pack:mac && sh scripts/install-mac.sh release/mac-arm64/SystemDesignPartner.app /Applications && rm -rf release/mac-arm64",
     "pack:win": "pnpm run icon && pnpm run build && electron-builder --win --dir",
     "dist:win": "pnpm run icon && pnpm run build && electron-builder --win",
-    "test": "node --test --experimental-strip-types \"tests/adr/*.test.ts\" \"tests/agents/*.test.ts\" \"tests/geminiLive/*.test.ts\" \"tests/icon/*.test.ts\" \"tests/realtime/*.test.ts\" \"tests/live/*.test.ts\" \"tests/orb/*.test.ts\" && vitest run",
+    "test": "node --test --experimental-strip-types \"tests/adr/*.test.ts\" \"tests/agents/*.test.ts\" \"tests/chatbot/*.test.ts\" \"tests/geminiLive/*.test.ts\" \"tests/icon/*.test.ts\" \"tests/realtime/*.test.ts\" \"tests/live/*.test.ts\" \"tests/orb/*.test.ts\" && vitest run",
     "preview": "vite preview"
   },
   "dependencies": {
