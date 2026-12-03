@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChatbotState } from "../../entities/chatbot";
 import type { InterviewLevel, InterviewMeta, InterviewMode, InterviewSummary } from "../../entities/interview";
 import type { JudgeReport, RecordingSession } from "../../entities/recording";
-import { createCanvas, saveCanvas, serializeCanvas, createTextElement } from "../../features/canvas";
+import { createCanvas, saveCanvas, serializeCanvas } from "../../features/canvas";
 import type { CanvasTheme } from "../../features/canvas";
 import { runJudge } from "../../features/judge";
 import type { ChatbotMessage } from "../../entities/chatbot";
@@ -34,6 +34,7 @@ type Options = {
   sceneRef: React.MutableRefObject<SceneState>;
   flushSave: () => Promise<void>;
   openCanvas: (canvasId: string) => Promise<void>;
+  placeQuestion: (canvasId: string, text: string) => Promise<void>;
   recording: {
     startRecording: (
       canvasId: string,
@@ -171,12 +172,10 @@ export function useInterviewProcess(options: Options) {
       };
       const canvas = await createCanvas(request.title);
       await o.flushSave();
-      const questionElement = createTextElement({ text: request.question, x: 100, y: 60, fontSize: 28, theme: o.theme });
-      await saveCanvas(
-        canvas.id,
-        serializeCanvas([questionElement], { theme: o.theme, viewBackgroundColor: o.theme === "dark" ? "#121212" : "#ffffff" }, {}),
-      );
+      // The board draws white in both themes: dark mode inverts it, as it does for every new canvas.
+      await saveCanvas(canvas.id, serializeCanvas([], { theme: o.theme, viewBackgroundColor: "#ffffff" }, {}));
       await o.openCanvas(canvas.id);
+      await o.placeQuestion(canvas.id, request.question);
       o.chat.beginTurnLog();
       o.live.beginCaptionLog();
       pendingTranscript.current = undefined;

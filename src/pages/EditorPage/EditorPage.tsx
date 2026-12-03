@@ -51,6 +51,7 @@ export function EditorPage() {
   const { settings, updateSettings } = useSettings();
   const { addToast } = useToast();
   const excalidrawApiRef = useRef<ExcalidrawApi>();
+  const apiCanvasIdRef = useRef<string | undefined>(undefined);
   const chatbotStateRef = useRef<ChatbotState>({
     isOpen: false,
     interviewQuestion: "",
@@ -123,6 +124,23 @@ export function EditorPage() {
     getElapsedMs: recording.getElapsedMs,
   });
 
+  const activeCanvasIdRef = useRef<string | undefined>(undefined);
+  activeCanvasIdRef.current = canvas.activeCanvasId;
+
+  // Excalidraw measures text once, with whatever font is loaded then, and never again. The board loads its handwriting
+  // font only after text first renders, so the question is added, the font awaited, and the question measured afresh.
+  async function placeQuestion(canvasId: string, text: string) {
+    for (let i = 0; i < 100 && apiCanvasIdRef.current !== canvasId; i++) await new Promise((r) => setTimeout(r, 50));
+    const api = excalidrawApiRef.current;
+    if (!api || apiCanvasIdRef.current !== canvasId) throw new Error("The board did not open.");
+    const draft = createTextElement({ text, x: 100, y: 60, fontSize: 28, theme: canvas.activeTheme });
+    api.updateScene({ elements: [...api.getSceneElements(), draft] });
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    await document.fonts.ready;
+    const measured = createTextElement({ text, x: 100, y: 60, fontSize: 28, theme: canvas.activeTheme });
+    api.updateScene({ elements: [...api.getSceneElements().filter((el) => el.id !== draft.id), measured] });
+  }
+
   const interview = useInterviewProcess({
     openRouterApiKey: settings.openRouterApiKey,
     smartModel: settings.smartModel,
@@ -132,6 +150,7 @@ export function EditorPage() {
     sceneRef: canvas.sceneRef,
     flushSave: canvas.flushSave,
     openCanvas: canvas.openCanvas,
+    placeQuestion,
     recording,
     chat: chatbot,
     live: liveInterview,
@@ -307,6 +326,7 @@ export function EditorPage() {
 
   const handleExcalidrawApi = useCallback((api: ExcalidrawApi) => {
     excalidrawApiRef.current = api;
+    apiCanvasIdRef.current = activeCanvasIdRef.current;
   }, []);
 
   const handleExcalidrawChange = useCallback(
