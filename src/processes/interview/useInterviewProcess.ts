@@ -182,7 +182,7 @@ export function useInterviewProcess(options: Options) {
     return draftSaves.current;
   }, []);
 
-  // While an interview runs, its draft is saved every two seconds and when the window is hidden or closing.
+  // While an interview runs, its draft is saved every two seconds. The write tried when the window is hidden or closing does not reliably land, so a close keeps the last two-second save.
   const activeSessionId = active?.sessionId;
   useEffect(() => {
     if (!activeSessionId) return undefined;
