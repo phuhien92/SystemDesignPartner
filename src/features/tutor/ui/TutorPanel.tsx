@@ -1,9 +1,45 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Maximize2, MessageCircleX, Minimize2, SendHorizontal, X } from "lucide-react";
+import { Link2, Loader2, Maximize2, MessageCircleX, Minimize2, SendHorizontal, X } from "lucide-react";
 import { Button } from "../../../shared/components/ui/button";
 import { Input } from "../../../shared/components/ui/input";
 import { formatClock } from "../../interviews/model/transcript";
+import { readAnswer } from "../lib/answerLinks";
 import type { TutorThread } from "../model/types";
+
+// target="_blank" hands the address to the main process, which opens web pages in the system browser and never in the
+// app window (electron/externalLinks.ts).
+function AnswerText({ text }: { text: string }) {
+  const { parts, sources } = readAnswer(text);
+  return (
+    <>
+      {parts.length > 0 && (
+        <p className="tutor-message-text">
+          {parts.map((part, i) =>
+            typeof part === "string" ? (
+              part
+            ) : (
+              <a key={i} href={part.url} target="_blank" rel="noreferrer" title={part.url}>
+                {part.title}
+              </a>
+            ),
+          )}
+        </p>
+      )}
+      {sources.length > 0 && (
+        <ul className="tutor-sources" aria-label="Sources">
+          {sources.map((source) => (
+            <li key={source.url}>
+              <a className="tutor-source" href={source.url} target="_blank" rel="noreferrer" title={source.url}>
+                <Link2 size={12} aria-hidden="true" />
+                {source.title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
 
 type TutorPanelProps = {
   thread: TutorThread;
@@ -92,7 +128,7 @@ export function TutorPanel({
               {m.role === "user" ? "You" : "Tutor"}
               {m.atMs !== undefined && <span className="tutor-message-at"> · at {formatClock(m.atMs)} in the replay</span>}
             </span>
-            <p className="tutor-message-text">{m.text}</p>
+            {m.role === "assistant" ? <AnswerText text={m.text} /> : <p className="tutor-message-text">{m.text}</p>}
           </div>
         ))}
         {thinking && (

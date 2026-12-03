@@ -32,7 +32,7 @@ A local-first desktop app for system design interview practice. An AI interviewe
 - **Practice interviews.** Start a practice, paste a question or generate one across 14+ domains, choose your level, and talk it through in Typed or Speak. The whole interview is saved from Start to End.
 - **Interviewer chat.** The interviewer answers clarifying questions with realistic numbers, but never gives away the solution. Speak uses voice; see [Speak interviews](./docs/speak-interviews.md).
 - **Scored feedback.** Ending a practice writes a hire call for your level, an overall score and what to change. See [how the judge scores](./docs/judge-scoring.md).
-- **Replay and tutor.** Replay the board and transcript at any moment, and ask the personal tutor about the feedback or the replay.
+- **Replay and tutor.** Replay the board and transcript at any moment, and ask the personal tutor about the feedback or the replay. Articles the tutor points to show as links under its answer and open in your browser.
 - **Recording.** Record the canvas and your voice. Recordings are transcribed with Google Gemini and kept on your computer, with pause and resume and export.
 - **Canvases.** Create, rename and delete canvases. Work is saved as you draw. Dark and light themes.
 

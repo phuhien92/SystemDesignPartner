@@ -3269,6 +3269,56 @@ button {
   overflow-wrap: anywhere;
 }
 
+.tutor-message-text a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.tutor-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tutor-sources li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tutor-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--practice-border);
+  border-radius: 6px;
+  color: var(--practice-text);
+  font-size: 12px;
+  line-height: 16px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: background-color 150ms, border-color 150ms;
+}
+
+.tutor-source svg {
+  flex: 0 0 auto;
+  color: var(--practice-text-muted);
+}
+
+.tutor-source:hover {
+  background: var(--tutor-box);
+}
+
+.tutor-message-text a:focus-visible,
+.tutor-source:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
 .tutor-status {
   display: flex;
   align-items: center;

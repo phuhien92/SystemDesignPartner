@@ -1,7 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { openLinksInBrowser } from "./externalLinks";
 import { createLiveBridge } from "./liveBridge";
 import { listInterviewSummaries } from "./interviewIndex";
 import { appendDraftAudio, discardDraft, listDrafts, loadDraft, saveDraft } from "./interviewDrafts";
@@ -354,6 +355,7 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+  openLinksInBrowser(mainWindow.webContents, (url) => shell.openExternal(url));
 
   if (process.env.VITE_DEV_SERVER_URL) {
     void mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
