@@ -76,7 +76,7 @@ A simulated interviewer that sits alongside your canvas in a chat panel. It beha
 
 Supports both **text and voice input**. Use the microphone button to speak your question — it's transcribed in real time and sent to the interviewer. Voice input supports two modes: fast **Gemini Live** (WebSocket streaming for low-latency real-time transcription) and fallback **REST** transcription. The full conversation is saved as part of your recording session.
 
-**Speak interview (optional).** The interviewer panel has a **Typed / Speak** toggle in its header, set to Typed by default. Typed interviews use OpenRouter as before. **Speak** has a voice provider choice: **Gemini (free)** uses the Gemini API key you already entered (model `gemini-3.8-live`; on a free key Google may use the audio and replies to improve its products and people may review them, and a free key may not serve users in the EEA, Switzerland or the UK) and **OpenAI (paid)** uses an OpenAI API key (add it in Settings). **Speak** hides the chat panel, leaves the whole canvas to you and shows the interviewer as a round glass face with two eyes at the bottom right, with a collapsible captions card beside it. The eyes show whose turn it is: closed before you start, half open while connecting, open and blinking while it listens, wider while you speak, looking up and aside while it thinks (from the moment a turn is sent, or the session opens, until its reply starts, at most 10 seconds), curved while it speaks, a brief enlargement when you cut it off, and low with the orb dimmed while you are muted. They glance toward the canvas for a moment after you edit a drawing, and if your system asks for reduced motion they cut between poses with no blinking, looping or enlargement, though the glance toward the canvas still cuts in. Press the orb or **Start speaking**, read the notice and allow the microphone; the interviewer opens with the question, listens hands-free and asks one follow-up at a time. Interrupt by speaking or press **Stop reply**; use **Mute**, **Keyboard** to type a line, or **Press to talk** (hold the **Hold to talk** button, or hold Space or Enter while it has focus, or Space after clicking the captions card). A session ends after 30 minutes or after 5 idle minutes, and when you leave Speak, switch canvases or turn the chatbot off. Live audio and captions are never saved: they are not part of the recording, chat history, or judge input. Because an audio recording would capture the conversation, you cannot start speaking during a recording with audio (end the recording first), and Start recording is disabled while speaking if audio recording is on; canvas-only recording works alongside. The OpenAI key is kept in your operating system's secure storage (never in the settings file or the app window), and OpenAI bills live voice to it by usage (audio and text tokens), separately from OpenRouter.
+**Speak interview (optional).** The interviewer panel has a **Typed / Speak** toggle in its header, set to Typed by default. Typed interviews use OpenRouter as before. **Speak** has a voice provider choice: **Gemini (free)** uses the Gemini API key you already entered (model `gemini-3.8-live`; on a free key Google may use the audio and replies to improve its products and people may review them, and a free key may not serve users in the EEA, Switzerland or the UK) and **OpenAI (paid)** uses an OpenAI API key (add it in Settings). **Speak** hides the chat panel, leaves the whole canvas to you and shows the interviewer as a round glass face with two eyes at the bottom right, with a collapsible captions card beside it. The eyes show whose turn it is: closed before you start, half open while connecting, open and blinking while it listens, wider while you speak, looking up and aside while it thinks (from the moment a turn is sent, or the session opens, until its reply starts, at most 10 seconds), curved while it speaks, a brief enlargement when you cut it off, and low with the orb dimmed while you are muted. They glance toward the canvas for a moment after you edit a drawing, and if your system asks for reduced motion they cut between poses with no blinking, looping or enlargement, though the glance toward the canvas still cuts in. Press the orb or **Start speaking**, read the notice and allow the microphone; the interviewer opens with the question, listens hands-free and asks one follow-up at a time. Interrupt by speaking or press **Stop reply**; use **Mute**, **Keyboard** to type a line, or **Press to talk** (hold the **Hold to talk** button, or hold Space or Enter while it has focus, or Space after clicking the captions card). A session ends after 30 minutes or after 5 idle minutes, and when you leave Speak, switch canvases or turn the chatbot off. Your voice is never saved. Spoken in a saved practice (below), captions of both sides are saved on your computer with times and sent to your Judge model when you end the interview; spoken outside a practice, captions stay in memory only. Because an audio recording would capture the conversation, you cannot start speaking during a plain recording with audio (end the recording first), and Start recording is disabled while speaking if audio recording is on; canvas-only recording works alongside. In a Typed practice, starting Speak pauses the practice's audio and resumes it when Speak ends, so your voice in Speak is never recorded. The OpenAI key is kept in your operating system's secure storage (never in the settings file or the app window), and OpenAI bills live voice to it by usage (audio and text tokens), separately from OpenRouter.
 
 <p align="center">
   <img src="./media/chatbot.gif" alt="Interviewer Chatbot" />
@@ -87,19 +87,22 @@ Supports both **text and voice input**. Use the microphone button to speak your 
 
 ### ⚖️ AI Judge & Scoring
 
-Open any recording and run the **AI Judge** to get a detailed evaluation report. The judge analyzes your entire session — every drawing action, every word you said — and scores you across **7 dimensions**:
+When you end a practice, the **AI Judge** writes feedback automatically: a **hire call** for the level you chose at the start (no hire, lean no hire, lean hire or hire) with its confidence, a summary, an **overall score**, and what to keep doing and do differently, with the moments in the interview that show each point. It reads the whole interview: the drawing timeline, the final scene and a transcript of everything said. The same feedback is on the practice dashboard whenever you want to revisit it.
+
+The Judge scores **8 dimensions**, each from 1 to 5 with specific observations:
 
 | Dimension | What it evaluates |
 |---|---|
-| **Problem Understanding** | Did you clarify requirements and constraints? |
-| **High-Level Architecture** | Is the overall design sound? Major components identified? |
-| **Component Design** | Are individual components well thought out? |
-| **Data Model** | Is the data model appropriate for the problem? |
-| **Scalability** | Did you address caching, load balancing, sharding? |
-| **Communication** | Did you explain your thinking clearly and structured? |
-| **Diagram Quality** | Is the diagram organized, readable, and complete? |
+| **Requirements & Scope** | Did you clarify requirements, estimates and what is out of scope? |
+| **Problem Navigation** | Did you find the crux early and order your decisions well? |
+| **High-Level Architecture** | Is the overall design sound, with clear components and data flow? |
+| **Tradeoffs & Reasoning** | Did you compare options and justify your choices? |
+| **Deep Dives** | Did you go deep where it mattered most? |
+| **Scalability** | Did you address growth, redundancy, queues, caching and hot spots? |
+| **Data & API Design** | Is the data model and API contract sound, with failure modes considered? |
+| **Communication** | Did you explain your thinking clearly and wrap up end to end? |
 
-Each dimension gets a **1–5 score** with specific observations referencing your actual drawing and speech. The report also includes an **overall score**, top 3 strengths, and top 3 areas for improvement.
+Plain recordings (made with the record button outside a practice) keep the manual **Judge** button on their detail view, which writes the older report with strengths and improvements.
 
 <p align="center">
   <img src="./media/judge-report.gif" alt="AI Judge Report" />
@@ -174,36 +177,36 @@ Open <strong>⚙️ Settings</strong> (gear icon in the top bar) → paste your 
 <tr>
 <td><h3>2</h3></td>
 <td>
-<strong>Create a canvas</strong><br/>
-On first launch you'll be prompted to name your canvas (e.g. "Design WhatsApp"). You can create as many as you need.
+<strong>Open the dashboard</strong><br/>
+The app opens to your practice dashboard, and you do not need a canvas first: starting a practice creates its own. For free drawing, create canvases (e.g. "Design WhatsApp") from the sidebar whenever you need them.
 </td>
 </tr>
 <tr>
 <td><h3>3</h3></td>
 <td>
-<strong>Generate an interview question</strong><br/>
-Click the 🎲 button in the toolbar. Optionally pick a domain or add context. The question appears on your canvas.
+<strong>Start a practice</strong><br/>
+The app opens to your practice dashboard. Click <strong>Start a practice</strong>, paste a question or generate one (optionally pick a domain or add a hint), choose your level and Typed or Speak, and start. A practice has its own canvas.
 </td>
 </tr>
 <tr>
 <td><h3>4</h3></td>
 <td>
-<strong>Hit record & start designing</strong><br/>
-Click ⏺️ to start recording. Draw your architecture, explain your thinking out loud. Use the 💬 <strong>Interviewer Chat</strong> to ask clarifying questions — type or use voice.
+<strong>Design and talk it through</strong><br/>
+The whole interview is saved from Start to End. Draw your architecture and use the 💬 <strong>Interviewer Chat</strong> (typed or Speak) to ask clarifying questions. Free drawing and plain recording (⏺️) are still available from the canvas.
 </td>
 </tr>
 <tr>
 <td><h3>5</h3></td>
 <td>
-<strong>Stop recording</strong><br/>
-Click Stop when you're done. Your session is saved automatically and audio transcription starts in the background.
+<strong>End the interview</strong><br/>
+Click <strong>End interview</strong>. Your drawing, chat or captions, and time are saved, and feedback with a hire call for your chosen level is written automatically.
 </td>
 </tr>
 <tr>
 <td><h3>6</h3></td>
 <td>
-<strong>Review & get scored</strong><br/>
-Open your recording from the sidebar. Review the event log and audio playback. Click <strong>Judge</strong> to run the AI evaluation and get your detailed score report.
+<strong>Review your feedback</strong><br/>
+Every interview is listed on the dashboard. Open one to read its hire call, scores and what to do differently. Plain recordings still open from the sidebar, where <strong>Judge</strong> runs the evaluation as before.
 </td>
 </tr>
 </table>

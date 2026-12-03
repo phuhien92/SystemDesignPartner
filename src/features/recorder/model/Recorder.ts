@@ -6,7 +6,9 @@ import {
   type InternalInteractionEvent,
   type SceneSnapshot,
 } from "./diff";
+import { activeElapsedMs } from "./clock";
 import { saveRecording } from "./RecordingStore";
+import type { InterviewMeta } from "../../../entities/interview/model/types";
 import type { InteractionEvent, RecordingSession, RecordedAction } from "./types";
 import type { ExcalidrawElementData } from "../../../shared/types";
 
@@ -20,6 +22,7 @@ type ActiveSession = {
   canvasId: string;
   canvasName: string;
   question?: string;
+  interview?: InterviewMeta;
   startedAt: string;
   startedAtMs: number;
   events: InternalInteractionEvent[];
@@ -30,7 +33,7 @@ type ActiveSession = {
 
 const SNAPSHOT_INTERVAL = 10;
 
-const RECORDING_SCHEMA_VERSION = "1.3";
+const RECORDING_SCHEMA_VERSION = "1.4";
 
 const makeId = () =>
   globalThis.crypto?.randomUUID?.() ?? `session-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -225,6 +228,9 @@ export class Recorder {
   private activeSession?: ActiveSession;
   private previousSnapshot?: SceneSnapshot;
   private audioRecorder = new AudioRecorder();
+  private stoppedAudio?: Awaited<ReturnType<AudioRecorder["stop"]>>;
+  private audioGaps: { startMs: number; endMs: number }[] = [];
+  private audioSuspendedAtMs?: number;
 
   get startedAtMs() {
     return this.activeSession?.startedAtMs;
@@ -236,13 +242,29 @@ export class Recorder {
     return this.activeSession.totalPausedMs + currentPauseMs;
   }
 
-  async start(canvasId: string, canvasName: string, scene: SceneInput, enableAudio = false, question?: string) {
+  /** Milliseconds on the session clock, which leaves paused time out. */
+  elapsedMs() {
+    return this.activeSession ? activeElapsedMs(this.activeSession, Date.now()) : 0;
+  }
+
+  async start(
+    canvasId: string,
+    canvasName: string,
+    scene: SceneInput,
+    enableAudio = false,
+    question?: string,
+    interview?: InterviewMeta,
+  ) {
     const now = Date.now();
+    this.stoppedAudio = undefined;
+    this.audioGaps = [];
+    this.audioSuspendedAtMs = undefined;
     this.activeSession = {
       sessionId: makeId(),
       canvasId,
       canvasName,
       question,
+      interview,
       startedAt: new Date(now).toISOString(),
       startedAtMs: now,
       events: [],
@@ -276,7 +298,7 @@ export class Recorder {
       ...draft,
       seq: this.activeSession!.events.length + index + 1,
       timestamp: new Date(now).toISOString(),
-      elapsedMs: now - this.activeSession!.startedAtMs,
+      elapsedMs: activeElapsedMs(this.activeSession!, now),
     }));
 
     this.activeSession.events = coalesceInteractionEvents([
@@ -297,7 +319,23 @@ export class Recorder {
     if (!this.activeSession || !this.activeSession.pausedAtMs) return;
     this.activeSession.totalPausedMs += Date.now() - this.activeSession.pausedAtMs;
     this.activeSession.pausedAtMs = undefined;
-    this.audioRecorder.resume();
+    if (this.audioSuspendedAtMs === undefined) this.audioRecorder.resume();
+  }
+
+  /** Stops the microphone recording for a while (a Speak session) while the board and chat keep recording. */
+  suspendAudio(): void {
+    if (!this.activeSession || this.audioSuspendedAtMs !== undefined) return;
+    if (!this.audioRecorder.isRecording && !this.audioRecorder.isPaused) return;
+    // Noted even when the toolbar already paused the audio, so Resume cannot reopen the microphone during Speak.
+    this.audioSuspendedAtMs = this.elapsedMs();
+    if (this.audioRecorder.isRecording) this.audioRecorder.pause();
+  }
+
+  resumeAudio(): void {
+    if (this.audioSuspendedAtMs === undefined) return;
+    this.audioGaps.push({ startMs: this.audioSuspendedAtMs, endMs: this.elapsedMs() });
+    this.audioSuspendedAtMs = undefined;
+    if (this.activeSession && !this.activeSession.pausedAtMs) this.audioRecorder.resume();
   }
 
   recordCustomEvent(action: RecordedAction, summary: string): void {
@@ -308,28 +346,31 @@ export class Recorder {
       action,
       summary,
       timestamp: new Date(now).toISOString(),
-      elapsedMs: now - this.activeSession.startedAtMs,
+      elapsedMs: activeElapsedMs(this.activeSession, now),
     });
   }
 
-  async stop(scene: SceneInput) {
+  /** extras are merged into the session before it is saved, so an interview is written once. */
+  async stop(scene: SceneInput, extras?: Partial<RecordingSession>) {
     if (!this.activeSession) {
       return undefined;
     }
 
-    if (this.activeSession.events.length === 0) {
+    // An interview with nothing drawn is still an interview: it has a transcript and gets feedback.
+    if (this.activeSession.events.length === 0 && !this.activeSession.interview) {
       this.activeSession = undefined;
       this.previousSnapshot = snapshot(scene);
       return undefined;
     }
 
-    let audioBlob: Blob | undefined;
-    let audioChunks: AudioChunk[] | undefined;
-    if (this.audioRecorder.isRecording || this.audioRecorder.isPaused) {
-      const result = await this.audioRecorder.stop();
-      audioBlob = result.blob;
-      audioChunks = result.chunks;
+    // The audio recorder can only be stopped once, so a retry after a failed save reuses what it returned.
+    if (!this.stoppedAudio && (this.audioRecorder.isRecording || this.audioRecorder.isPaused)) {
+      this.stoppedAudio = await this.audioRecorder.stop();
     }
+    // A Speak session still open at End counts as a gap up to End.
+    this.resumeAudio();
+    const audioBlob = this.stoppedAudio?.blob;
+    const audioChunks = this.stoppedAudio?.chunks;
 
     const endedAtMs = Date.now();
     const pausedMs = this.activeSession.pausedAtMs
@@ -361,13 +402,19 @@ export class Recorder {
       },
       hasAudio: Boolean(audioBlob),
       audioMimeType: audioBlob?.type,
+      ...(this.audioGaps.length > 0 ? { audioGaps: this.audioGaps } : {}),
+      ...(this.activeSession.interview
+        ? { kind: "interview" as const, interview: this.activeSession.interview }
+        : {}),
+      ...extras,
     };
 
-    this.activeSession = undefined;
-    this.previousSnapshot = snapshot(scene);
-
     const { audioBlob: _blob, audioChunks: _chunks, ...sessionForSave } = session;
+    // The active session is the only copy of the interview until this write succeeds; a failure leaves it for a retry.
     await saveRecording(session.canvasId, sessionForSave);
+    this.activeSession = undefined;
+    this.stoppedAudio = undefined;
+    this.previousSnapshot = snapshot(scene);
 
     if (audioBlob) {
       session.audioBlob = audioBlob;

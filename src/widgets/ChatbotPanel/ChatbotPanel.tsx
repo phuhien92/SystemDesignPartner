@@ -19,6 +19,11 @@ type ChatbotPanelProps = {
   usingChatgptPlan: boolean;
   onManageUsage: () => void;
   canvasEditedAtRef: MutableRefObject<number>;
+  // A saved interview chose its mode at Start; each new nonce switches the panel to that mode.
+  modeRequest?: { mode: "typed" | "speak"; nonce: number };
+  savesCaptions?: boolean;
+  // The practice is ending: typing and dictation are off until it is saved, and a draft stays in the box.
+  closing?: boolean;
 };
 
 function MessageBubble({ message }: { message: ChatbotMessage }) {
@@ -61,12 +66,19 @@ export function ChatbotPanel({
   usingChatgptPlan,
   onManageUsage,
   canvasEditedAtRef,
+  modeRequest,
+  savesCaptions,
+  closing,
 }: ChatbotPanelProps) {
   const { live } = liveInterview;
   const liveActive = live.status === "live" || live.status === "connecting";
   const [mode, setMode] = useState<"typed" | "speak">("typed");
   const [input, setInput] = useState("");
   const scrollEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (modeRequest) setMode(modeRequest.mode);
+  }, [modeRequest]);
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -83,7 +95,7 @@ export function ChatbotPanel({
 
   function handleSend() {
     const trimmed = input.trim();
-    if (!trimmed) return;
+    if (!trimmed || closing) return;
     onSend(trimmed);
     setInput("");
   }
@@ -134,7 +146,12 @@ export function ChatbotPanel({
             <X size={15} />
           </Button>
         </div>
-        <SpeakOverlay liveInterview={liveInterview} question={state.interviewQuestionFull || state.interviewQuestion} canvasEditedAtRef={canvasEditedAtRef} />
+        <SpeakOverlay
+          liveInterview={liveInterview}
+          question={state.interviewQuestionFull || state.interviewQuestion}
+          savesCaptions={savesCaptions}
+          canvasEditedAtRef={canvasEditedAtRef}
+        />
       </>
     );
   }
@@ -224,7 +241,7 @@ export function ChatbotPanel({
           className={`chatbot-mic-button ${state.isListening ? "chatbot-mic-button--listening" : ""} ${state.isTranscribing ? "chatbot-mic-button--transcribing" : ""}`}
           aria-label={state.isListening ? "Stop listening" : state.isTranscribing ? "Transcribing..." : "Start voice input"}
           onClick={state.isListening ? onStopListening : onStartListening}
-          disabled={state.isTranscribing}
+          disabled={state.isTranscribing || closing}
         >
           {state.isListening ? <Square size={14} /> : state.isTranscribing ? <Loader2 size={16} className="chatbot-spinner" /> : <Mic size={16} />}
         </Button>
@@ -234,7 +251,7 @@ export function ChatbotPanel({
           onKeyDown={handleKeyDown}
           placeholder="Type a question..."
           className="chatbot-text-input"
-          disabled={state.isThinking}
+          disabled={state.isThinking || closing}
         />
         <Button
           type="button"
@@ -242,7 +259,7 @@ export function ChatbotPanel({
           size="icon"
           className="chatbot-send-button"
           aria-label="Send"
-          disabled={!input.trim() || state.isThinking}
+          disabled={!input.trim() || state.isThinking || closing}
           onClick={handleSend}
         >
           <SendHorizontal size={16} />
