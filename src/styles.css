@@ -3018,6 +3018,7 @@ button {
   color: hsl(var(--muted-foreground));
 }
 
+:root[data-theme="light"] .chatbot-error,
 :root[data-theme="light"] .speak-captions .chatbot-live-error {
   color: hsl(var(--destructive));
 }

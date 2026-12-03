@@ -3,6 +3,7 @@ import type { ChatbotMessage, ChatbotState } from "../../entities/chatbot";
 import type { RecordedAction } from "../../features/recorder";
 import { askTypedInterviewer, ChatgptPlanRouteError } from "../../features/chatbot";
 import { VoiceInput } from "../../features/chatbot";
+import { describeChatError } from "../../features/chatbot/lib/describeChatError";
 import type { Settings } from "../../features/settings";
 
 const defaultChatbotState: ChatbotState = {
@@ -102,7 +103,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
         updateChatbotState((prev) => ({
           ...prev,
           isThinking: false,
-          error: e instanceof Error ? e.message : "Failed to get response",
+          error: describeChatError(e),
           errorKind: e instanceof ChatgptPlanRouteError ? e.kind : undefined,
         }));
       }
