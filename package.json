@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.1",
+    "@keen/design-system": "https://github.com/phuhien92/keen-design-system/releases/download/v0.1.0/keen-design-system-0.1.0.tgz",
     "@radix-ui/react-collapsible": "^1.1.13",
     "@radix-ui/react-dialog": "^1.1.16",
     "@radix-ui/react-scroll-area": "^1.2.11",

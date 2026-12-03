@@ -25,8 +25,8 @@ src/
   App.tsx            # Providers + EditorPage
   app/providers/     # Settings and toast contexts
   entities/          # Types per domain (canvas, chatbot, chatgpt-plan, recording, settings)
-  features/          # canvas, chatbot, judge, questions, recorder, settings (api/, lib/, model/, ui/)
-  processes/         # Hooks that run a flow across features (useCanvasProcess, useChatbotProcess, useLiveInterview, useRecordingProcess)
+  features/          # canvas, chatbot, interviews, judge, questions, recorder, settings (api/, lib/, model/, ui/)
+  processes/         # Hooks that run a flow across features (useCanvasProcess, useChatbotProcess, useLiveInterview, useInterviewProcess, useRecordingProcess)
   widgets/           # ChatbotPanel, Sidebar, Toolbar, ToastContainer
   pages/EditorPage/  # The one screen; owns app state with the process hooks
   shared/            # components/ (ui primitives, GlassFace), lib/ (ai, audio, canvas, gemini, geminiLive, orb, realtime)
@@ -42,8 +42,9 @@ tests/               # node --test suites by area; Vitest for the ChatGPT plan f
 - **Security**: the window runs with `contextIsolation` and a preload bridge (`electron/main.ts`); the Vite dev server binds to 127.0.0.1 only.
 - **IPC bridge**: the main process does all file I/O. The renderer calls `window.canvasAPI.*`, `window.recordingAPI.*` and so on, typed in `src/vite-env.d.ts`.
 - **No database**: JSON files under `userData/canvases/` (`index.json`, `.excalidraw` per canvas, `recordings/{sessionId}.json`, `.webm` audio, `.judge.json` reports). Settings in `userData/settings.json`. ChatGPT plan credentials in `userData/chatgpt-plan.json`, owner-only, main process only. See `docs/adr/0002-json-files-under-userdata.md`.
-- **Recording engine**: `Recorder` (`src/features/recorder/model/Recorder.ts`) diffs Excalidraw scene snapshots into semantic events (element_created, element_moved, text_edited...), coalesces rapid changes, snapshots every 10 events, and supports pause and resume. `AudioRecorder` (`src/shared/lib/audio/AudioRecorder.ts`) records WebM chunks alongside. Schema version "1.3".
+- **Recording engine**: `Recorder` (`src/features/recorder/model/Recorder.ts`) diffs Excalidraw scene snapshots into semantic events (element_created, element_moved, text_edited...), coalesces rapid changes, snapshots every 10 events, and supports pause and resume. `AudioRecorder` (`src/shared/lib/audio/AudioRecorder.ts`) records WebM chunks alongside. Schema version "1.4".
 - **AI calls**: OpenRouter goes through `chatCompletion()` in `src/shared/lib/ai/chatCompletion.ts` (3 retries, exponential backoff, 2 minute timeout), shared by the judge, the chatbot and question generation. Typed interviewer replies on a ChatGPT plan go through `window.chatgptPlanAPI` to `electron/chatgptPlan/` and never fall back to OpenRouter (`docs/adr/0003-chatgpt-plan-without-fallback.md`). Transcription uses Gemini in `src/shared/lib/gemini/geminiClient.ts`, with a structured JSON output schema and chunking for long audio.
+- **Saved interviews**: a practice runs an interview from Start to End and is saved as a recording with kind "interview", the level chosen at start and a transcript (Speak keeps captions only, never voice). End writes judge feedback with a hire call. The app opens to the practice dashboard (`src/features/interviews/`, `src/processes/interview/`), styled by Keen's stylesheet (`@keen/design-system`, a pinned release tarball) themed in ink in `src/styles.css`.
 - **Speak orb**: `src/shared/lib/orb/orbState.ts` maps the live session to a state and `src/shared/lib/orb/eyePose.ts` gives each state its eye pose; `src/widgets/ChatbotPanel/OrbEyes.tsx` animates them over the glass face.
 - **Prompts**: the chatbot prompt (`src/features/chatbot/api/buildChatbotPrompt.ts`) never reveals solutions. The judge prompt (`src/features/judge/api/buildJudgePrompt.ts`) is a system and user message pair with the full event timeline and final scene summary.
 
@@ -75,7 +76,7 @@ CI (`.github/workflows/ci.yml`) runs typecheck and tests on every pull request a
 - All styles in `src/styles.css`: no CSS modules, CSS-in-JS or Tailwind. UI follows `.unslop-anything/design-system.md`; do not add a second palette, font or radius.
 - Native APIs (`fetch`, `crypto.randomUUID()`), no axios, no lodash. (`class-variance-authority` stays for the shared UI primitives.)
 - Canvas theme goes through `normalizeCanvasTheme()`: only "dark" or "light". The Excalidraw component is keyed by `activeCanvasId` to remount on switch.
-- Bump the recording schema version (now "1.3") when the session format changes.
+- Bump the recording schema version (now "1.4") when the session format changes.
 - A new dependency or AI provider route, an IPC or storage format change, or a `schemaVersion` bump ships with a decision record in `docs/adr/` (see its README). Read the records before undoing a past choice.
 - Tests never touch the real `userData` folder.
 - Pull requests fill in `.github/pull_request_template.md`: verified, ran without error, needs a human, not run.

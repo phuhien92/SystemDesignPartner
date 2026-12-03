@@ -17,11 +17,12 @@ const ORB_LABEL: Record<OrbState, string> = {
   muted: "Muted",
 };
 
-type Props = { liveInterview: LiveInterviewApi; question: string; canvasEditedAtRef: MutableRefObject<number> };
+// savesCaptions: this Speak session belongs to a saved interview, so its captions are kept and sent for feedback.
+type Props = { liveInterview: LiveInterviewApi; question: string; canvasEditedAtRef: MutableRefObject<number>; savesCaptions?: boolean };
 
 // The spoken interview: the interviewer is a flat ink orb with eyes at the bottom right of the
-// canvas, with a captions card beside it. The eyes show whose turn it is. Captions live only in memory.
-export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef }: Props) {
+// canvas, with a captions card beside it. Captions live in memory; only a saved interview writes them (savesCaptions).
+export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef, savesCaptions = false }: Props) {
   const { live, startBlockedReason, provider } = liveInterview;
   const rootRef = useRef<HTMLDivElement>(null);
   const captionsEndRef = useRef<HTMLDivElement>(null);
@@ -88,6 +89,8 @@ export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef }: Pro
     setText("");
   }
 
+  const savedNote =
+    "Your voice is not saved. Captions of both sides are saved on this computer with times as part of this interview, and are sent to your Judge model when you end the interview to write feedback.";
   const orbClick = live.status === "idle" ? liveInterview.requestStart : undefined;
 
   const providerChoice = (
@@ -128,7 +131,7 @@ export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef }: Pro
                     <p>
                       The interviewer is an AI voice. While the session runs, your microphone audio is sent to Google
                       (Gemini), which replies in speech. This uses your Gemini API key and is free of charge on a free
-                      key. Audio and captions are not saved or recorded by this app.
+                      key. {savesCaptions ? savedNote : "Audio and captions are not saved or recorded by this app."}
                     </p>
                     <p>
                       Google may use what you say and its replies to improve its products, and people may review it,
@@ -140,7 +143,7 @@ export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef }: Pro
                   <p>
                     The interviewer is an AI voice. While the session runs, your microphone audio is sent to OpenAI,
                     which replies in speech. OpenAI bills this to your API key by usage (audio and text tokens),
-                    separately from OpenRouter. Audio and captions are not saved or recorded.
+                    separately from OpenRouter. {savesCaptions ? savedNote : "Audio and captions are not saved or recorded."}
                   </p>
                 )}
                 {startBlockedReason && <span className="chatbot-live-error" role="alert">{startBlockedReason}</span>}

@@ -11,6 +11,9 @@ importers:
       '@excalidraw/excalidraw':
         specifier: ^0.18.1
         version: 0.18.1(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@keen/design-system':
+        specifier: https://github.com/phuhien92/keen-design-system/releases/download/v0.1.0/keen-design-system-0.1.0.tgz
+        version: https://github.com/phuhien92/keen-design-system/releases/download/v0.1.0/keen-design-system-0.1.0.tgz(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@radix-ui/react-collapsible':
         specifier: ^1.1.13
         version: 1.2.1(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -420,6 +423,13 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@keen/design-system@https://github.com/phuhien92/keen-design-system/releases/download/v0.1.0/keen-design-system-0.1.0.tgz':
+    resolution: {integrity: sha512-Qkkbe31CRKp4Hg4r0Dv7Sa17TGN6Q2oB57fO3iW2aL9UJqXMEiWrG2rWxwk/MayCPcGZ4IfogQARJtjlsl+J5w==, tarball: https://github.com/phuhien92/keen-design-system/releases/download/v0.1.0/keen-design-system-0.1.0.tgz}
+    version: 0.1.0
+    peerDependencies:
+      react: ^18.3.0 || ^19.0.0
+      react-dom: ^18.3.0 || ^19.0.0
 
   '@malept/cross-spawn-promise@2.0.0':
     resolution: {integrity: sha512-1DpKU0Z5ThltBwjNySMC14g0CkbyhCaz9FkhxqNsZI6uAPJXFS8cMXlBKo26FJ8ZuW6S9GCMcR9IO5k2X5/9Fg==}
@@ -3419,6 +3429,14 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  '@keen/design-system@https://github.com/phuhien92/keen-design-system/releases/download/v0.1.0/keen-design-system-0.1.0.tgz(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+    dependencies:
+      lucide-react: 1.85.0(@types/react@18.3.32)(react@18.3.1)
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+    transitivePeerDependencies:
+      - '@types/react'
 
   '@malept/cross-spawn-promise@2.0.0':
     dependencies:

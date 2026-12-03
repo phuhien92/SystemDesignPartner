@@ -12,6 +12,11 @@ export async function saveRecording(canvasId: string, session: RecordingSession)
   return window.recordingAPI.save(canvasId, session);
 }
 
+/** For a change to a recording that already exists; refused, not recreated, if it was deleted meanwhile. */
+export async function saveExistingRecording(canvasId: string, session: RecordingSession) {
+  return window.recordingAPI.saveExisting(canvasId, session);
+}
+
 export async function deleteRecording(canvasId: string, sessionId: string) {
   return window.recordingAPI.delete(canvasId, sessionId);
 }

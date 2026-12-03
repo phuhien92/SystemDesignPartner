@@ -25,6 +25,9 @@ export type LiveCaption = {
   // The interviewer was cut off. The text may include a part that was never heard,
   // because the transcript can finish before the audio does.
   interrupted?: boolean;
+  // Session-clock milliseconds (pauses left out) when the caption began and when it last changed.
+  startMs: number;
+  endMs: number;
 };
 
 export type LiveInterviewState = {
@@ -70,6 +73,10 @@ type Options = {
   onProviderChange: (provider: "gemini" | "openai") => void;
   geminiKeySet: boolean;
   model: string; question: string; scope: string; recordingWithAudio: boolean; chatMicActive: boolean;
+  // Reads the session clock; captions are stamped with it so they line up with the board and chat.
+  getElapsedMs?: () => number;
+  // Set while the interview is being ended: no Speak session may start until it is saved.
+  closingReason?: string;
 };
 
 function waitAfter(
@@ -83,18 +90,27 @@ function waitAfter(
   return { awaitingReplySince: next.since, replyStarted: next.replyStarted };
 }
 
-function mergeCaption(captions: LiveCaption[], effect: CaptionEffect): LiveCaption[] {
+function mergeCaption(captions: LiveCaption[], effect: CaptionEffect, nowMs: number): LiveCaption[] {
   const index = captions.findIndex((c) => c.id === effect.itemId && c.role === effect.role);
   if (index === -1) {
-    return [...captions, { id: effect.itemId, role: effect.role, text: effect.text, final: effect.final }];
+    return [
+      ...captions,
+      { id: effect.itemId, role: effect.role, text: effect.text, final: effect.final, startMs: nowMs, endMs: nowMs },
+    ];
   }
   const existing = captions[index];
   const text = effect.final ? effect.text : existing.text + effect.text;
-  return captions.map((c, i) => (i === index ? { ...c, text, final: effect.final } : c));
+  return captions.map((c, i) => (i === index ? { ...c, text, final: effect.final, endMs: nowMs } : c));
 }
 
-// Live captions live only in this hook's memory: they are never written to the
-// chat history, the recording, or the judge input.
+function interruptCaption(captions: LiveCaption[], itemId: string, nowMs: number): LiveCaption[] {
+  return captions.map((c) =>
+    c.id === itemId && c.role === "assistant" ? { ...c, final: true, interrupted: true, endMs: nowMs } : c,
+  );
+}
+
+// Live captions live in this hook's memory. They reach disk only when an interview ends, through
+// collectCaptions(); outside an interview nothing is written.
 export function useLiveInterview({
   provider,
   onProviderChange,
@@ -104,6 +120,8 @@ export function useLiveInterview({
   scope,
   recordingWithAudio,
   chatMicActive,
+  getElapsedMs,
+  closingReason,
 }: Options) {
   const [live, setLive] = useState<LiveInterviewState>(idleState);
   const [keyStored, setKeyStored] = useState(false);
@@ -112,6 +130,14 @@ export function useLiveInterview({
   const startedAtRef = useRef(0);
   const lastActivityRef = useRef(0);
   const warnedRef = useRef(false);
+  const getElapsedMsRef = useRef(getElapsedMs);
+  getElapsedMsRef.current = getElapsedMs;
+  // The interview's own caption log, fed straight from the provider callbacks so it does not depend on the overlay:
+  // a new Speak session (they end at 30 minutes), a settings change or a closed overlay never drops earlier captions.
+  const logRef = useRef<LiveCaption[]>([]);
+  const keepLogRef = useRef(false);
+  // Each Speak session numbers its own turns from zero, so the log tells sessions apart by this prefix.
+  const voiceSessionRef = useRef(0);
   const candidateMsRef = useRef(0);
   const interviewerMsRef = useRef(0);
   const speakingSinceRef = useRef<{ candidate: number | null; interviewer: number | null }>({
@@ -132,17 +158,20 @@ export function useLiveInterview({
     void refreshKey();
   }, [refreshKey]);
 
-  const startBlockedReason = recordingWithAudio
+  const keyBlockedReason =
+    provider === "gemini" && !geminiKeySet
+      ? "Add a Gemini API key in Settings to use live voice."
+      : provider === "openai" && !keyStored
+        ? "Add an OpenAI API key in Settings to use live voice."
+        : undefined;
+
+  const startBlockedReason = closingReason
+    ? closingReason
+    : recordingWithAudio
     ? "End the recording first: an audio recording would capture the live conversation."
     : chatMicActive
       ? "Stop the chat microphone first."
-      : provider === "gemini" && !geminiKeySet
-        ? "Add a Gemini API key in Settings to use live voice."
-        : provider === "openai" && !keyStored
-          ? "Add an OpenAI API key in Settings to use live voice."
-          : !question.trim()
-            ? "Generate a question first."
-            : undefined;
+      : keyBlockedReason ?? (!question.trim() ? "Generate a question first." : undefined);
 
   const requestStart = useCallback(() => {
     if (startBlockedReason) return;
@@ -178,6 +207,9 @@ export function useLiveInterview({
   // Called from the consent button: this click is the only thing that opens the microphone.
   const confirmStart = useCallback(() => {
     if (startBlockedReason || sessionRef.current) return;
+    if (!keepLogRef.current) logRef.current = [];
+    const voiceSession = ++voiceSessionRef.current;
+    const scoped = (itemId: string) => `${voiceSession}:${itemId}`;
     candidateMsRef.current = 0;
     interviewerMsRef.current = 0;
     speakingSinceRef.current = { candidate: null, interviewer: null };
@@ -188,15 +220,16 @@ export function useLiveInterview({
     const callbacks: RealtimeCallbacks = {
       onCaption: (effect) => {
         lastActivityRef.current = Date.now();
-        setLive((prev) => ({ ...prev, captions: mergeCaption(prev.captions, effect) }));
+        const nowMs = getElapsedMsRef.current?.() ?? 0;
+        const scopedEffect = { ...effect, itemId: scoped(effect.itemId) };
+        logRef.current = mergeCaption(logRef.current, scopedEffect, nowMs);
+        setLive((prev) => ({ ...prev, captions: mergeCaption(prev.captions, scopedEffect, nowMs) }));
       },
-      onCaptionInterrupted: (itemId) =>
-        setLive((prev) => ({
-          ...prev,
-          captions: prev.captions.map((c) =>
-            c.id === itemId && c.role === "assistant" ? { ...c, final: true, interrupted: true } : c,
-          ),
-        })),
+      onCaptionInterrupted: (itemId) => {
+        const nowMs = getElapsedMsRef.current?.() ?? 0;
+        logRef.current = interruptCaption(logRef.current, scoped(itemId), nowMs);
+        setLive((prev) => ({ ...prev, captions: interruptCaption(prev.captions, scoped(itemId), nowMs) }));
+      },
       onTurnSubmitted: () =>
         setLive((prev) => ({ ...prev, ...waitAfter(prev, "turn-submitted") })),
       // Gemini reports every audio packet; only the first of a reply changes anything.
@@ -240,6 +273,28 @@ export function useLiveInterview({
 
   const end = useCallback(() => {
     sessionRef.current?.end();
+    // A consent notice still open at End has captured nothing; close it so it cannot be confirmed afterwards.
+    setLive((prev) => (prev.status === "consent" ? { ...idleState, mode: prev.mode } : prev));
+  }, []);
+
+  // An interview starts a fresh log and keeps it until it ends; only the interview's own End reads and releases it.
+  const beginCaptionLog = useCallback(() => {
+    logRef.current = [];
+    keepLogRef.current = true;
+  }, []);
+
+  // Every caption of the interview so far, earlier Speak sessions first.
+  const collectCaptions = useCallback(() => {
+    const captions = logRef.current.map((c) => ({
+      role: c.role,
+      text: c.text,
+      startMs: c.startMs,
+      endMs: c.endMs,
+      ...(c.interrupted ? { interrupted: true } : {}),
+    }));
+    logRef.current = [];
+    keepLogRef.current = false;
+    return captions;
   }, []);
 
   // A session left open bills until it ends: warn near the cap, then end it, and end one nobody is using.
@@ -325,6 +380,7 @@ export function useLiveInterview({
   useEffect(() => {
     if (scopeRef.current === scope) return;
     scopeRef.current = scope;
+    if (!keepLogRef.current) logRef.current = [];
     sessionRef.current?.end();
     setLive((prev) => ({ ...idleState, mode: prev.mode }));
   }, [scope]);
@@ -335,6 +391,9 @@ export function useLiveInterview({
     provider,
     chooseProvider: onProviderChange,
     refreshKey,
+    keyBlockedReason,
+    beginCaptionLog,
+    collectCaptions,
     startBlockedReason,
     requestStart,
     cancelConsent,

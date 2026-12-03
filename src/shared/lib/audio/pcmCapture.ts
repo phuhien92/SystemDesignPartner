@@ -35,11 +35,13 @@ export class PcmCapture {
   private source: MediaStreamAudioSourceNode | null = null;
   private workletNode: AudioWorkletNode | null = null;
   private onChunk: ((base64: string) => void) | null = null;
+  private stopped = false;
 
   async start(onChunk: (base64: string) => void): Promise<void> {
     this.onChunk = onChunk;
+    this.stopped = false;
     this.audioContext = await ensureSharedCtx();
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         sampleRate: TARGET_SAMPLE_RATE,
         channelCount: 1,
@@ -47,6 +49,12 @@ export class PcmCapture {
         noiseSuppression: true,
       },
     });
+    // stop() may have run while the browser was still asking for the microphone; the stream that arrives late is ours to close.
+    if (this.stopped) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    this.stream = stream;
     this.source = this.audioContext.createMediaStreamSource(this.stream);
     this.workletNode = new AudioWorkletNode(this.audioContext, "pcm-processor");
     this.workletNode.port.onmessage = (event) => {
@@ -61,6 +69,7 @@ export class PcmCapture {
   }
 
   stop(): void {
+    this.stopped = true;
     this.workletNode?.disconnect();
     this.source?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());

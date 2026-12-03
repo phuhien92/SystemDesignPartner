@@ -7,6 +7,7 @@ import {
   loadRecording,
   saveAudioBlob,
   saveRecording,
+  saveExistingRecording,
 } from "../../features/recorder";
 import type { RecordingSession } from "../../features/recorder";
 import type { TranscriptionStatus } from "../../features/recorder";
@@ -14,6 +15,7 @@ import { runTranscription } from "../../features/recorder";
 import { persistTranscription } from "../../features/recorder";
 import { loadAudioBlob } from "../../features/recorder";
 import type { ExcalidrawElementData } from "../../shared/types";
+import type { InterviewMeta } from "../../entities/interview";
 
 type SceneState = {
   elements: readonly ExcalidrawElementData[];
@@ -27,6 +29,7 @@ type RecordingProcessOptions = {
   geminiApiKey: string;
   audioModel: string;
   enableAudioRecording: boolean;
+  enableAudioTranscription: boolean;
   chatbotStateRef: React.MutableRefObject<ChatbotState>;
   refreshRecordings: (canvasId?: string) => Promise<unknown>;
   setSelectedRecording: (session: RecordingSession | undefined | ((prev: RecordingSession | undefined) => RecordingSession | undefined)) => void;
@@ -39,6 +42,7 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
     geminiApiKey,
     audioModel,
     enableAudioRecording,
+    enableAudioTranscription,
     chatbotStateRef,
     refreshRecordings,
     setSelectedRecording,
@@ -49,6 +53,9 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
   const [isPaused, setIsPaused] = useState(false);
   // Audio capture is fixed when a recording starts; the setting can change while it runs.
   const [audioAtStart, setAudioAtStart] = useState(false);
+  // A Speak session pauses the microphone recording so the two never capture each other.
+  const [audioSuspended, setAudioSuspended] = useState(false);
+  const [interviewRecording, setInterviewRecording] = useState(false);
   const [durationMs, setDurationMs] = useState(0);
   const [startedAtMs, setStartedAtMs] = useState<number>();
   const [lastSession, setLastSession] = useState<RecordingSession>();
@@ -72,17 +79,28 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
     return () => window.clearInterval(interval);
   }, [isRecording]);
 
+  // An interview passes its own question (chat state may not have settled yet) and decides about audio:
+  // Speak interviews keep captions only, so they never start an audio recording.
   const startRecording = useCallback(
-    async (canvasId: string, canvasName: string, scene: SceneState) => {
+    async (
+      canvasId: string,
+      canvasName: string,
+      scene: SceneState,
+      interview?: { meta: InterviewMeta; audio: boolean },
+    ) => {
+      const audio = interview ? interview.audio && enableAudioRecording : enableAudioRecording;
       await recorderRef.current.start(
         canvasId,
         canvasName,
         scene,
-        enableAudioRecording,
-        chatbotStateRef.current.interviewQuestionFull || undefined,
+        audio,
+        interview?.meta.question ?? (chatbotStateRef.current.interviewQuestionFull || undefined),
+        interview?.meta,
       );
       setIsRecording(true);
-      setAudioAtStart(enableAudioRecording);
+      setAudioAtStart(audio);
+      setAudioSuspended(false);
+      setInterviewRecording(interview !== undefined);
       setIsPaused(false);
       setDurationMs(0);
       setStartedAtMs(recorderRef.current.startedAtMs);
@@ -96,55 +114,101 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
     setIsPaused(true);
   }, []);
 
+  const suspendAudio = useCallback(() => {
+    recorderRef.current.suspendAudio();
+    setAudioSuspended(true);
+  }, []);
+
+  const resumeAudio = useCallback(() => {
+    recorderRef.current.resumeAudio();
+    setAudioSuspended(false);
+  }, []);
+
   const resumeRecording = useCallback(() => {
     recorderRef.current.resume();
     setIsPaused(false);
   }, []);
 
+  // An interview passes its transcript as extras so one save holds everything, and waits for audio transcription
+  // so the feedback sees the candidate's recorded words. If the first save throws, the recorder still holds the
+  // interview, so calling stop again retries it; everything after the save is best effort and never loses the interview.
   const stopRecording = useCallback(
-    async (scene: SceneState) => {
-      const session = await recorderRef.current.stop(scene);
+    async (
+      scene: SceneState,
+      options?: { extras?: Partial<RecordingSession>; awaitTranscription?: boolean; onNotice?: (message: string) => void },
+    ) => {
+      const session = await recorderRef.current.stop(scene, options?.extras);
       setIsRecording(false);
+      setInterviewRecording(false);
+      setAudioSuspended(false);
       setIsPaused(false);
       setDurationMs(0);
       setStartedAtMs(undefined);
       if (session) {
-        if (chatbotStateRef.current.messages.length > 0) {
+        if (!session.interview && chatbotStateRef.current.messages.length > 0) {
           session.chatHistory = chatbotStateRef.current.messages;
           await saveRecording(session.canvasId, session);
         }
         setLastSession(session);
         if (session.audioBlob) {
-          await saveAudioBlob(session.canvasId, session.sessionId, session.audioBlob);
+          try {
+            await saveAudioBlob(session.canvasId, session.sessionId, session.audioBlob);
+          } catch (err) {
+            if (!session.interview) throw err;
+            console.error("Saving the interview audio failed:", err);
+            options?.onNotice?.("The interview is saved, but its audio could not be saved, so feedback uses the chat and captions only.");
+            session.audioBlob = undefined;
+            // The file written at Stop says it has audio; correct it so nothing later looks for a file that is not there.
+            session.hasAudio = false;
+            await saveExistingRecording(session.canvasId, session).catch((e) => console.error("Marking the interview as having no audio failed:", e));
+          }
         }
-        if (session.audioBlob && geminiApiKey) {
-          runTranscription(
+        let transcribing: Promise<RecordingSession> | undefined;
+        if (session.audioBlob && geminiApiKey && (!session.interview || enableAudioTranscription)) {
+          transcribing = runTranscription(
             geminiApiKey,
             audioModel,
             session.audioBlob,
             session.sessionId,
             setTranscriptionStatus,
           )
-            .then(async (segments) => {
-              await persistTranscription(session.canvasId, session.sessionId, segments);
-              await refreshRecordings(session.canvasId);
-              const updated = await loadRecording(session.canvasId, session.sessionId);
-              setLastSession((prev) =>
-                prev?.sessionId === session.sessionId ? updated : prev,
-              );
-              setSelectedRecording((prev) =>
-                prev?.sessionId === session.sessionId ? updated : prev,
-              );
-            })
-            .catch((err) => {
-              console.error("Transcription failed:", err);
-            });
+            .then(
+              async (segments) => {
+                let updated: RecordingSession;
+                try {
+                  updated = await persistTranscription(session.canvasId, session.sessionId, segments);
+                } catch (err) {
+                  console.error("Saving the transcription failed:", err);
+                  if (session.interview) {
+                    options?.onNotice?.("The interview is saved, but its transcription could not be saved, so feedback uses the chat and captions only.");
+                  }
+                  return session;
+                }
+                setLastSession((prev) => (prev?.sessionId === session.sessionId ? updated : prev));
+                setSelectedRecording((prev) => (prev?.sessionId === session.sessionId ? updated : prev));
+                await refreshRecordings(session.canvasId).catch((err) => console.error("Refreshing recordings failed:", err));
+                return updated;
+              },
+              (err) => {
+                console.error("Transcription failed:", err);
+                if (session.interview) {
+                  options?.onNotice?.("The interview is saved, but its audio could not be transcribed, so feedback uses the chat and captions only.");
+                }
+                return session;
+              },
+            );
         }
-        await refreshRecordings(session.canvasId);
+        await refreshRecordings(session.canvasId).catch((err) => {
+          if (!session.interview) throw err;
+          console.error("Refreshing recordings failed:", err);
+        });
+        if (options?.awaitTranscription && transcribing) {
+          return transcribing;
+        }
       }
       return session;
     },
-    [chatbotStateRef, geminiApiKey, audioModel, refreshRecordings, setSelectedRecording],
+    [chatbotStateRef, geminiApiKey, audioModel, enableAudioTranscription, refreshRecordings, setSelectedRecording],
   );
 
   const runJudgeEvaluation = useCallback(
@@ -195,9 +259,8 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
           session.sessionId,
           setTranscriptionStatus,
         );
-        await persistTranscription(session.canvasId, session.sessionId, segments);
+        const updated = await persistTranscription(session.canvasId, session.sessionId, segments);
         await refreshRecordings(session.canvasId);
-        const updated = await loadRecording(session.canvasId, session.sessionId);
         setLastSession((prev) =>
           prev?.sessionId === session.sessionId ? updated : prev,
         );
@@ -224,9 +287,14 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
     recorderRef.current.recordCustomEvent(action, summary);
   }, []);
 
+  const getElapsedMs = useCallback(() => recorderRef.current.elapsedMs(), []);
+
   return {
     isRecording,
-    recordingHasAudio: isRecording && audioAtStart,
+    recordingHasAudio: isRecording && audioAtStart && !audioSuspended,
+    recordingIsInterview: interviewRecording,
+    suspendAudio,
+    resumeAudio,
     isPaused,
     durationMs,
     startedAtMs,
@@ -246,5 +314,6 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
     retryTranscription,
     recordChange,
     recordCustomEvent,
+    getElapsedMs,
   };
 }

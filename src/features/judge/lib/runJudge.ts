@@ -3,6 +3,7 @@ import type { RecordingSession } from "../../../entities/recording";
 import type { JudgeStatus } from "../../../entities/recording";
 import { buildJudgePrompt } from "../api/buildJudgePrompt";
 import type { JudgeReport } from "../model/types";
+import { parseInterviewFeedback } from "../../interviews/model/feedback";
 
 function extractJson(text: string): string {
   const fenceMatch = text.match(/```(?:json)?\s*\n?([\s\S]*?)\n?\s*```/);
@@ -33,19 +34,24 @@ export async function runJudge(
     const jsonText = extractJson(response);
     const parsed = JSON.parse(jsonText) as Record<string, unknown>;
 
-    if (!validateReport(parsed)) {
-      throw new Error("Invalid judge response: missing required fields (dimensions, overallScore)");
+    const judgedAt = new Date().toISOString();
+    let report: JudgeReport;
+    if (session.interview) {
+      report = parseInterviewFeedback(parsed, { sessionId, model, judgedAt, level: session.interview.level });
+    } else {
+      if (!validateReport(parsed)) {
+        throw new Error("Invalid judge response: missing required fields (dimensions, overallScore)");
+      }
+      report = {
+        sessionId,
+        model,
+        judgedAt,
+        dimensions: parsed.dimensions,
+        overallScore: parsed.overallScore,
+        strengths: parsed.strengths as string[],
+        improvements: parsed.improvements as string[],
+      };
     }
-
-    const report: JudgeReport = {
-      sessionId,
-      model,
-      judgedAt: new Date().toISOString(),
-      dimensions: parsed.dimensions,
-      overallScore: parsed.overallScore,
-      strengths: parsed.strengths as string[],
-      improvements: parsed.improvements as string[],
-    };
 
     onStatusChange({ state: "done", sessionId, report });
     return report;
