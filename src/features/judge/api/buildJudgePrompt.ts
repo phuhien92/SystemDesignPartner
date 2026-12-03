@@ -340,7 +340,10 @@ ${OLD_FORMAT}`;
   ];
 }
 
-/** The session as the Judge reads it: question, level, transcript, drawing timeline and final scene. The tutor reads the same record. */
+/**
+ * The session record: question, transcript, drawing timeline and final board or scene. The level is included for the
+ * coaching call and the tutor; the three checklist runs and the plain Judge pass `withLevel` false so scoring never sees it.
+ */
 export function buildInterviewRecord(session: RecordingSession, withLevel = true): string {
   const durationMin = Math.floor(session.durationMs / 60000);
   const durationSec = Math.floor((session.durationMs % 60000) / 1000);
