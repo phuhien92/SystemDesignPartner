@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createLiveBridge } from "./liveBridge";
 import { listInterviewSummaries } from "./interviewIndex";
+import { appendDraftAudio, discardDraft, listDrafts, loadDraft, saveDraft } from "./interviewDrafts";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultSettings, type Settings } from "../src/entities/settings/model/types";
@@ -416,6 +417,19 @@ app.whenReady().then(() => {
 
   ipcMain.handle("recording:list", (_event, canvasId: string) => listRecordings(canvasId));
   ipcMain.handle("interview:list", () => listInterviewSummaries(canvasesRoot()));
+  ipcMain.handle("interview-draft:list", () => listDrafts(canvasesRoot()));
+  ipcMain.handle("interview-draft:load", (_event, canvasId: string, sessionId: string) =>
+    loadDraft(canvasesRoot(), canvasId, sessionId),
+  );
+  ipcMain.handle("interview-draft:save", (_event, canvasId: string, draft: unknown) =>
+    saveDraft(canvasesRoot(), canvasId, draft),
+  );
+  ipcMain.handle("interview-draft:append-audio", (_event, canvasId: string, sessionId: string, bytes: ArrayBuffer) =>
+    appendDraftAudio(canvasesRoot(), canvasId, sessionId, bytes),
+  );
+  ipcMain.handle("interview-draft:discard", (_event, canvasId: string, sessionId: string) =>
+    discardDraft(canvasesRoot(), canvasId, sessionId),
+  );
   ipcMain.handle("recording:load", (_event, canvasId: string, sessionId: string) =>
     loadRecording(canvasId, sessionId),
   );

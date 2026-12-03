@@ -16,6 +16,7 @@ import { persistTranscription } from "../../features/recorder";
 import { loadAudioBlob } from "../../features/recorder";
 import type { ExcalidrawElementData } from "../../shared/types";
 import type { InterviewMeta } from "../../entities/interview";
+import type { InterviewDraft } from "../../features/interviews/model/draft";
 
 type SceneState = {
   elements: readonly ExcalidrawElementData[];
@@ -108,6 +109,31 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
     },
     [enableAudioRecording, chatbotStateRef],
   );
+
+  // An interrupted interview continues from its draft: the clock, events and earlier audio carry over.
+  const restoreInterview = useCallback(
+    async (draft: InterviewDraft, scene: SceneState, priorAudio: Blob | null) => {
+      const audio = draft.interview.mode === "typed" && enableAudioRecording;
+      await recorderRef.current.restoreInterview(draft, scene, priorAudio, audio);
+      setIsRecording(true);
+      setAudioAtStart(audio || priorAudio !== null);
+      setAudioSuspended(false);
+      setInterviewRecording(true);
+      setIsPaused(false);
+      setDurationMs(draft.elapsedMs);
+      setStartedAtMs(recorderRef.current.startedAtMs);
+      setLastSession(undefined);
+    },
+    [enableAudioRecording],
+  );
+
+  const getSessionId = useCallback(() => recorderRef.current.sessionId, []);
+  const draftSnapshot = useCallback(
+    (parts: Parameters<Recorder["draftSnapshot"]>[0]) => recorderRef.current.draftSnapshot(parts),
+    [],
+  );
+  const takePendingAudio = useCallback(() => recorderRef.current.takePendingAudio(), []);
+  const requeueAudio = useCallback((taken: ReturnType<Recorder["takePendingAudio"]>) => recorderRef.current.requeueAudio(taken), []);
 
   const pauseRecording = useCallback(() => {
     recorderRef.current.pause();
@@ -307,6 +333,11 @@ export function useRecordingProcess(options: RecordingProcessOptions) {
     showJudgeReport,
     setShowJudgeReport,
     startRecording,
+    restoreInterview,
+    getSessionId,
+    draftSnapshot,
+    takePendingAudio,
+    requeueAudio,
     pauseRecording,
     resumeRecording,
     stopRecording,

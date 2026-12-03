@@ -10,6 +10,9 @@ import { activeElapsedMs } from "./clock";
 import { saveRecording } from "./RecordingStore";
 import { QUESTION_ELEMENT_ID, type InterviewMeta } from "../../../entities/interview/model/types";
 import type { InteractionEvent, RecordingSession, RecordedAction } from "./types";
+import { INTERVIEW_DRAFT_VERSION, resumeAudioGap, type DraftEvent, type InterviewDraft } from "../../interviews/model/draft";
+import type { SpeakCaption } from "../../interviews/model/transcript";
+import type { ChatbotMessage } from "../../../shared/types";
 import type { ExcalidrawElementData } from "../../../shared/types";
 
 type SceneInput = {
@@ -33,7 +36,8 @@ type ActiveSession = {
 
 const SNAPSHOT_INTERVAL = 10;
 
-const RECORDING_SCHEMA_VERSION = "1.4";
+// 1.5 adds resumes (an interview that was interrupted and resumed); 1.4 and older files read as before.
+const RECORDING_SCHEMA_VERSION = "1.5";
 
 const makeId = () =>
   globalThis.crypto?.randomUUID?.() ?? `session-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -233,6 +237,15 @@ export class Recorder {
   private stoppedAudio?: Awaited<ReturnType<AudioRecorder["stop"]>>;
   private audioGaps: { startMs: number; endMs: number }[] = [];
   private audioSuspendedAtMs?: number;
+  // Interview draft: audio recorded before an interruption, the pieces recorded since the last draft save, and where the saved audio reaches.
+  private priorAudio?: Blob;
+  private pendingAudio: Blob[] = [];
+  private audioSavedMs = 0;
+  private resumes: { atMs: number; resumedAt: string }[] = [];
+
+  get sessionId() {
+    return this.activeSession?.sessionId;
+  }
 
   get startedAtMs() {
     return this.activeSession?.startedAtMs;
@@ -261,6 +274,12 @@ export class Recorder {
     this.stoppedAudio = undefined;
     this.audioGaps = [];
     this.audioSuspendedAtMs = undefined;
+    this.priorAudio = undefined;
+    this.pendingAudio = [];
+    this.audioSavedMs = 0;
+    this.resumes = [];
+    // Only an interview keeps a draft, so only an interview collects audio pieces for it.
+    this.audioRecorder.setOnData(interview ? (blob) => this.pendingAudio.push(blob) : undefined);
     this.activeSession = {
       sessionId: makeId(),
       canvasId,
@@ -295,6 +314,85 @@ export class Recorder {
       }
     }
 
+    return this.activeSession;
+  }
+
+  /** Takes the audio recorded since the last call. A caller that fails to keep it hands it back with requeueAudio. */
+  takePendingAudio() {
+    const blobs = this.pendingAudio;
+    const previousSavedMs = this.audioSavedMs;
+    this.pendingAudio = [];
+    const atMs = this.elapsedMs();
+    if (blobs.length > 0) this.audioSavedMs = atMs;
+    return { blobs, atMs, previousSavedMs };
+  }
+
+  requeueAudio(taken: ReturnType<Recorder["takePendingAudio"]>) {
+    this.pendingAudio = [...taken.blobs, ...this.pendingAudio];
+    this.audioSavedMs = taken.previousSavedMs;
+  }
+
+  /** The running interview as a draft, or undefined when no interview is being recorded. */
+  draftSnapshot(parts: { messages: ChatbotMessage[]; captions: SpeakCaption[] }): InterviewDraft | undefined {
+    const session = this.activeSession;
+    if (!session?.interview) return undefined;
+    const mimeType = this.audioRecorder.mimeType ?? this.priorAudio?.type;
+    const hasAudio = this.priorAudio !== undefined || this.audioRecorder.isRecording || this.audioRecorder.isPaused;
+    return {
+      draftVersion: INTERVIEW_DRAFT_VERSION,
+      savedAt: new Date().toISOString(),
+      sessionId: session.sessionId,
+      canvasId: session.canvasId,
+      canvasName: session.canvasName,
+      ...(session.question !== undefined ? { question: session.question } : {}),
+      interview: session.interview,
+      startedAt: session.startedAt,
+      elapsedMs: this.elapsedMs(),
+      events: session.events as DraftEvent[],
+      audioGaps: this.audioGaps,
+      ...(this.audioSuspendedAtMs !== undefined ? { openAudioGapStartMs: this.audioSuspendedAtMs } : {}),
+      audio: hasAudio ? { mimeType: mimeType ?? "audio/webm", savedMs: this.audioSavedMs } : null,
+      resumes: this.resumes,
+      messages: parts.messages,
+      captions: parts.captions,
+    };
+  }
+
+  /**
+   * Continues an interrupted interview from its draft. The session clock picks up where the draft left off, so the
+   * time the app was closed counts for nothing; audio recorded before the interruption is kept and new audio follows it.
+   */
+  async restoreInterview(draft: InterviewDraft, scene: SceneInput, priorAudio: Blob | null, enableAudio: boolean) {
+    const now = Date.now();
+    this.stoppedAudio = undefined;
+    this.priorAudio = priorAudio ?? undefined;
+    this.pendingAudio = [];
+    this.audioSavedMs = draft.elapsedMs;
+    this.audioGaps = [...draft.audioGaps];
+    const gap = priorAudio ? resumeAudioGap(draft) : undefined;
+    if (gap) this.audioGaps.push(gap);
+    this.audioSuspendedAtMs = undefined;
+    this.resumes = [...draft.resumes, { atMs: draft.elapsedMs, resumedAt: new Date(now).toISOString() }];
+    this.audioRecorder.setOnData((blob) => this.pendingAudio.push(blob));
+    this.activeSession = {
+      sessionId: draft.sessionId,
+      canvasId: draft.canvasId,
+      canvasName: draft.canvasName,
+      question: draft.question,
+      interview: draft.interview,
+      startedAt: draft.startedAt,
+      startedAtMs: now - draft.elapsedMs,
+      events: [...draft.events] as InternalInteractionEvent[],
+      totalPausedMs: 0,
+    };
+    this.previousSnapshot = snapshot(scene);
+    if (enableAudio) {
+      try {
+        await this.audioRecorder.start();
+      } catch {
+        this.activeSession.audioFailed = true;
+      }
+    }
     return this.activeSession;
   }
 
@@ -382,7 +480,10 @@ export class Recorder {
     }
     // A Speak session still open at End counts as a gap up to End.
     this.resumeAudio();
-    const audioBlob = this.stoppedAudio?.blob;
+    // Audio recorded before an interruption comes first; the pieces are whole recordings, which play back to back.
+    const audioBlob = this.priorAudio
+      ? new Blob(this.stoppedAudio ? [this.priorAudio, this.stoppedAudio.blob] : [this.priorAudio], { type: this.priorAudio.type })
+      : this.stoppedAudio?.blob;
     const audioChunks = this.stoppedAudio?.chunks;
 
     const endedAtMs = Date.now();
@@ -416,6 +517,7 @@ export class Recorder {
       hasAudio: Boolean(audioBlob),
       audioMimeType: audioBlob?.type,
       ...(this.audioGaps.length > 0 ? { audioGaps: this.audioGaps } : {}),
+      ...(this.resumes.length > 0 ? { resumes: this.resumes } : {}),
       ...(this.activeSession.interview
         ? { kind: "interview" as const, interview: this.activeSession.interview }
         : {}),

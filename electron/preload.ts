@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { ExcalidrawFile } from "../src/entities/canvas/model/types";
 import type { RecordingSession, JudgeReport } from "../src/entities/recording/model/types";
 import type { ChatgptPlanTurn } from "../src/entities/chatgpt-plan/model/types";
+import type { InterviewDraft } from "../src/features/interviews/model/draft";
 import type { Settings } from "../src/entities/settings/model/types";
 
 contextBridge.exposeInMainWorld("canvasAPI", {
@@ -37,6 +38,15 @@ contextBridge.exposeInMainWorld("recordingAPI", {
 
 contextBridge.exposeInMainWorld("interviewAPI", {
   list: () => ipcRenderer.invoke("interview:list"),
+});
+
+contextBridge.exposeInMainWorld("interviewDraftAPI", {
+  list: () => ipcRenderer.invoke("interview-draft:list"),
+  load: (canvasId: string, sessionId: string) => ipcRenderer.invoke("interview-draft:load", canvasId, sessionId),
+  save: (canvasId: string, draft: InterviewDraft) => ipcRenderer.invoke("interview-draft:save", canvasId, draft),
+  appendAudio: (canvasId: string, sessionId: string, bytes: ArrayBuffer) =>
+    ipcRenderer.invoke("interview-draft:append-audio", canvasId, sessionId, bytes),
+  discard: (canvasId: string, sessionId: string) => ipcRenderer.invoke("interview-draft:discard", canvasId, sessionId),
 });
 
 contextBridge.exposeInMainWorld("settingsAPI", {

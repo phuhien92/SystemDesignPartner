@@ -121,6 +121,8 @@ export type RecordingSession = {
   transcript?: TranscriptTurn[];
   // Session-clock spans where the microphone recording was suspended (a Speak session); audio time maps to session time through them.
   audioGaps?: { startMs: number; endMs: number }[];
+  // Set when the interview was interrupted and resumed (schemaVersion 1.5): where on the session clock each resume picked up.
+  resumes?: { atMs: number; resumedAt: string }[];
 };
 
 export type RecordingSummary = Pick<

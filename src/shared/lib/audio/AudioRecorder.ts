@@ -23,6 +23,16 @@ export class AudioRecorder {
   private silenceStartMs = 0;
   private inSilence = false;
   private checkTimer?: ReturnType<typeof setInterval>;
+  private onData?: (blob: Blob) => void;
+
+  /** Called with every recorded piece as it arrives, so a caller can keep the audio on disk while it records. */
+  setOnData(handler: ((blob: Blob) => void) | undefined): void {
+    this.onData = handler;
+  }
+
+  get mimeType(): string | undefined {
+    return this.mediaRecorder?.mimeType;
+  }
 
   get isRecording(): boolean {
     return this.mediaRecorder?.state === "recording";
@@ -75,6 +85,7 @@ export class AudioRecorder {
       if (event.data.size > 0) {
         this.chunks.push(event.data);
         this.currentChunkBlobs.push(event.data);
+        this.onData?.(event.data);
       }
     };
 
