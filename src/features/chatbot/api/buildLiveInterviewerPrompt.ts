@@ -20,3 +20,6 @@ Speak naturally and briefly, like a human interviewer on a call.`;
 
 export const LIVE_OPENING_INSTRUCTION =
   "Begin the interview now: state the problem briefly and invite the candidate to start with clarifying questions.";
+
+export const LIVE_RESUME_INSTRUCTION =
+  "The connection dropped and is back. Earlier turns of this interview are above. Say one short sentence that you are back, then pick up where you left off without repeating the problem statement.";

@@ -15,6 +15,11 @@ export const SESSION_WARN_MS = 25 * 60 * 1000;
 export const SESSION_CAP_MS = 30 * 60 * 1000;
 export const SESSION_IDLE_MS = 5 * 60 * 1000;
 
+// A connection that has not reported session.updated by then is abandoned.
+export const START_TIMEOUT_MS = 20 * 1000;
+// Every reconnect opens a new paid session, so a session gets one reconnect in its whole life, never more.
+export const MAX_RECONNECTS = 1;
+
 export type TurnMode = "auto" | "push";
 
 export type ServerEvent =
@@ -279,4 +284,31 @@ const OUTPUT_USD_PER_MINUTE = 0.024;
 
 export function estimateAudioCostUsd(candidateMs: number, interviewerMs: number): number {
   return (candidateMs / 60000) * INPUT_USD_PER_MINUTE + (interviewerMs / 60000) * OUTPUT_USD_PER_MINUTE;
+}
+
+export type HistoryTurn = { role: "user" | "assistant"; text: string };
+
+// The turns of a session that dropped, in order, as the items a new session needs to carry on, then one
+// request to continue. Turns with no text are skipped: the service never heard them out.
+export function buildResumeMessages(history: HistoryTurn[], continueInstruction: string): Raw[] {
+  const items: Raw[] = history
+    .filter((turn) => turn.text.trim() !== "")
+    .map((turn) => ({
+      type: "conversation.item.create",
+      item: {
+        type: "message",
+        role: turn.role,
+        content: [{ type: turn.role === "user" ? "input_text" : "output_text", text: turn.text }],
+      },
+    }));
+  return [...items, { type: "response.create", response: { instructions: continueInstruction } }];
+}
+
+// Keeps the turns of a session in order as caption effects arrive: a delta extends its turn, a final text replaces it.
+export function recordTurn(history: (HistoryTurn & { itemId: string })[], effect: Extract<LiveEffect, { kind: "caption" }>) {
+  const index = history.findIndex((turn) => turn.itemId === effect.itemId && turn.role === effect.role);
+  if (index === -1) return [...history, { itemId: effect.itemId, role: effect.role, text: effect.text }];
+  return history.map((turn, i) =>
+    i === index ? { ...turn, text: effect.final ? effect.text : turn.text + effect.text } : turn,
+  );
 }

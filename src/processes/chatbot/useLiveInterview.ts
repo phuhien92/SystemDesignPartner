@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   buildLiveInterviewerInstructions,
   LIVE_OPENING_INSTRUCTION,
+  LIVE_RESUME_INSTRUCTION,
 } from "../../features/chatbot/api/buildLiveInterviewerPrompt";
 import { GeminiLiveSession } from "../../shared/lib/geminiLive/GeminiLiveSession";
 import { RealtimeSession, type CaptionEffect, type RealtimeCallbacks } from "../../shared/lib/realtime/RealtimeSession";
@@ -261,7 +262,13 @@ export function useLiveInterview({
             callbacks,
           )
         : new RealtimeSession(
-            { model, instructions, openingInstruction: LIVE_OPENING_INSTRUCTION, mode: modeRef.current },
+            {
+              model,
+              instructions,
+              openingInstruction: LIVE_OPENING_INSTRUCTION,
+              resumeInstruction: LIVE_RESUME_INSTRUCTION,
+              mode: modeRef.current,
+            },
             callbacks,
           );
     sessionRef.current = session;

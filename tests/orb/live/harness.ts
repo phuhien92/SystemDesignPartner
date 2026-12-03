@@ -58,11 +58,15 @@ const fakeStream = { getAudioTracks: () => [track], getTracks: () => [track] };
 type TokenAnswer = { ok: true; token: string } | { ok: false; error: string; retryable?: true };
 export type Net = {
   channel: FakeChannel | null;
+  // Every data channel the session opened, oldest first: one per connection to the service.
+  channels: FakeChannel[];
   socket: FakeSocket | null;
   sources: FakeSource[];
   // What window.liveAPI.geminiToken answers; a test swaps it to script network trouble.
   geminiToken: () => Promise<TokenAnswer>;
   sockets: number;
+  // What the offer exchange answers; a test swaps it to refuse or to never answer.
+  signal: () => Promise<{ ok: true; sdp: string } | { ok: false; error: string }>;
 };
 
 export type Harness = {
@@ -85,7 +89,15 @@ const PCM = btoa("\0\0\0\0");
 export const geminiAudio = { serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm", data: PCM } }] } } };
 
 export async function startHarness(provider: "openai" | "gemini"): Promise<Harness> {
-  const net: Net = { channel: null, socket: null, sources: [], geminiToken: async () => ({ ok: true, token: "t" }), sockets: 0 };
+  const net: Net = {
+    channel: null,
+    channels: [],
+    socket: null,
+    sources: [],
+    geminiToken: async () => ({ ok: true, token: "t" }),
+    sockets: 0,
+    signal: async () => ({ ok: true, sdp: "answer" }),
+  };
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -100,14 +112,17 @@ export async function startHarness(provider: "openai" | "gemini"): Promise<Harne
     addTrack() {}
     createDataChannel() {
       net.channel = new FakeChannel();
+      net.channels.push(net.channel);
+      this.channel = net.channel;
       return net.channel;
     }
     async createOffer() {
       return {};
     }
     async setLocalDescription() {}
+    channel: FakeChannel | null = null;
     async setRemoteDescription() {
-      const channel = net.channel;
+      const channel = this.channel;
       if (channel) {
         channel.readyState = "open";
         channel.onopen?.();
@@ -149,7 +164,7 @@ export async function startHarness(provider: "openai" | "gemini"): Promise<Harne
     HTMLIFrameElement: class {},
     liveAPI: {
       keyStatus: async () => ({ stored: true, secure: true }),
-      signal: async () => ({ ok: true, sdp: "answer" }),
+      signal: () => net.signal(),
       geminiToken: () => net.geminiToken(),
     },
   });

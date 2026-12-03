@@ -4,12 +4,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  buildResumeMessages,
   buildSessionUpdate,
   buildTurnModeUpdate,
   estimateAudioCostUsd,
   handleServerEvent,
   initialLiveState,
   lifetimeAction,
+  recordTurn,
   parseServerEvent,
   releasePushToTalk,
   shouldSendAudio,
@@ -180,4 +182,32 @@ test("a committed candidate turn gets an empty caption slot that the later trans
   assert.deepEqual(slot.effects, [{ kind: "caption", role: "user", itemId: "item_u1", text: "", final: false }]);
   const filled = handleServerEvent(slot.state, { type: "user_transcript", itemId: "item_u1", text: "Let us assume 100 million links" });
   assert.deepEqual(filled.effects, [{ kind: "caption", role: "user", itemId: "item_u1", text: "Let us assume 100 million links", final: true }]);
+});
+
+// SYST-60 part 6: a replacement connection carries the conversation so far.
+test("resume messages replay each non-empty turn in order as typed items, then ask to continue", () => {
+  assert.deepEqual(
+    buildResumeMessages(
+      [
+        { role: "assistant", text: "What is the scale?" },
+        { role: "user", text: "   " },
+        { role: "user", text: "100 million links" },
+      ],
+      "Carry on.",
+    ),
+    [
+      { type: "conversation.item.create", item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "What is the scale?" }] } },
+      { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "100 million links" }] } },
+      { type: "response.create", response: { instructions: "Carry on." } },
+    ],
+  );
+});
+
+test("recordTurn extends a turn with deltas and replaces it with a final text", () => {
+  const caption = (text: string, final: boolean) => ({ kind: "caption" as const, role: "assistant" as const, itemId: "a", text, final });
+  let turns = recordTurn([], caption("Hel", false));
+  turns = recordTurn(turns, caption("lo", false));
+  assert.equal(turns[0].text, "Hello");
+  turns = recordTurn(turns, caption("Hello there", true));
+  assert.deepEqual(turns, [{ itemId: "a", role: "assistant", text: "Hello there" }]);
 });
