@@ -1,6 +1,7 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { INTERVIEW_LEVELS, type InterviewLevel, type InterviewMode } from "../../../entities/interview/model/types";
+import { openQuestionBox, type QuestionBox } from "../model/defaultQuestion";
 import { ErrorBanner } from "../../../shared/components/ErrorBanner";
 import { Button } from "../../../shared/components/ui/button";
 import {
@@ -20,6 +21,7 @@ type StartPracticeDialogProps = {
   /** Why Speak cannot be chosen, if it cannot. */
   speakBlockedReason?: string;
   canGenerate: boolean;
+  defaultQuestion?: { readonly title: string; readonly full: string };
   /** The same domains the Generate Question dialog offers. */
   domains: readonly string[];
   starting: boolean;
@@ -41,6 +43,7 @@ export function StartPracticeDialog({
   blockedReason,
   speakBlockedReason,
   canGenerate,
+  defaultQuestion,
   domains,
   starting,
   onGenerate,
@@ -48,20 +51,32 @@ export function StartPracticeDialog({
 }: StartPracticeDialogProps) {
   const [domain, setDomain] = useState("random");
   const [hint, setHint] = useState("");
-  const [question, setQuestion] = useState("");
-  const [generatedTitle, setGeneratedTitle] = useState<string>();
+  const [box, setBox] = useState<QuestionBox>({ question: "", showingSample: false });
+  const { question, generatedTitle, showingSample } = box;
+  const editedSinceOpen = useRef(false);
   const [level, setLevel] = useState<InterviewLevel>("Mid-level");
   const [mode, setMode] = useState<InterviewMode>("typed");
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string>();
+
+  // Clearing the box while open disables Start instead of refilling at once; reopening resets editedSinceOpen.
+  useEffect(() => {
+    if (!open) {
+      editedSinceOpen.current = false;
+      return;
+    }
+    if (!editedSinceOpen.current) {
+      setBox((current) => openQuestionBox(current, defaultQuestion));
+    }
+  }, [open, defaultQuestion]);
 
   async function handleGenerate() {
     setGenerating(true);
     setError(undefined);
     try {
       const { title, full } = await onGenerate(domain === "random" ? null : domain, hint.trim());
-      setQuestion(full);
-      setGeneratedTitle(title);
+      editedSinceOpen.current = true;
+      setBox({ question: full, generatedTitle: title, showingSample: false });
     } catch (e) {
       setError(`The question could not be generated: ${e instanceof Error ? e.message : "unknown error"}. Try again, or paste your own.`);
     } finally {
@@ -98,13 +113,19 @@ export function StartPracticeDialog({
               className="ui-textarea"
               rows={4}
               placeholder="Paste a question, or generate one"
+              aria-describedby={showingSample ? "practice-sample-note" : undefined}
               value={question}
               onChange={(e) => {
-                setQuestion(e.target.value);
-                setGeneratedTitle(undefined);
+                editedSinceOpen.current = true;
+                setBox({ question: e.target.value, generatedTitle: undefined, showingSample: false });
               }}
             />
           </label>
+          {showingSample && (
+            <p id="practice-sample-note" className="practice-sample-note practice-muted">
+              A sample question to try. Replace it with your own, or generate one.
+            </p>
+          )}
           <label className="field-label">
             Domain for a generated question
             <select className="ui-select" value={domain} onChange={(e) => setDomain(e.target.value)} disabled={!canGenerate}>

@@ -7,10 +7,11 @@ import {
   ReplayPage,
   InterviewBar,
   PracticeDashboard,
+  sampleForNewUser,
   StartPracticeDialog,
 } from "../../features/interviews";
 import { createTextElement } from "../../features/canvas";
-import { domains, generateQuestion } from "../../features/questions";
+import { DEFAULT_QUESTION, domains, generateQuestion } from "../../features/questions";
 import type { QuestionGenStatus } from "../../features/questions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useInterviewProcess } from "../../processes/interview";
@@ -645,6 +646,7 @@ export function EditorPage() {
         }
         speakBlockedReason={liveInterview.keyBlockedReason}
         canGenerate={Boolean(settings.openRouterApiKey) && settings.enableQuestionGen}
+        defaultQuestion={sampleForNewUser(interview.listState, interview.interviews, DEFAULT_QUESTION)}
         starting={interview.starting}
         domains={domains}
         onGenerate={(domain, context) => generateQuestion(settings.openRouterApiKey, settings.fastModel, { domain, context })}
