@@ -44,4 +44,12 @@ describe("chatCompletion body timeout", () => {
     await expect(result).resolves.toBe("hello");
     expect(calls).toBe(2);
   });
+
+  // Intent source: SYST-106 — a reasoning model that spends its whole budget thinking replies with content: null,
+  // which used to be stored as the interviewer's message and then broke draft saves and End.
+  it("rejects a reply whose content is null instead of returning it", async () => {
+    const nullBody = JSON.stringify({ choices: [{ finish_reason: "length", message: { content: null } }] });
+    vi.stubGlobal("fetch", async () => new Response(nullBody, { status: 200 }));
+    await expect(ask()).rejects.toThrow("returned no text");
+  });
 });
