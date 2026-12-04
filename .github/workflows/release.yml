@@ -4,8 +4,9 @@ name: Release
 # no other workflow, so a separate "on: release" build would never run (docs/adr/0012).
 on:
   push:
-    branches: [main]
-  # Builds both DMGs as workflow artifacts without releasing: proof from a tmp/ branch.
+    branches: [main, "tmp/**"]
+  # A push to a tmp/ branch builds both DMGs as workflow artifacts and releases nothing: it is how
+  # the build is proved before this file reaches main, where workflow_dispatch first becomes possible.
   workflow_dispatch:
 
 concurrency:
@@ -17,7 +18,7 @@ permissions:
 
 jobs:
   release-please:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -36,7 +37,7 @@ jobs:
 
   verify:
     needs: release-please
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.release_created == 'true') }}
+    if: ${{ !cancelled() && (github.ref != 'refs/heads/main' || github.event_name == 'workflow_dispatch' || needs.release-please.outputs.release_created == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -93,7 +94,7 @@ jobs:
   # never point at a release without them. A failed run leaves the draft; re-run the run to retry.
   publish:
     needs: [release-please, build]
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-please.outputs.release_created == 'true' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -3,8 +3,9 @@
   "release-type": "node",
   "include-component-in-tag": false,
   "include-v-in-tag": true,
-  "release-as": "1.0.0",
+  "initial-version": "1.0.0",
   "draft": true,
+  "force-tag-creation": true,
   "packages": {
     ".": {
       "extra-files": ["README.md"]
