@@ -14,9 +14,12 @@ export function createInterviewerAdapter(getAsk: () => AskTurn) {
       try {
         reply = await getAsk()(question.content, question.detail === "voice" ? "voice" : "text", signal, failedId === question.id);
       } catch (error) {
-        failedId = question.id;
+        // A stopped request that fails late must not mark its question as the one Try again repeats.
+        if (!signal.aborted) failedId = question.id;
         throw error;
       }
+      // Nor may a stopped request that finishes late clear a newer failure's mark.
+      if (signal.aborted) return;
       failedId = undefined;
       if (reply) yield reply;
     },

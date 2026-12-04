@@ -241,6 +241,12 @@ export function ChatbotPanel({
   );
 
   const typedShown = state.isOpen && mode === "typed";
+  // Keen's disabled holds sending but leaves its box editable; while the practice ends the draft must stay as it is.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = panelRef.current?.querySelector("textarea");
+    if (box) box.readOnly = Boolean(closing);
+  }, [closing, state.logVersion]);
 
   return (
     <>
@@ -279,7 +285,7 @@ export function ChatbotPanel({
         </>
       )}
 
-      <div className="chatbot-panel" role="dialog" aria-label="Interviewer chat" hidden={!typedShown}>
+      <div ref={panelRef} className="chatbot-panel" role="dialog" aria-label="Interviewer chat" hidden={!typedShown}>
         <TypedChat
           key={state.logVersion ?? 0}
           state={state}

@@ -42,9 +42,35 @@ describe("the interviewer chat's adapter", () => {
     expect(retries).toEqual([false, true, false]);
   });
 
-  test("a reply the process dropped after Stop adds nothing", async () => {
+  test("an empty result, which the process returns for a dropped reply, adds nothing", async () => {
     const adapter = createInterviewerAdapter(() => async () => "");
     expect(await run(adapter, asked)).toEqual([]);
+  });
+
+  test("a stopped request that finishes late leaves a newer failure's Try again mark alone", async () => {
+    const first = new AbortController();
+    let finishFirst: (reply: string) => void = () => undefined;
+    const retries: boolean[] = [];
+    let call = 0;
+    const adapter = createInterviewerAdapter(() => (_question, _source, _signal, retry) => {
+      retries.push(retry);
+      call += 1;
+      if (call === 1) return new Promise<string>((resolve) => (finishFirst = resolve));
+      if (call === 2) return Promise.reject(new Error("usage limit"));
+      return Promise.resolve("ok");
+    });
+    const stopped = (async () => {
+      const chunks: string[] = [];
+      for await (const chunk of adapter.send({ messages: [asked] }, first.signal)) chunks.push(chunk);
+      return chunks;
+    })();
+    first.abort();
+    const newer = { ...asked, id: "keen-message-3", content: "And the read path?" };
+    await expect(run(adapter, newer)).rejects.toThrow("usage limit");
+    finishFirst("late");
+    expect(await stopped).toEqual([]);
+    await run(adapter, newer);
+    expect(retries).toEqual([false, false, true]);
   });
 
   test("a message with the voice detail is asked as dictation", async () => {
