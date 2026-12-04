@@ -96,6 +96,13 @@ function TypedChat({
     return () => onDictationSink(undefined);
   }, [onDictationSink]);
 
+  // A long dictation scrolls inside its own box and follows the newest words, so the mic stays on screen.
+  const liveTextRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const box = liveTextRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [state.voiceTranscript]);
+
   const dictating = (state.isListening || state.isTranscribing) && !!state.voiceTranscript;
   const needsNotice = dictating || !!state.error || state.errorKind === "usage-limit" || usingChatgptPlan;
   const notice = needsNotice ? (
@@ -112,7 +119,9 @@ function TypedChat({
               </span>
             )}
           </span>
-          <span>{state.voiceTranscript}</span>
+          <span className="chatbot-voice-live-text" ref={liveTextRef}>
+            {state.voiceTranscript}
+          </span>
         </div>
       )}
       {state.error && (

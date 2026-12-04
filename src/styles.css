@@ -2563,6 +2563,13 @@ button {
   opacity: 0.85;
 }
 
+.chatbot-voice-live-text {
+  max-height: 6em;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .chatbot-voice-live-who {
   color: hsl(var(--muted-foreground));
   font-size: 11px;

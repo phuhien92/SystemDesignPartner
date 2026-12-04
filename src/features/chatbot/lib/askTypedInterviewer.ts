@@ -22,5 +22,6 @@ export function askTypedInterviewer(
   if (settings.typedInterviewProvider === "chatgpt-plan") {
     return askChatbotViaChatgptPlan(api, settings.chatgptPlanModel, interviewQuestion, history);
   }
-  return askChatbot(settings.openRouterApiKey, settings.fastModel, interviewQuestion, history, question, signal);
+  // `history` already ends with the new question, and askChatbot appends the question itself.
+  return askChatbot(settings.openRouterApiKey, settings.fastModel, interviewQuestion, history.slice(0, -1), question, signal);
 }
