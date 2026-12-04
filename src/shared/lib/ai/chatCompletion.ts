@@ -35,6 +35,10 @@ function isAbort(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
 }
 
+function callerAbort(): DOMException {
+  return new DOMException("The request was cancelled.", "AbortError");
+}
+
 function timeoutError(timeoutMs: number): Error {
   const minutes = timeoutMs / 60_000;
   return new Error(`${TIMEOUT_ERROR_PREFIX} ${minutes} ${minutes === 1 ? "minute" : "minutes"}`);
@@ -49,14 +53,18 @@ export async function chatCompletion(
   apiKey: string,
   model: string,
   messages: ChatMessage[],
-  options?: { temperature?: number; maxTokens?: number; timeoutMs?: number },
+  options?: { temperature?: number; maxTokens?: number; timeoutMs?: number; signal?: AbortSignal },
 ): Promise<string> {
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    // The caller cancelling is not a timeout: it throws the abort itself, which is also never retried.
+    if (options?.signal?.aborted) throw callerAbort();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const cancel = () => controller.abort();
+    options?.signal?.addEventListener("abort", cancel);
 
     // The limit covers the whole reply: it is cleared only after the body is read, so a body
     // that stalls once the headers have arrived still aborts.
@@ -75,7 +83,7 @@ export async function chatCompletion(
           signal: controller.signal,
         });
       } catch (err) {
-        if (isAbort(err)) throw timeoutError(timeoutMs);
+        if (isAbort(err)) throw options?.signal?.aborted ? callerAbort() : timeoutError(timeoutMs);
         lastError = err;
         if (attempt < MAX_RETRIES && isRetryable(err)) {
           clearTimeout(timeout);
@@ -95,7 +103,7 @@ export async function chatCompletion(
           }
           return content;
         } catch (err) {
-          if (isAbort(err)) throw timeoutError(timeoutMs);
+          if (isAbort(err)) throw options?.signal?.aborted ? callerAbort() : timeoutError(timeoutMs);
           throw err;
         }
       }
@@ -104,7 +112,7 @@ export async function chatCompletion(
       try {
         errorBody = await response.text();
       } catch (err) {
-        if (isAbort(err)) throw timeoutError(timeoutMs);
+        if (isAbort(err)) throw options?.signal?.aborted ? callerAbort() : timeoutError(timeoutMs);
         throw err;
       }
       lastError = new Error(`Chat completion failed: ${response.status} ${errorBody}`);
@@ -118,6 +126,7 @@ export async function chatCompletion(
       throw lastError;
     } finally {
       clearTimeout(timeout);
+      options?.signal?.removeEventListener("abort", cancel);
     }
   }
 

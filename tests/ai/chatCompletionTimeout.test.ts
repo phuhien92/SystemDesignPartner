@@ -53,3 +53,23 @@ describe("chatCompletion body timeout", () => {
     await expect(ask()).rejects.toThrow("returned no text");
   });
 });
+
+// Intent source: SYST-114 piece 6 - Stop on Keen's chat must cancel the request, and a cancel is not a timeout.
+describe("chatCompletion cancelled by its caller", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("rejects with an abort, not a timeout, and does not retry", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+      calls++;
+      return new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      });
+    });
+    const stop = new AbortController();
+    const result = chatCompletion("k", "m", [{ role: "user", content: "hi" }], { signal: stop.signal });
+    stop.abort();
+    await expect(result).rejects.toMatchObject({ name: "AbortError" });
+    expect(calls).toBe(1);
+  });
+});

@@ -612,10 +612,8 @@ export function EditorPage() {
               : undefined
           }
           onOpenSettings={() => setSettingsOpen(true)}
-          onAsk={(text) =>
-            tutor.ask(tutorSession, interview.feedback?.report, text, interview.screen === "replay" ? replayPositionRef.current : undefined)
-          }
-          onRetry={() => tutor.retry(tutorSession, interview.feedback?.report)}
+          chat={tutor.chatFor(tutorSession, interview.feedback?.report)}
+          getMoment={() => (interview.screen === "replay" ? replayPositionRef.current : undefined)}
           onClear={() => tutor.clear(tutorSession)}
           onToggleExpanded={() => setTutorWindow((w) => ({ ...w, expanded: !w.expanded }))}
           onMinimize={() => setTutorWindow((w) => ({ ...w, minimized: true }))}

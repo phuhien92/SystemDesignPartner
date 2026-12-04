@@ -85,6 +85,48 @@
   --keen-radius-semantic-container: 6px;
 }
 
+/* Keen's chat in the app's look: a pale box for what you say, plain replies under a name line, 13px text, 11px names. */
+.keen-chat {
+  --keen-font-semantic-size-body: 13px;
+  --keen-font-semantic-size-caption: 11px;
+  --keen-font-semantic-size-title: 14px;
+  --keen-chat-message-radius: 6px;
+  --keen-chat-message-max-width: 100%;
+  --keen-chat-message-user-background: hsl(var(--accent));
+  --keen-chat-message-user-text: hsl(var(--foreground));
+  --keen-chat-message-assistant-background: transparent;
+}
+
+.keen-chat-message-user .keen-chat-bubble {
+  max-width: 85%;
+}
+
+.keen-chat-message-assistant .keen-chat-bubble {
+  padding: 0;
+}
+
+/* The error is red text with a Try again button, not a filled block. --keen-color-semantic-danger is white in the
+   light theme (it is the text colour for a red surface), so the text takes the red that reads on each theme. */
+.keen-chat-error {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: hsl(var(--destructive-foreground));
+}
+
+:root[data-theme="light"] .keen-chat-error {
+  color: hsl(var(--destructive));
+}
+
+.keen-chat-error-detail {
+  color: inherit;
+}
+
+.keen-chat-retry {
+  flex: none;
+  white-space: nowrap;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -3186,10 +3228,24 @@ button {
   background: var(--practice-surface-subtle);
 }
 
-.tutor-messages[hidden],
-.tutor-blocked[hidden],
-.tutor-composer[hidden] {
+/* Minimized, only the header stays: the rest of Keen's chat is hidden but kept mounted, with its conversation and draft.
+   The live region stays so an announcement is still spoken. */
+.tutor-panel.is-minimized .keen-chat > :not(.keen-chat-header, [aria-live]) {
   display: none;
+}
+
+/* The panel is the frame, so Keen's own frame and header padding step aside. */
+.tutor-panel .keen-chat {
+  flex: 1 1 auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.tutor-panel .keen-chat-header {
+  padding: 0;
+  border-bottom: 0;
 }
 
 .tutor-header {
@@ -3243,23 +3299,19 @@ button {
   color: var(--practice-text-muted);
 }
 
-.tutor-messages {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 16px;
-  min-height: 0;
-  padding: 16px;
-  overflow-y: auto;
-  font-size: 13px;
-  line-height: 1.5;
+/* Expanded, the conversation keeps a readable line length in the middle of the window. */
+.tutor-panel.is-expanded .keen-chat-log,
+.tutor-panel.is-expanded .keen-chat-notice,
+.tutor-panel.is-expanded .keen-chat-composer {
+  padding-inline: max(16px, calc((100% - 720px) / 2));
 }
 
-/* Expanded, the conversation keeps a readable line length in the middle of the window. */
-.tutor-panel.is-expanded .tutor-messages,
-.tutor-panel.is-expanded .tutor-blocked,
-.tutor-panel.is-expanded .tutor-composer {
-  padding-inline: max(16px, calc((100% - 720px) / 2));
+.tutor-panel .keen-chat-empty {
+  align-items: stretch;
+  justify-content: flex-start;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
 }
 
 .tutor-greeting {
@@ -3286,12 +3338,12 @@ button {
   font-weight: 600;
 }
 
-.tutor-messages .message a {
+.tutor-panel .keen-chat-bubble a {
   color: inherit;
   text-decoration: underline;
 }
 
-.tutor-messages .message-actions {
+.tutor-panel .keen-chat-actions {
   margin-left: -8px;
 }
 
@@ -3342,7 +3394,7 @@ button {
   background: var(--tutor-box);
 }
 
-.tutor-messages .message a:focus-visible,
+.tutor-panel .keen-chat-bubble a:focus-visible,
 .tutor-source:focus-visible {
   outline: 2px solid hsl(var(--ring));
   outline-offset: 2px;
@@ -3385,26 +3437,6 @@ button {
   padding: 12px 16px;
   border-top: 1px solid var(--practice-border);
   font-size: 12px;
-}
-
-.tutor-composer {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--practice-border);
-}
-
-.tutor-composer .ui-input {
-  flex: 1 1 auto;
-  height: 36px;
-  font-size: 13px;
-}
-
-.tutor-send.ui-button--default {
-  background: var(--practice-accent);
-  color: var(--practice-on-accent);
 }
 
 .capture-strip {

@@ -34,3 +34,4 @@ Status is one of `Proposed`, `Accepted`, `Superseded by NNNN`, `Rejected`.
 | [0006](0006-tutor-on-openrouter-in-memory.md) | The tutor answers on the OpenRouter key and keeps conversations in memory | Accepted |
 | [0007](0007-checklist-scoring-with-voted-runs.md) | Score interviews with a voted yes/no checklist, not a model's free scores | Accepted |
 | [0008](0008-interview-drafts-saved-while-running.md) | Save a running interview as a draft and offer to resume it | Accepted |
+| [0009](0009-tutor-on-keens-chat.md) | The tutor runs on Keen's Chat component | Accepted |

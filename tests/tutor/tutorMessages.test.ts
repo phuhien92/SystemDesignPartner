@@ -1,9 +1,9 @@
-// Intent source: SYST-94 approved plan, PR 2 - the Tutor uses the shared message parts, shows the replay moment in the
-// meta line, and has a Copy answer button under each Tutor answer whose text keeps the source links.
+// Intent source: SYST-94 approved plan, PR 2 - the Tutor shows the replay moment in the name line and has a Copy answer
+// button under each Tutor answer whose text keeps the source links; SYST-114 piece 6 - the same on Keen's chat.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { TutorPanel } from "../../src/features/tutor";
+import { TutorPanel, type TutorThread } from "../../src/features/tutor";
 import { answerCopyText } from "../../src/features/tutor/lib/answerLinks";
 import { tutorMessageDetail } from "../../src/features/tutor/lib/messageDetail";
 
@@ -38,36 +38,40 @@ describe("the tutor's meta line", () => {
 
 describe("the tutor's messages", () => {
   const noop = () => undefined;
-  const html = renderToStaticMarkup(
-    createElement(TutorPanel, {
-      thread: {
-        status: "idle",
-        messages: [
-          { role: "user", text: "Why split the stock?", atMs: 1_285_000 },
-          { role: "assistant", text: "To avoid one hot row." },
-          { role: "assistant", text: "Also batch writes." },
-        ],
-      },
-      expanded: false,
-      minimized: false,
-      onOpenSettings: noop,
-      onAsk: noop,
-      onRetry: noop,
-      onClear: noop,
-      onToggleExpanded: noop,
-      onMinimize: noop,
-      onRestore: noop,
-      onClose: noop,
-    }),
-  );
+  const render = (messages: TutorThread["messages"]) =>
+    renderToStaticMarkup(
+      createElement(TutorPanel, {
+        thread: { status: "idle", messages },
+        chat: { attach: () => ({ token: Symbol("test"), detach: noop }), sync: noop, answer: () => Promise.resolve("") },
+        getMoment: () => undefined,
+        expanded: false,
+        minimized: false,
+        onOpenSettings: noop,
+        onClear: noop,
+        onToggleExpanded: noop,
+        onMinimize: noop,
+        onRestore: noop,
+        onClose: noop,
+      }),
+    );
+  const html = render([
+    { role: "user", text: "Why split the stock?", atMs: 1_285_000 },
+    { role: "assistant", text: "To avoid one hot row." },
+    { role: "assistant", text: "Also batch writes." },
+  ]);
 
-  test("use the shared parts, with the replay moment beside the speaker", () => {
-    expect(html).toContain('<div class="message-meta">You · at 21:25 in the replay</div>');
-    expect(html).toContain('<div class="message-meta">Tutor</div>');
+  test("name each speaker, with the replay moment beside the question's", () => {
+    expect(html).toContain('<span class="keen-chat-name">You · at 21:25 in the replay</span>');
+    expect(html.match(/<span class="keen-chat-name">Tutor<\/span>/g)).toHaveLength(2);
   });
 
   test("put a Copy answer button under each answer and none under a question", () => {
-    expect(html.match(/<div class="message-actions">/g)).toHaveLength(2);
+    expect(html.match(/<div class="keen-chat-actions">/g)).toHaveLength(2);
     expect(html.match(/Copy answer/g)).toHaveLength(2);
+  });
+
+  test("show the welcome only before the first question", () => {
+    expect(html).not.toContain("your personal tutor.");
+    expect(render([])).toContain("Hi, I&#x27;m your personal tutor.");
   });
 });
