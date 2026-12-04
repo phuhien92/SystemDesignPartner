@@ -27,6 +27,8 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
+      id: ${{ steps.release.outputs.id }}
     steps:
       # Pinned by commit: this step can write tags, releases and pull requests. This is v5.0.0.
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7
@@ -41,8 +43,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # A release is built from the commit release-please chose, which a delayed or retried run may
+      # not share with the event; a tmp/ push or dispatch has no release and uses the event commit.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.release-please.outputs.sha || github.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
@@ -65,8 +70,11 @@ jobs:
       matrix:
         arch: [arm64, x64]
     steps:
+      # A release is built from the commit release-please chose, which a delayed or retried run may
+      # not share with the event; a tmp/ push or dispatch has no release and uses the event commit.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.release-please.outputs.sha || github.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
@@ -90,8 +98,9 @@ jobs:
           path: release/SystemDesignPartner-${{ matrix.arch }}.dmg
           if-no-files-found: error
 
-  # The release is a draft until both installers are attached, so the latest-release links
-  # never point at a release without them. A failed run leaves the draft; re-run the run to retry.
+  # The release is a draft until both installers are attached, so the latest-release links never
+  # point at a release without them. If a job fails after the draft exists, use "Re-run failed jobs":
+  # a full re-run finds no pending release pull request and skips everything (docs/adr/0011).
   publish:
     needs: [release-please, build]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-please.outputs.release_created == 'true' && needs.build.result == 'success' }}
@@ -99,26 +108,44 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ needs.release-please.outputs.tag_name }}
     steps:
-      - uses: actions/download-artifact@v8
+      # Pinned by commit: this job can write releases. This is v8.0.2.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           path: installers
           merge-multiple: true
       - name: Attach both installers, then publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+          SHA: ${{ needs.release-please.outputs.sha }}
+          ID: ${{ needs.release-please.outputs.id }}
         run: |
           set -euo pipefail
           ls -l installers
-          test -f installers/SystemDesignPartner-arm64.dmg
-          test -f installers/SystemDesignPartner-x64.dmg
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id" | head -n 1)
-          test -n "$id"
-          for name in SystemDesignPartner-arm64.dmg SystemDesignPartner-x64.dmg; do
-            old=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq ".[] | select(.name == \"$name\") | .id")
-            for a in $old; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$a"; done
-            gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$name" \
+          names="SystemDesignPartner-arm64.dmg SystemDesignPartner-x64.dmg"
+          for name in $names; do test -f "installers/$name"; done
+          # The tag must point at the commit these installers were built from.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SHA"
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID")
+          if [ "$(jq -r .draft <<<"$release")" = "false" ]; then
+            # Already published by an earlier attempt: complete if both installers are attached.
+            for name in $names; do jq -e --arg n "$name" '.assets[] | select(.name == $n)' <<<"$release" > /dev/null; done
+            echo "Release $TAG is already published with both installers."
+            exit 0
+          fi
+          for name in $names; do
+            for a in $(jq -r --arg n "$name" '.assets[] | select(.name == $n) | .id' <<<"$release"); do
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$a"
+            done
+            gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$ID/assets?name=$name" \
               -H "Content-Type: application/octet-stream" --input "installers/$name" > /dev/null
           done
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=true > /dev/null
+          # A recovered older release must not take the latest links back from a newer one.
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)
+          if [ -z "$latest" ] || [ "$(printf '%s\n%s\n' "$latest" "$TAG" | sort -V | tail -n 1)" = "$TAG" ]; then
+            make_latest=true
+          else
+            make_latest=false
+          fi
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest="$make_latest" > /dev/null
