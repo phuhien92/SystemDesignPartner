@@ -82,10 +82,14 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The same steps as `pnpm run dist:mac`, for one architecture and the DMG only.
+      # The same steps as `pnpm run dist:mac`, for one architecture and the DMG only. The release
+      # build seals the app ad hoc (no certificate): without a seal macOS calls a downloaded Apple
+      # silicon app damaged instead of offering Open Anyway. The hardened runtime stays off because
+      # it would block the microphone without an entitlement. Local scripts keep `identity: null`
+      # so they never search the Keychain (docs/adr/0011).
       - run: pnpm run icon
       - run: pnpm run build
-      - run: pnpm exec electron-builder --mac dmg --${{ matrix.arch }} --publish never
+      - run: pnpm exec electron-builder --mac dmg --${{ matrix.arch }} --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false
       - name: Check the installer name and size
         run: |
           ls -l release/*.dmg
@@ -99,8 +103,9 @@ jobs:
           if-no-files-found: error
 
   # The release is a draft until both installers are attached, so the latest-release links never
-  # point at a release without them. If a job fails after the draft exists, use "Re-run failed jobs":
-  # a full re-run finds no pending release pull request and skips everything (docs/adr/0011).
+  # point at a release without them. If a job after release-please fails, use "Re-run failed jobs":
+  # a full re-run finds no pending release pull request and skips everything. If release-please
+  # itself fails after creating the draft, its outputs are lost: see "Recovery" in docs/adr/0011.
   publish:
     needs: [release-please, build]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-please.outputs.release_created == 'true' && needs.build.result == 'success' }}
@@ -142,7 +147,16 @@ jobs:
               -H "Content-Type: application/octet-stream" --input "installers/$name" > /dev/null
           done
           # A recovered older release must not take the latest links back from a newer one.
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)
+          # Only a confirmed 404 means no release is latest; any other failure leaves the draft for a retry.
+          if latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>latest.err); then
+            :
+          elif grep -q "HTTP 404" latest.err; then
+            latest=""
+          else
+            cat latest.err
+            echo "Could not tell which release is latest; leaving $TAG as a draft with both installers attached."
+            exit 1
+          fi
           if [ -z "$latest" ] || [ "$(printf '%s\n%s\n' "$latest" "$TAG" | sort -V | tail -n 1)" = "$TAG" ]; then
             make_latest=true
           else

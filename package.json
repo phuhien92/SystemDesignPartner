@@ -69,8 +69,7 @@
         "dmg",
         "zip"
       ],
-      "identity": "-",
-      "hardenedRuntime": false,
+      "identity": null,
       "extendInfo": {
         "NSMicrophoneUsageDescription": "SystemDesignPartner uses the microphone for Speak interviews, where you talk with the AI interviewer, and when you record the audio of a session."
       }
