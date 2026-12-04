@@ -38,7 +38,7 @@ Do not add a gradient, gradient text, a glow shadow, `backdrop-filter`, a tinted
 ## Space, radius, motion
 
 - Space comes from 4, 8, 12, 16, 24. Related items sit closer than unrelated ones. Rows of one kind share a height (44px in the sidebar).
-- Radius is 6px on controls. Bars on the window edge stay square. A full circle is only the speak orb and the recording mark. The orb is the glass face with its own animated eyes (`src/widgets/ChatbotPanel/OrbEyes.tsx`), one pose per interview state.
+- Radius is 6px on controls. Bars on the window edge stay square. A full circle is only the speak orb and the recording mark. The orb is the glass face with its own animated eyes (`src/widgets/ChatbotPanel/OrbEyes.tsx`), one pose per interview state, and two squares that turn in opposite directions (`src/widgets/ChatbotPanel/OrbSquares.tsx`, speeds in `src/shared/lib/orb/squareSpin.ts`); the chat button turns them too while a spoken interview runs. Under reduced motion they hold still.
 - Motion is 150ms on `background-color`, `border-color`, `color`, or `opacity`. Hover does not scale, slide, or lift a control. Anything that moves is listed in the existing `prefers-reduced-motion` block, including the speak orb.
 
 ## Controls

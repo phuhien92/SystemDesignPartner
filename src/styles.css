@@ -2965,6 +2965,15 @@ button {
   inset: 0;
 }
 
+/* The turning squares sit exactly over the glass face, on the orb and on the chat button. */
+.glass-squares {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 /* Fills the whole 64px orb, border included, so the 64-unit viewBox maps one unit to one pixel. */
 .speak-orb-eyes {
   position: absolute;

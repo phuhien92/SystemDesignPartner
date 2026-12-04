@@ -8,6 +8,8 @@ type GlassFaceProps = {
   size: number;
   shape: "tile" | "circle";
   gaze?: GlassFaceGaze;
+  // "none" leaves the two squares out, for a face whose squares turn in an OrbSquares layer on top.
+  squares?: "static" | "none";
 };
 
 const EYE_W = 4.2;
@@ -19,7 +21,7 @@ const EYE_XS = [16 - 1.7 - EYE_W, 16 + 1.7];
 // and the empty chat. Decorative
 // (aria-hidden); the control that holds it carries the name. Colours and glass match docs/logo.svg,
 // which is the one place outside this file the design system allows a gradient.
-export function GlassFace({ size, shape, gaze = "right" }: GlassFaceProps) {
+export function GlassFace({ size, shape, gaze = "right", squares = "static" }: GlassFaceProps) {
   const id = useId();
   const bg = `${id}-bg`;
   const glass = `${id}-glass`;
@@ -41,7 +43,7 @@ export function GlassFace({ size, shape, gaze = "right" }: GlassFaceProps) {
       ) : (
         <circle cx="16" cy="16" r="16" fill={`url(#${bg})`} />
       )}
-      {[12, 57].map((deg) => (
+      {squares === "static" && [12, 57].map((deg) => (
         <path
           key={deg}
           d={LOGO_SQUARE_PATH}

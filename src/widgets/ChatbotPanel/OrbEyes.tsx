@@ -29,7 +29,7 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
 
-function useReducedMotion(): boolean {
+export function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => window.matchMedia(REDUCED_QUERY).matches);
   useEffect(() => {
     const query = window.matchMedia(REDUCED_QUERY);

@@ -6,6 +6,7 @@ import { GlassFace } from "../../shared/components";
 import type { LiveInterviewApi } from "../../processes/chatbot/useLiveInterview";
 import { orbState, type OrbState } from "../../shared/lib/orb/orbState";
 import { OrbEyes } from "./OrbEyes";
+import { OrbSquares } from "./OrbSquares";
 
 const ORB_LABEL: Record<OrbState, string> = {
   off: "Not started",
@@ -280,7 +281,8 @@ export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef, saves
         onClick={orbClick}
         disabled={live.status === "idle" ? !!startBlockedReason : true}
       >
-        <GlassFace size={60} shape="circle" gaze="none" />
+        <GlassFace size={60} shape="circle" gaze="none" squares="none" />
+        <OrbSquares state={state} />
         <OrbEyes state={state} active={active} canvasEditedAtRef={canvasEditedAtRef} cutInAt={live.cutInAt} />
       </button>
     </div>
