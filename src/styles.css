@@ -3999,3 +3999,141 @@ button {
   font-size: 13px;
   line-height: 1.5;
 }
+
+/* What's new note on the practice dashboard. It uses the practice roles, one border, no fill of its own. */
+.whats-new {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding: 16px;
+  border: 1px solid var(--practice-border);
+  border-radius: 6px;
+  background: var(--practice-surface);
+}
+
+.whats-new-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.whats-new-range,
+.whats-new-summary {
+  margin: 4px 0 0;
+  color: var(--practice-text-muted);
+  font-size: 11px;
+}
+
+.whats-new-highlights {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.whats-new-highlight {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 280px;
+  gap: 8px 16px;
+  align-items: start;
+  font-size: 12px;
+}
+
+.whats-new-number {
+  color: var(--practice-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.whats-new-highlight-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.whats-new-body {
+  margin: 4px 0 0;
+  color: var(--practice-text-muted);
+  font-size: 12px;
+}
+
+.whats-new-pictures {
+  grid-column: 3;
+}
+
+.whats-new-picture {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--practice-border);
+  border-radius: 6px;
+}
+
+.whats-new-picture--light {
+  display: none;
+}
+
+:root[data-theme="light"] .whats-new-picture--light {
+  display: block;
+}
+
+:root[data-theme="light"] .whats-new-picture--dark {
+  display: none;
+}
+
+.whats-new-all {
+  font-size: 12px;
+}
+
+.whats-new-all > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.whats-new-group {
+  margin-top: 12px;
+}
+
+.whats-new-group-title {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.whats-new-group ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.whats-new-group li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.whats-new-kind {
+  color: var(--practice-text-muted);
+}
+
+.whats-new-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.whats-new-footer p {
+  margin: 0;
+}
+
+.settings-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: hsl(var(--muted-foreground));
+}

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "entries": [
+    {
+      "id": "tutor-stop-retry",
+      "kind": "improvement",
+      "title": "Stop a Tutor answer in progress and retry a failed one",
+      "body": "Stop (or Escape) cancels the request. A failed answer names the cause and offers Try again. The question box grows to six lines.",
+      "area": "Tutor"
+    }
+  ],
+  "exclusions": []
+}

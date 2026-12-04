@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-02",
+  "entries": [
+    {
+      "id": "speak-start-reconnect",
+      "kind": "improvement",
+      "title": "Speak ends a stuck start and reconnects once after a drop",
+      "body": "A start with no answer from OpenAI ends after 20 seconds with a plain message. After a dropped connection Speak reconnects once, carrying the conversation, and never a second time.",
+      "area": "Interview"
+    }
+  ],
+  "exclusions": []
+}

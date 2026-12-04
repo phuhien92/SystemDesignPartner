@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "entries": [
+    {
+      "id": "theme-icon-ink",
+      "kind": "fix",
+      "title": "The selected theme in the top bar shows an ink icon, not a grey fill",
+      "area": "Settings and appearance"
+    }
+  ],
+  "exclusions": []
+}

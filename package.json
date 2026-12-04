@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.node.json && vite build",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json --noEmit",
+    "release-notes": "vite-node scripts/release-notes.ts",
     "judge:consistency": "vite-node scripts/judge-consistency.ts",
     "icon": "electron scripts/render-icon.mjs",
     "pack:mac": "pnpm run icon && pnpm run build && electron-builder --mac --dir",

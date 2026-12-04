@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-02",
+  "entries": [
+    {
+      "id": "end-transcription-timeout",
+      "kind": "fix",
+      "title": "Ending an interview no longer waits on a silent transcription service",
+      "body": "End gives up on audio transcription after 20 seconds of silence and moves on to feedback using the chat and captions.",
+      "area": "Interview"
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "entries": [
+    {
+      "id": "whats-new-note",
+      "kind": "feature",
+      "title": "A note tells you what changed the first time you open a new build",
+      "body": "It sits at the top of the dashboard until you press Got it. Read it again from Help, What's New in SystemDesignPartner, or from Settings.",
+      "area": "Practice dashboard"
+    }
+  ],
+  "exclusions": []
+}

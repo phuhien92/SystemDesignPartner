@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "entries": [
+    {
+      "id": "scoring-six-minutes",
+      "kind": "fix",
+      "title": "Scoring waits up to 6 minutes instead of 2",
+      "body": "When too few scoring runs answer, the error now names which runs timed out and after how long.",
+      "area": "Feedback and replay"
+    }
+  ],
+  "exclusions": []
+}

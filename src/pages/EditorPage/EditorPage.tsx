@@ -21,6 +21,7 @@ import { NameDialog } from "../../shared/components/NameDialog";
 import { QuestionDialog } from "../../features/questions";
 import { RecordingDetail } from "../../features/recorder";
 import { SettingsDialog } from "../../features/settings";
+import { appBuild, buildLabel, useWhatsNew, WhatsNewNote } from "../../features/whats-new";
 import { TUTOR_DOCKED, TutorPanel, pageBesideTutor, useTutor, type TutorWindow } from "../../features/tutor";
 import { Sidebar } from "../../widgets/Sidebar";
 import { Toolbar } from "../../widgets/Toolbar";
@@ -170,6 +171,12 @@ export function EditorPage() {
     onClosingChange: setPracticeClosing,
   });
   const [startOpen, setStartOpen] = useState(false);
+  const whatsNew = useWhatsNew();
+  // The note lives on the dashboard, so asking for it from Help or Settings brings the dashboard forward.
+  const showWhatsNew = useCallback(() => {
+    void whatsNew.showAgain();
+    interview.setScreen("dashboard");
+  }, [whatsNew.showAgain, interview.setScreen]);
 
   // The tutor sits beside an interview's feedback and replay; its conversations outlive the panel while the app is open.
   const tutor = useTutor({ apiKey: settings.openRouterApiKey, model: settings.smartModel });
@@ -564,6 +571,7 @@ export function EditorPage() {
                   ? "An interview is starting."
                   : undefined
             }
+            announcement={whatsNew.view ? <WhatsNewNote view={whatsNew.view} onDismiss={whatsNew.dismiss} /> : null}
             onResume={(draft) => void interview.resumeInterview(draft)}
             onGetFeedback={(draft) => void interview.getFeedbackForDraft(draft)}
             onDiscardDraft={(draft) => void interview.discardDraft(draft)}
@@ -709,6 +717,8 @@ export function EditorPage() {
           settings={settings}
           onUpdateSettings={updateSettings}
           onKeyChanged={() => void liveInterview.refreshKey()}
+          buildName={`${buildLabel(appBuild.date)} (${appBuild.commit})`}
+          onShowWhatsNew={showWhatsNew}
         />
 
         <QuestionDialog

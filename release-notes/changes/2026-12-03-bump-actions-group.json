@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "entries": [],
+  "exclusions": [
+    {
+      "reason": "Dependabot update to the GitHub Actions used by CI; nothing in the app changes."
+    }
+  ]
+}

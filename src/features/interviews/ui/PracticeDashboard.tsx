@@ -1,5 +1,5 @@
 import { Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   HIRE_DECISIONS,
   HIRE_DECISION_LABELS,
@@ -25,6 +25,8 @@ type PracticeDashboardProps = {
   onResume?: (draft: InterviewDraftSummary) => void;
   onGetFeedback?: (draft: InterviewDraftSummary) => void;
   onDiscardDraft?: (draft: InterviewDraftSummary) => void;
+  /** Shown above everything else on the dashboard, such as the What's new note. */
+  announcement?: ReactNode;
   onStart: () => void;
   onReturnToInterview: () => void;
   onOpenFeedback: (row: InterviewSummary) => void;
@@ -49,6 +51,7 @@ export function PracticeDashboard({
   onResume,
   onGetFeedback,
   onDiscardDraft,
+  announcement,
   onStart,
   onReturnToInterview,
   onOpenFeedback,
@@ -62,6 +65,7 @@ export function PracticeDashboard({
   return (
     <div className="practice-screen" role="region" aria-label="Practice dashboard">
       <div className="practice-page">
+        {announcement}
         <header className="practice-header">
           <div>
             <h1 className="practice-title">Your practice</h1>

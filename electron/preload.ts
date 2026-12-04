@@ -4,6 +4,7 @@ import type { RecordingSession, JudgeReport } from "../src/entities/recording/mo
 import type { ChatgptPlanTurn } from "../src/entities/chatgpt-plan/model/types";
 import type { InterviewDraft } from "../src/features/interviews/model/draft";
 import type { Settings } from "../src/entities/settings/model/types";
+import type { BuildStamp } from "../src/features/whats-new/model/types";
 
 contextBridge.exposeInMainWorld("canvasAPI", {
   list: () => ipcRenderer.invoke("canvas:list"),
@@ -76,4 +77,16 @@ contextBridge.exposeInMainWorld("chatgptPlanAPI", {
 contextBridge.exposeInMainWorld("recorderAPI", {
   export: (defaultPath: string, json: string) =>
     ipcRenderer.invoke("recorder:export", defaultPath, json),
+});
+
+contextBridge.exposeInMainWorld("whatsNewAPI", {
+  claim: (ids: string[], build: BuildStamp) => ipcRenderer.invoke("whats-new:claim", { ids, build }),
+  last: () => ipcRenderer.invoke("whats-new:last"),
+  onOpen: (listener: () => void) => {
+    const handler = () => listener();
+    ipcRenderer.on("whats-new:open", handler);
+    return () => {
+      ipcRenderer.removeListener("whats-new:open", handler);
+    };
+  },
 });

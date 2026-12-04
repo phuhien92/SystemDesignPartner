@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "entries": [
+    {
+      "id": "orb-squares",
+      "kind": "improvement",
+      "title": "The Speak orb's two squares turn in opposite directions",
+      "body": "They turn faster while someone talks, stop when you are muted and hold still with reduced motion.",
+      "area": "Interview"
+    }
+  ],
+  "exclusions": []
+}

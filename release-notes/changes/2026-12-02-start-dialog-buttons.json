@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-02",
+  "entries": [
+    {
+      "id": "start-dialog-buttons",
+      "kind": "fix",
+      "title": "Cancel and Start stay inside the Start a practice dialog",
+      "body": "However tall the question box is dragged or short the window is, the form scrolls between the title and the buttons.",
+      "area": "Practice dashboard",
+      "highlight": 3,
+      "pictures": {
+        "light": "start-dialog-light.png",
+        "dark": "start-dialog-dark.png"
+      }
+    }
+  ],
+  "exclusions": []
+}

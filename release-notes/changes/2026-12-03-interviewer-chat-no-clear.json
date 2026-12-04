@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "entries": [
+    {
+      "id": "interviewer-clear-removed",
+      "kind": "removal",
+      "title": "The Interviewer Chat header no longer has Clear chat",
+      "area": "Interview"
+    }
+  ],
+  "exclusions": []
+}

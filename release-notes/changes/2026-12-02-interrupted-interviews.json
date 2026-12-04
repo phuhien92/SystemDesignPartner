@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-02",
+  "entries": [
+    {
+      "id": "interrupted-resume",
+      "kind": "feature",
+      "title": "Pick up an interview that was interrupted",
+      "body": "A running interview is saved as you go. After a quit or crash, the dashboard lists it with Resume, Get feedback and Discard.",
+      "area": "Practice dashboard",
+      "highlight": 1,
+      "pictures": {
+        "light": "interrupted-interview-light.png",
+        "dark": "interrupted-interview-dark.png"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -36,3 +36,4 @@ Status is one of `Proposed`, `Accepted`, `Superseded by NNNN`, `Rejected`.
 | [0008](0008-interview-drafts-saved-while-running.md) | Save a running interview as a draft and offer to resume it | Accepted |
 | [0009](0009-tutor-on-keens-chat.md) | The tutor runs on Keen's Chat component | Accepted |
 | [0010](0010-interviewer-chat-on-keens-chat.md) | The interviewer chat's typed mode runs on Keen's Chat component | Accepted |
+| [0011](0011-whats-new-note-per-build.md) | Announce each build's changes in a What's new note, recorded in userData | Accepted |

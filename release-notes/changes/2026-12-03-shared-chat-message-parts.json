@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "entries": [],
+  "exclusions": [
+    {
+      "reason": "Moves the Interviewer and Tutor onto one message layout; the Tutor's look is unchanged and the Interviewer's visible changes are listed on the Keen Chat notes."
+    }
+  ]
+}

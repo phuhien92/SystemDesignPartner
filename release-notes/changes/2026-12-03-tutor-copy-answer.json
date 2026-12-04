@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "entries": [
+    {
+      "id": "tutor-copy-answer",
+      "kind": "feature",
+      "title": "Copy a Tutor answer",
+      "body": "The copied text keeps the source links.",
+      "area": "Tutor"
+    }
+  ],
+  "exclusions": []
+}
