@@ -53,7 +53,7 @@ export function WhatsNewNote({ view, onDismiss }: WhatsNewNoteProps) {
                   <span className="whats-new-kind">{KIND_LABELS[entry.kind]}</span>
                   <span>
                     {entry.title}
-                    {entry.body && <span className="whats-new-body"> {entry.body}</span>}
+                    {entry.body && <span className="whats-new-body">{entry.body}</span>}
                   </span>
                 </li>
               ))}

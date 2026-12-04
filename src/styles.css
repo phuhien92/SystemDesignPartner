@@ -4114,6 +4114,11 @@ button {
   gap: 8px;
 }
 
+.whats-new-group .whats-new-body {
+  display: block;
+  margin: 0;
+}
+
 .whats-new-kind {
   color: var(--practice-text-muted);
 }
