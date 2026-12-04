@@ -88,7 +88,12 @@ export async function chatCompletion(
       if (response.ok) {
         try {
           const data = await response.json();
-          return data.choices[0].message.content;
+          const content = data.choices[0].message.content;
+          // A reasoning model that spends its whole token budget thinking sends content: null.
+          if (typeof content !== "string") {
+            throw new Error(`The model returned no text (finish reason: ${data.choices[0].finish_reason ?? "unknown"}). Try again or pick another model.`);
+          }
+          return content;
         } catch (err) {
           if (isAbort(err)) throw timeoutError(timeoutMs);
           throw err;
