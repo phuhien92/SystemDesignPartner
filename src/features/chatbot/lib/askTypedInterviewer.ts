@@ -17,9 +17,11 @@ export function askTypedInterviewer(
   interviewQuestion: string,
   history: ChatbotMessage[],
   question: string,
+  signal?: AbortSignal,
 ): Promise<string> {
   if (settings.typedInterviewProvider === "chatgpt-plan") {
     return askChatbotViaChatgptPlan(api, settings.chatgptPlanModel, interviewQuestion, history);
   }
-  return askChatbot(settings.openRouterApiKey, settings.fastModel, interviewQuestion, history, question);
+  // `history` already ends with the new question, and askChatbot appends the question itself.
+  return askChatbot(settings.openRouterApiKey, settings.fastModel, interviewQuestion, history.slice(0, -1), question, signal);
 }

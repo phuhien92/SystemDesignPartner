@@ -1,18 +1,22 @@
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import { Loader2, Mic, SendHorizontal, Square, X } from "lucide-react";
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { Chat, type ChatHandle, type ChatMessage } from "@keen/design-system/react";
+import { Loader2, Mic, Square, X } from "lucide-react";
 import type { ChatbotMessage, ChatbotState } from "../../entities/chatbot";
 import { Button } from "../../shared/components/ui/button";
-import { Input } from "../../shared/components/ui/input";
-import { ScrollArea } from "../../shared/components/ui/scroll-area";
-import { GlassFace, Message, MessageMeta, MessageBody } from "../../shared/components";
+import { GlassFace } from "../../shared/components";
 import type { LiveInterviewApi } from "../../processes/chatbot/useLiveInterview";
+import type { DictationSink } from "../../processes/chatbot/useChatbotProcess";
+import { describeChatError } from "../../features/chatbot/lib/describeChatError";
+import { createInterviewerAdapter, type AskTurn } from "./interviewerAdapter";
 import { orbState } from "../../shared/lib/orb/orbState";
 import { OrbSquares } from "./OrbSquares";
 import { SpeakOverlay } from "./SpeakOverlay";
 
 type ChatbotPanelProps = {
   state: ChatbotState;
-  onSend: (text: string) => void;
+  /** Runs one turn for Chat: resolves with the reply, rejects with the failure, and returns "" when Stop or a new practice dropped it. */
+  onAsk: AskTurn;
+  onDictationSink: (sink: DictationSink | undefined) => void;
   onStartListening: () => void;
   onStopListening: () => void;
   onToggle: () => void;
@@ -29,29 +33,160 @@ type ChatbotPanelProps = {
   closing?: boolean;
 };
 
-function MessageBubble({ message }: { message: ChatbotMessage }) {
-  const isUser = message.role === "user";
-  return (
-    <Message from={message.role}>
-      <MessageMeta who={isUser ? "You" : "Interviewer"} detail={isUser ? message.source : undefined} />
-      <MessageBody>{message.text}</MessageBody>
-    </Message>
-  );
-}
+const LABELS = {
+  title: "Interviewer chat",
+  conversation: "Conversation with the interviewer",
+  input: "Type a question",
+  placeholder: "Type a question...",
+  send: "Send",
+  retry: "Try again",
+  userName: "You",
+  assistantName: "Interviewer",
+};
 
-function TypingIndicator() {
+const describeError = (error: unknown) => ({ title: describeChatError(error) });
+
+// Only a dictated message carries a detail; Chat sends a typed one without.
+const toChatMessages = (messages: readonly ChatbotMessage[]): ChatMessage[] =>
+  messages.map((m, i) => ({
+    id: `interview-${i}`,
+    role: m.role,
+    content: m.text,
+    ...(m.role === "assistant" ? { status: "complete" as const } : {}),
+    ...(m.role === "user" && m.source === "voice" ? { detail: "voice" } : {}),
+  }));
+
+type TypedChatProps = {
+  state: ChatbotState;
+  header: ReactNode;
+  onAsk: ChatbotPanelProps["onAsk"];
+  onDictationSink: ChatbotPanelProps["onDictationSink"];
+  onStartListening: () => void;
+  onStopListening: () => void;
+  usingChatgptPlan: boolean;
+  onManageUsage: () => void;
+  closing?: boolean;
+};
+
+// Keen's chat holds the conversation once it is mounted, so the panel keeps it mounted (hidden while the chat is closed
+// or in Speak): Chat cancels its request when it unmounts, and a reply still on its way must reach the conversation.
+// It starts over from the log only when the log is replaced from outside (a practice begins, a draft is restored).
+function TypedChat({
+  state,
+  header,
+  onAsk,
+  onDictationSink,
+  onStartListening,
+  onStopListening,
+  usingChatgptPlan,
+  onManageUsage,
+  closing,
+}: TypedChatProps) {
+  const [initialMessages] = useState(() => toChatMessages(state.messages));
+  const handleRef = useRef<ChatHandle>(null);
+  const askRef = useRef(onAsk);
+  askRef.current = onAsk;
+  const [adapter] = useState(() => createInterviewerAdapter(() => askRef.current));
+
+  useEffect(() => {
+    onDictationSink({
+      send: (text) => handleRef.current?.send(text, "voice") ?? false,
+      show: (text) => handleRef.current?.append({ role: "user", content: text, detail: "voice" }),
+    });
+    return () => onDictationSink(undefined);
+  }, [onDictationSink]);
+
+  // A long dictation scrolls inside its own box and follows the newest words, so the mic stays on screen.
+  const liveTextRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const box = liveTextRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [state.voiceTranscript]);
+
+  const dictating = (state.isListening || state.isTranscribing) && !!state.voiceTranscript;
+  const needsNotice = dictating || !!state.error || state.errorKind === "usage-limit" || usingChatgptPlan;
+  const notice = needsNotice ? (
+    <>
+      {dictating && (
+        <div className="chatbot-voice-live">
+          <span className="chatbot-voice-live-who">
+            You · voice
+            {state.isListening && (
+              <span className="chatbot-voice-dots">
+                <span />
+                <span />
+                <span />
+              </span>
+            )}
+          </span>
+          <span className="chatbot-voice-live-text" ref={liveTextRef}>
+            {state.voiceTranscript}
+          </span>
+        </div>
+      )}
+      {state.error && (
+        <div className="chatbot-error" role="alert">
+          <span>{state.error}</span>
+        </div>
+      )}
+      {state.errorKind === "usage-limit" && (
+        <div className="chatbot-error">
+          <Button type="button" size="sm" className="chatbot-manage-usage-primary" onClick={onManageUsage}>
+            Manage usage
+          </Button>
+        </div>
+      )}
+      {usingChatgptPlan && (
+        <div className="chatbot-plan-note">
+          <span>Using ChatGPT plan</span>
+          <button type="button" className="chatbot-plan-link" onClick={onManageUsage}>
+            Manage usage
+          </button>
+        </div>
+      )}
+    </>
+  ) : undefined;
+
+  const mic = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className={`chatbot-mic-button ${state.isListening ? "chatbot-mic-button--listening" : ""} ${state.isTranscribing ? "chatbot-mic-button--transcribing" : ""}`}
+      aria-label={state.isListening ? "Stop listening" : state.isTranscribing ? "Transcribing..." : "Start voice input"}
+      onClick={state.isListening ? onStopListening : onStartListening}
+      disabled={state.isTranscribing || closing}
+    >
+      {state.isListening ? <Square size={14} /> : state.isTranscribing ? <Loader2 size={16} className="chatbot-spinner" /> : <Mic size={16} />}
+    </Button>
+  );
+
   return (
-    <div className="chatbot-typing">
-      <span className="chatbot-typing-dot chatbot-typing-dot--1" />
-      <span className="chatbot-typing-dot chatbot-typing-dot--2" />
-      <span className="chatbot-typing-dot chatbot-typing-dot--3" />
-    </div>
+    <Chat
+      ref={handleRef}
+      adapter={adapter}
+      initialMessages={initialMessages}
+      labels={LABELS}
+      describeError={describeError}
+      showNames
+      disabled={closing}
+      header={header}
+      empty={
+        <div className="chatbot-empty-state">
+          <GlassFace size={40} shape="tile" />
+          <span>Ask clarifying questions about the design problem — just like a real interview.</span>
+        </div>
+      }
+      notice={notice}
+      leading={mic}
+    />
   );
 }
 
 export function ChatbotPanel({
   state,
-  onSend,
+  onAsk,
+  onDictationSink,
   onStartListening,
   onStopListening,
   onToggle,
@@ -67,16 +202,10 @@ export function ChatbotPanel({
   const { live } = liveInterview;
   const liveActive = live.status === "live" || live.status === "connecting";
   const [mode, setMode] = useState<"typed" | "speak">("typed");
-  const [input, setInput] = useState("");
-  const scrollEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (modeRequest) setMode(modeRequest.mode);
   }, [modeRequest]);
-
-  useEffect(() => {
-    scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [state.messages.length, state.isThinking]);
 
   // Leaving Speak ends the live session so nothing keeps listening or billing unseen.
   function chooseMode(next: "typed" | "speak") {
@@ -86,41 +215,6 @@ export function ChatbotPanel({
     }
     setMode(next);
   }
-
-  function handleSend() {
-    const trimmed = input.trim();
-    if (!trimmed || closing) return;
-    onSend(trimmed);
-    setInput("");
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
-  }
-
-  if (!state.isOpen) {
-    return (
-      <button
-        type="button"
-        className="chatbot-fab"
-        onClick={onToggle}
-        aria-label={liveActive ? "Open interviewer chat, live interview running" : "Open interviewer chat"}
-      >
-        {/* While a spoken interview runs behind the closed chat, the squares turn with its state. */}
-        <GlassFace size={44} shape="tile" squares={liveActive ? "none" : "static"} />
-        {liveActive && <OrbSquares state={orbState({ ...live, awaitingReply: live.awaitingReplySince !== null })} />}
-        {liveActive && <span className="chatbot-fab-live" role="status">Live</span>}
-        {state.messages.length > 0 && (
-          <span className="chatbot-fab-badge">{state.messages.length}</span>
-        )}
-      </button>
-    );
-  }
-
-  const hasMessages = state.messages.length > 0 || state.isThinking || ((state.isListening || state.isTranscribing) && !!state.voiceTranscript);
 
   const modeToggle = (
     <div className="chatbot-mode-toggle" role="group" aria-label="Interview mode">
@@ -133,28 +227,8 @@ export function ChatbotPanel({
     </div>
   );
 
-  if (mode === "speak") {
-    return (
-      <>
-        <div className="chatbot-speak-switch">
-          {modeToggle}
-          <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={onToggle}>
-            <X size={15} />
-          </Button>
-        </div>
-        <SpeakOverlay
-          liveInterview={liveInterview}
-          question={state.interviewQuestionFull || state.interviewQuestion}
-          savesCaptions={savesCaptions}
-          consentAllowed={consentAllowed}
-          canvasEditedAtRef={canvasEditedAtRef}
-        />
-      </>
-    );
-  }
-
-  return (
-    <div className="chatbot-panel" role="dialog" aria-label="Interviewer chat">
+  const header = (
+    <>
       <div className="chatbot-header">
         <div className="chatbot-header-title">Interviewer Chat</div>
         {modeToggle}
@@ -172,85 +246,68 @@ export function ChatbotPanel({
           <span className="chatbot-question-empty">Generate a question to get started</span>
         )}
       </div>
+    </>
+  );
 
-      <ScrollArea className="chatbot-messages">
-        {!hasMessages && (
-          <div className="chatbot-empty-state">
-            <GlassFace size={40} shape="tile" />
-            <span>Ask clarifying questions about the design problem — just like a real interview.</span>
-          </div>
-        )}
-        {state.messages.map((msg, i) => (
-          <MessageBubble key={`${msg.timestamp}-${i}`} message={msg} />
-        ))}
-        {(state.isListening || state.isTranscribing) && state.voiceTranscript && (
-          <Message from="user" className="chatbot-message--live">
-            <MessageMeta who="You" detail="voice">
-              {state.isListening && (
-                <span className="chatbot-voice-dots">
-                  <span /><span /><span />
-                </span>
-              )}
-            </MessageMeta>
-            <MessageBody>{state.voiceTranscript}</MessageBody>
-          </Message>
-        )}
-        {state.isThinking && <TypingIndicator />}
-        <div ref={scrollEndRef} />
-      </ScrollArea>
+  const typedShown = state.isOpen && mode === "typed";
+  // Keen's disabled holds sending but leaves its box editable; while the practice ends the draft must stay as it is.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = panelRef.current?.querySelector("textarea");
+    if (box) box.readOnly = Boolean(closing);
+  }, [closing, state.logVersion]);
 
-      {state.error && (
-        <div className="chatbot-error" role="alert">
-          <span>{state.error}</span>
-          {state.errorKind === "usage-limit" && (
-            <Button type="button" size="sm" className="chatbot-manage-usage-primary" onClick={onManageUsage}>
-              Manage usage
-            </Button>
+  return (
+    <>
+      {!state.isOpen && (
+        <button
+          type="button"
+          className="chatbot-fab"
+          onClick={onToggle}
+          aria-label={liveActive ? "Open interviewer chat, live interview running" : "Open interviewer chat"}
+        >
+          {/* While a spoken interview runs behind the closed chat, the squares turn with its state. */}
+          <GlassFace size={44} shape="tile" squares={liveActive ? "none" : "static"} />
+          {liveActive && <OrbSquares state={orbState({ ...live, awaitingReply: live.awaitingReplySince !== null })} />}
+          {liveActive && <span className="chatbot-fab-live" role="status">Live</span>}
+          {state.messages.length > 0 && (
+            <span className="chatbot-fab-badge">{state.messages.length}</span>
           )}
-        </div>
+        </button>
       )}
 
-      {usingChatgptPlan && (
-        <div className="chatbot-plan-note">
-          <span>Using ChatGPT plan</span>
-          <button type="button" className="chatbot-plan-link" onClick={onManageUsage}>
-            Manage usage
-          </button>
-        </div>
+      {state.isOpen && mode === "speak" && (
+        <>
+          <div className="chatbot-speak-switch">
+            {modeToggle}
+            <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={onToggle}>
+              <X size={15} />
+            </Button>
+          </div>
+          <SpeakOverlay
+            liveInterview={liveInterview}
+            question={state.interviewQuestionFull || state.interviewQuestion}
+            savesCaptions={savesCaptions}
+            consentAllowed={consentAllowed}
+            canvasEditedAtRef={canvasEditedAtRef}
+          />
+        </>
       )}
 
-      <div className="chatbot-input-row">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className={`chatbot-mic-button ${state.isListening ? "chatbot-mic-button--listening" : ""} ${state.isTranscribing ? "chatbot-mic-button--transcribing" : ""}`}
-          aria-label={state.isListening ? "Stop listening" : state.isTranscribing ? "Transcribing..." : "Start voice input"}
-          onClick={state.isListening ? onStopListening : onStartListening}
-          disabled={state.isTranscribing || closing}
-        >
-          {state.isListening ? <Square size={14} /> : state.isTranscribing ? <Loader2 size={16} className="chatbot-spinner" /> : <Mic size={16} />}
-        </Button>
-        <Input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Type a question..."
-          className="chatbot-text-input"
-          disabled={state.isThinking || closing}
+      <div ref={panelRef} className="chatbot-panel" role="dialog" aria-label="Interviewer chat" hidden={!typedShown}>
+        <TypedChat
+          key={state.logVersion ?? 0}
+          state={state}
+          header={header}
+          onAsk={onAsk}
+          onDictationSink={onDictationSink}
+          onStartListening={onStartListening}
+          onStopListening={onStopListening}
+          usingChatgptPlan={usingChatgptPlan}
+          onManageUsage={onManageUsage}
+          closing={closing}
         />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="chatbot-send-button"
-          aria-label="Send"
-          disabled={!input.trim() || state.isThinking || closing}
-          onClick={handleSend}
-        >
-          <SendHorizontal size={16} />
-        </Button>
       </div>
-    </div>
+    </>
   );
 }

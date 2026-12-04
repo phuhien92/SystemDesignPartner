@@ -24,6 +24,8 @@ type ChatbotProcessOptions = {
   onRecordCustomEvent?: (action: RecordedAction, summary: string) => void;
 };
 
+export type DictationSink = { send: (text: string) => boolean; show: (text: string) => void };
+
 export function useChatbotProcess(options: ChatbotProcessOptions) {
   const { settings, chatbotStateRef, getElapsedMs, onRecordCustomEvent } = options;
   const [chatbotState, setChatbotState] = useState<ChatbotState>(defaultChatbotState);
@@ -32,8 +34,14 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
   // after the practice ended or a new one began (a different epoch) is ignored instead of joining the wrong one.
   const turnLogRef = useRef<ChatbotMessage[]>([]);
   const epochRef = useRef(0);
+  // The newest turn, and what it sent the provider, kept so Try again resends exactly that.
+  const turnRef = useRef(0);
+  const payloadRef = useRef<{ question: string; history: ChatbotMessage[] }>();
   const voiceSettledRef = useRef<Promise<void>>(Promise.resolve());
   const dictationFromRef = useRef(0);
+  // The panel's Chat takes a dictated turn: send runs it as a turn (false when Chat cannot send now), show adds a turn
+  // that was only kept.
+  const dictationSinkRef = useRef<DictationSink>();
   // While an interview ends, no new dictation may start.
   const captureLockedRef = useRef(false);
 
@@ -45,41 +53,54 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
     });
   }, [chatbotStateRef]);
 
-  const handleSend = useCallback(
-    async (question: string, source: "text" | "voice") => {
+  // One typed or dictated turn, run from Keen Chat's adapter. A failure is thrown so Chat shows it with Try again, and
+  // Try again asks the same question over (retry): it sends the payload of the first attempt and logs nothing new, even
+  // if a dictation joined the log meanwhile. A turn that Stop cancelled, or that belongs to an earlier practice (a
+  // different epoch), is inert: it returns "" and leaves the state to the turn that replaced it.
+  const askTurn = useCallback(
+    async (question: string, source: "text" | "voice", signal: AbortSignal, retry = false): Promise<string> => {
       // Typed messages sent while an interview is ending would miss the transcript that was just taken.
-      if (source === "text" && captureLockedRef.current) return;
+      if (source === "text" && captureLockedRef.current) return "";
       const current = chatbotStateRef.current;
       const epoch = epochRef.current;
-      const userMsg: ChatbotMessage = {
-        role: "user",
-        text: question,
-        timestamp: new Date().toISOString(),
-        elapsedMs: getElapsedMs?.() ?? 0,
-        source,
-        ...(source === "voice" ? { spokenFromMs: Math.min(dictationFromRef.current, getElapsedMs?.() ?? 0) } : {}),
+      const turn = ++turnRef.current;
+      const isCurrent = () => !signal.aborted && epoch === epochRef.current && turn === turnRef.current;
+      let payload = payloadRef.current;
+      if (!retry || !payload || payload.question !== question) {
+        const userMsg: ChatbotMessage = {
+          role: "user",
+          text: question,
+          timestamp: new Date().toISOString(),
+          elapsedMs: getElapsedMs?.() ?? 0,
+          source,
+          ...(source === "voice" ? { spokenFromMs: Math.min(dictationFromRef.current, getElapsedMs?.() ?? 0) } : {}),
+        };
+        payload = { question, history: [...current.messages, userMsg] };
+        payloadRef.current = payload;
+        turnLogRef.current = [...turnLogRef.current, userMsg];
+        onRecordCustomEvent?.("candidate_question", `[${source}] ${question}`);
+        updateChatbotState((prev) => ({ ...prev, messages: [...prev.messages, userMsg] }));
+      }
+      updateChatbotState((prev) => ({ ...prev, isThinking: true, error: undefined, errorKind: undefined, voiceTranscript: "" }));
+      // Stop ends the wait now, not when the provider answers.
+      const onAbort = () => {
+        if (epoch === epochRef.current && turn === turnRef.current) {
+          updateChatbotState((prev) => ({ ...prev, isThinking: false, errorKind: undefined }));
+        }
       };
-
-      turnLogRef.current = [...turnLogRef.current, userMsg];
-      updateChatbotState((prev) => ({
-        ...prev,
-        messages: [...prev.messages, userMsg],
-        isThinking: true,
-        error: undefined,
-        errorKind: undefined,
-        voiceTranscript: "",
-      }));
-
-      onRecordCustomEvent?.("candidate_question", `[${source}] ${question}`);
+      signal.addEventListener("abort", onAbort, { once: true });
 
       try {
         const response = await askTypedInterviewer(
           settings,
           window.chatgptPlanAPI,
           current.interviewQuestionFull || current.interviewQuestion,
-          [...current.messages, userMsg],
-          question,
+          payload.history,
+          payload.question,
+          signal,
         );
+        if (!isCurrent()) return "";
+        if (!response.trim()) throw new Error("The interviewer sent an empty reply. Try sending your message again.");
 
         const assistantMsg: ChatbotMessage = {
           role: "assistant",
@@ -88,8 +109,6 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
           elapsedMs: getElapsedMs?.() ?? 0,
           source: "text",
         };
-
-        if (epoch !== epochRef.current) return;
         turnLogRef.current = [...turnLogRef.current, assistantMsg];
         updateChatbotState((prev) => ({
           ...prev,
@@ -98,14 +117,17 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
         }));
 
         onRecordCustomEvent?.("interviewer_response", response);
+        return response;
       } catch (e) {
-        if (epoch !== epochRef.current) return;
+        if (!isCurrent()) return "";
         updateChatbotState((prev) => ({
           ...prev,
           isThinking: false,
-          error: describeChatError(e),
           errorKind: e instanceof ChatgptPlanRouteError ? e.kind : undefined,
         }));
+        throw e;
+      } finally {
+        signal.removeEventListener("abort", onAbort);
       }
     },
     [settings, chatbotStateRef, getElapsedMs, onRecordCustomEvent, updateChatbotState],
@@ -136,12 +158,10 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
     try {
       const text = await voiceInputRef.current.stopAndTranscribe();
       if (text.trim()) {
-        const { isThinking } = chatbotStateRef.current;
-        if (!isThinking) {
-          // handleSend records the candidate's turn before its first await, so the dictation is kept once it starts.
-          const sent = handleSend(text.trim(), "voice");
+        // The panel sends the dictation through Chat, which decides whether it can send now. Its adapter runs askTurn,
+        // which records the candidate's turn before its first await, so the dictation is kept once it starts.
+        if (dictationSinkRef.current?.send(text.trim())) {
           settle();
-          await sent;
         } else {
           // The interviewer is still answering the last turn: keep what was said as the candidate's next turn,
           // and let the person send again once the reply is in.
@@ -160,6 +180,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
             voiceTranscript: "",
           }));
           onRecordCustomEvent?.("candidate_question", `[voice] ${spoken.text}`);
+          dictationSinkRef.current?.show(spoken.text);
         }
       }
     } catch (err) {
@@ -172,7 +193,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
       settle();
       updateChatbotState((prev) => ({ ...prev, isTranscribing: false, voiceTranscript: "" }));
     }
-  }, [handleSend, updateChatbotState, getElapsedMs, onRecordCustomEvent]);
+  }, [updateChatbotState, getElapsedMs, onRecordCustomEvent]);
 
   // End stops the typed microphone and waits until what was dictated is in the log.
   const finishVoice = useCallback(async () => {
@@ -184,10 +205,15 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
   // A practice starts with an empty log and ignores answers still on their way from before.
   const beginTurnLog = useCallback(() => {
     epochRef.current += 1;
+    payloadRef.current = undefined;
     turnLogRef.current = [];
     captureLockedRef.current = false;
-    updateChatbotState((prev) => ({ ...prev, messages: [], isThinking: false, error: undefined, errorKind: undefined }));
+    updateChatbotState((prev) => ({ ...prev, messages: [], isThinking: false, error: undefined, errorKind: undefined, logVersion: (prev.logVersion ?? 0) + 1 }));
   }, [updateChatbotState]);
+
+  const setDictationSink = useCallback((sink: DictationSink | undefined) => {
+    dictationSinkRef.current = sink;
+  }, []);
 
   const unlockCapture = useCallback(() => {
     captureLockedRef.current = false;
@@ -209,7 +235,7 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
   const restoreTurns = useCallback(
     (turns: ChatbotMessage[]) => {
       turnLogRef.current = turns;
-      updateChatbotState((prev) => ({ ...prev, messages: turns }));
+      updateChatbotState((prev) => ({ ...prev, messages: turns, logVersion: (prev.logVersion ?? 0) + 1 }));
     },
     [updateChatbotState],
   );
@@ -228,7 +254,8 @@ export function useChatbotProcess(options: ChatbotProcessOptions) {
 
   return {
     chatbotState,
-    handleSend,
+    askTurn,
+    setDictationSink,
     handleStartListening,
     handleStopListening,
     toggleOpen,
