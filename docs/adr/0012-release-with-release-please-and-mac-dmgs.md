@@ -26,7 +26,11 @@ Prerequisite: the repository setting "Allow GitHub Actions to create and approve
 
 ## Recovery
 
-If release-please fails after it creates the draft release, its outputs are lost and no job builds the installers. The draft and its tag exist; do not make a new tag or release. Start the workflow by hand from the tag (Run workflow, choosing the tag), which builds both DMGs as artifacts of the tagged commit. Download them, then `gh release upload vX.Y.Z SystemDesignPartner-arm64.dmg SystemDesignPartner-x64.dmg` and `gh release edit vX.Y.Z --draft=false`, adding `--latest=false` if a newer release is already latest.
+If release-please fails after it creates the draft release, its outputs are lost and no job builds the installers. The draft and its tag exist; do not make a new tag or release.
+
+1. Start the workflow from the tag: `gh workflow run release.yml --ref vX.Y.Z`. GitHub's Run workflow menu offers branches only, so use the command.
+2. Wait for the run to succeed, then check that its head is the tag's commit: `gh run view <run-id> --json headSha --jq .headSha` must equal `gh api repos/{owner}/{repo}/commits/vX.Y.Z --jq .sha`. Do not upload from a run whose head differs.
+3. Download its two artifacts, then `gh release upload vX.Y.Z SystemDesignPartner-arm64.dmg SystemDesignPartner-x64.dmg` and `gh release edit vX.Y.Z --draft=false`, adding `--latest=false` if a newer release is already the latest.
 
 ## Consequences
 
