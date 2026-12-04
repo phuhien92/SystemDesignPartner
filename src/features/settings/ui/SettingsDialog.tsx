@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Cpu, Key, ToggleLeft } from "lucide-react";
+import { Cpu, Info, Key, ToggleLeft } from "lucide-react";
 import { ErrorBanner } from "../../../shared/components/ErrorBanner";
 import { Button } from "../../../shared/components/ui/button";
 import {
@@ -22,6 +22,9 @@ type SettingsDialogProps = {
   settings: Settings;
   onUpdateSettings: (settings: Settings) => void;
   onKeyChanged: () => void;
+  /** What the running build is called, such as "Dec 4 build (a1b2c3d)". */
+  buildName: string;
+  onShowWhatsNew: () => void;
 };
 
 export function SettingsDialog({
@@ -30,6 +33,8 @@ export function SettingsDialog({
   settings,
   onUpdateSettings,
   onKeyChanged,
+  buildName,
+  onShowWhatsNew,
 }: SettingsDialogProps) {
   const [form, setForm] = useState<Settings>(settings);
   const [errors, setErrors] = useState<SettingsValidationError[]>([]);
@@ -204,6 +209,26 @@ export function SettingsDialog({
               <span className="settings-toggle-dot" />
               Chatbot
             </button>
+          </div>
+        </section>
+
+        <section className="settings-section">
+          <div className="settings-section-heading">
+            <Info size={14} />
+            <span>Version</span>
+          </div>
+          <div className="settings-version">
+            <span>{buildName}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                onOpenChange(false);
+                onShowWhatsNew();
+              }}
+            >
+              What’s new
+            </Button>
           </div>
         </section>
 

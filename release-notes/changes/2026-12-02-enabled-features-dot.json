@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-02",
+  "entries": [
+    {
+      "id": "enabled-dot-teal",
+      "kind": "fix",
+      "title": "Enabled features in Settings show a teal dot",
+      "body": "Disabled features keep their dim grey dot, so the two states are easy to tell apart.",
+      "area": "Settings and appearance"
+    }
+  ],
+  "exclusions": []
+}

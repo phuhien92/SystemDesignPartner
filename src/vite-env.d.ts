@@ -6,9 +6,14 @@ import type { InterviewSummary } from "./entities/interview";
 import type { ChatgptPlanAPI } from "./entities/chatgpt-plan/model/types";
 import type { InterviewDraft, InterviewDraftSummary } from "./features/interviews/model/draft";
 import type { Settings } from "./entities/settings/model/types";
+import type { ShownNote } from "./features/whats-new/model/delivery";
+import type { BuildStamp } from "./features/whats-new/model/types";
 import type { CanvasMeta, CanvasIndex, ExcalidrawFile } from "./entities/canvas";
 
 declare global {
+  /** Stamped by vite.config.ts. */
+  const __SDP_BUILD__: BuildStamp;
+
   interface Window {
     canvasAPI: {
       list: () => Promise<CanvasIndex>;
@@ -56,6 +61,12 @@ declare global {
       ) => Promise<{ ok: true; sdp: string } | { ok: false; error: string }>;
     };
     chatgptPlanAPI: ChatgptPlanAPI;
+    whatsNewAPI: {
+      claim: (ids: string[], build: BuildStamp) => Promise<{ show: string[]; from?: { commit: string; date: string } }>;
+      last: () => Promise<ShownNote | null>;
+      /** Runs when Help > What's New is chosen. Returns the function that stops listening. */
+      onOpen: (listener: () => void) => () => void;
+    };
     settingsAPI: {
       load: () => Promise<Settings>;
       save: (settings: Settings) => Promise<void>;

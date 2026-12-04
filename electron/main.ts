@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions, safeStorage, shell } from "electron";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 import { defaultSettings, type Settings } from "../src/entities/settings/model/types";
 import type { ExcalidrawFile } from "../src/entities/canvas/model/types";
 import { registerChatgptPlanHandlers } from "./chatgptPlan/ipc";
+import { claimWhatsNew, lastWhatsNew } from "./whatsNew";
+import type { BuildStamp } from "../src/features/whats-new/model/types";
 
 type CanvasMeta = {
   id: string;
@@ -395,7 +397,39 @@ function guarded<A extends unknown[], R>(handler: (...args: A) => Promise<R>) {
   };
 }
 
+// The first menu bar this app has had. The standard roles keep Copy, Paste, zoom, full screen and Dev Tools where
+// Electron's default menu had them; Help adds the way back to the What's new note.
+function installMenu() {
+  const help: MenuItemConstructorOptions = {
+    role: "help",
+    submenu: [
+      {
+        label: "What's New in SystemDesignPartner",
+        click: () => BrowserWindow.getFocusedWindow()?.webContents.send("whats-new:open"),
+      },
+    ],
+  };
+  const template: MenuItemConstructorOptions[] = [
+    ...(process.platform === "darwin" ? [{ role: "appMenu" } as MenuItemConstructorOptions] : []),
+    { role: "fileMenu" },
+    { role: "editMenu" },
+    { role: "viewMenu" },
+    { role: "windowMenu" },
+    help,
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
 app.whenReady().then(() => {
+  installMenu();
+  ipcMain.handle(
+    "whats-new:claim",
+    guarded((request: { ids: string[]; build: BuildStamp }) =>
+      // Only an installed build, or one started with SDP_WHATS_NEW=1, may record a note as seen.
+      claimWhatsNew(app.getPath("userData"), request.ids, request.build, app.isPackaged || process.env.SDP_WHATS_NEW === "1"),
+    ),
+  );
+  ipcMain.handle("whats-new:last", guarded(() => lastWhatsNew(app.getPath("userData"))));
   ipcMain.handle("live:key-status", guarded(() => liveBridge.status()));
   ipcMain.handle("live:key-save", guarded((key: string) => liveBridge.saveKey(String(key))));
   ipcMain.handle("live:key-clear", guarded(() => liveBridge.clearKey()));

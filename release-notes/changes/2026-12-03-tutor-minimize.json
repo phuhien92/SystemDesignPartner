@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-03",
+  "entries": [
+    {
+      "id": "tutor-minimize",
+      "kind": "feature",
+      "title": "Minimize the Tutor to a bar and bring it back",
+      "body": "The feedback or replay page gets its full width back. Your conversation, half-typed question and reading place stay.",
+      "area": "Tutor",
+      "highlight": 2,
+      "pictures": {
+        "light": "tutor-minimized-light.png",
+        "dark": "tutor-minimized-dark.png"
+      }
+    }
+  ],
+  "exclusions": []
+}

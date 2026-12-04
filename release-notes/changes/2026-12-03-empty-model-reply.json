@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "entries": [
+    {
+      "id": "empty-reply-error",
+      "kind": "fix",
+      "title": "An empty reply from the model shows the interviewer error",
+      "body": "The reply is never stored, so the interview keeps saving and End completes.",
+      "area": "Interview"
+    }
+  ],
+  "exclusions": []
+}

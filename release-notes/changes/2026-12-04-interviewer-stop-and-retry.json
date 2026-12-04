@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "entries": [
+    {
+      "id": "interviewer-stop-retry",
+      "kind": "improvement",
+      "title": "Stop an Interviewer reply in progress and retry a failed one",
+      "body": "Typed mode gains Stop and Try again, and a question box that grows as you type.",
+      "area": "Interview"
+    }
+  ],
+  "exclusions": []
+}

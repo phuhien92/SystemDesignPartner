@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "entries": [
+    {
+      "id": "microphone-dialog",
+      "kind": "improvement",
+      "title": "Speak asks for the microphone in a dialog as soon as it starts",
+      "body": "Allow microphone and start and Cancel stay in view. Escape cancels.",
+      "area": "Interview"
+    }
+  ],
+  "exclusions": []
+}

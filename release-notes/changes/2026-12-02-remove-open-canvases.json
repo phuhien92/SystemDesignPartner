@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-02",
+  "entries": [
+    {
+      "id": "open-canvases-removed",
+      "kind": "removal",
+      "title": "The Open canvases button is gone from the practice dashboard",
+      "area": "Practice dashboard"
+    }
+  ],
+  "exclusions": []
+}

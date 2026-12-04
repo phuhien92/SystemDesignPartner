@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "entries": [
+    {
+      "id": "tutor-source-chips",
+      "kind": "feature",
+      "title": "Tutor answers show their sources as link chips",
+      "body": "Clicking a chip opens the page in your browser. Only web addresses open.",
+      "area": "Tutor"
+    }
+  ],
+  "exclusions": []
+}
