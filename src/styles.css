@@ -4010,3 +4010,23 @@ button {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The shared main button's dark fill equals the dialog surface, so Allow takes the foreground color to read as the
+   main action. The shared button itself is left as it is. */
+.speak-consent-allow,
+.speak-consent-allow:hover:not(:disabled) {
+  background: hsl(var(--foreground));
+  color: hsl(var(--background));
+}
+
+.speak-consent-notice {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 4px;
+}
+
+.speak-consent-notice p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}

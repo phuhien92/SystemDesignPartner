@@ -537,6 +537,7 @@ export function EditorPage() {
               liveInterview={liveInterview}
               modeRequest={modeRequest}
               savesCaptions={interviewActive}
+              consentAllowed={!editorHidden}
               closing={practiceClosing}
               usingChatgptPlan={chatbot.usingChatgptPlan}
               onManageUsage={() => void window.chatgptPlanAPI.openManageUsage()}

@@ -23,6 +23,8 @@ type ChatbotPanelProps = {
   // A saved interview chose its mode at Start; each new nonce switches the panel to that mode.
   modeRequest?: { mode: "typed" | "speak"; nonce: number };
   savesCaptions?: boolean;
+  /** False while the editor is hidden behind the dashboard or feedback page. */
+  consentAllowed?: boolean;
   // The practice is ending: typing and dictation are off until it is saved, and a draft stays in the box.
   closing?: boolean;
 };
@@ -59,6 +61,7 @@ export function ChatbotPanel({
   canvasEditedAtRef,
   modeRequest,
   savesCaptions,
+  consentAllowed,
   closing,
 }: ChatbotPanelProps) {
   const { live } = liveInterview;
@@ -143,6 +146,7 @@ export function ChatbotPanel({
           liveInterview={liveInterview}
           question={state.interviewQuestionFull || state.interviewQuestion}
           savesCaptions={savesCaptions}
+          consentAllowed={consentAllowed}
           canvasEditedAtRef={canvasEditedAtRef}
         />
       </>

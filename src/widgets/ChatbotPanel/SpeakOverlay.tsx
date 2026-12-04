@@ -7,6 +7,7 @@ import type { LiveInterviewApi } from "../../processes/chatbot/useLiveInterview"
 import { orbState, type OrbState } from "../../shared/lib/orb/orbState";
 import { OrbEyes } from "./OrbEyes";
 import { OrbSquares } from "./OrbSquares";
+import { SpeakConsentDialog } from "./SpeakConsentDialog";
 
 const ORB_LABEL: Record<OrbState, string> = {
   off: "Not started",
@@ -19,11 +20,12 @@ const ORB_LABEL: Record<OrbState, string> = {
 };
 
 // savesCaptions: this Speak session belongs to a saved interview, so its captions are kept and sent for feedback.
-type Props = { liveInterview: LiveInterviewApi; question: string; canvasEditedAtRef: MutableRefObject<number>; savesCaptions?: boolean };
+// consentAllowed: false while the editor is hidden behind the dashboard or feedback page, so the request never opens over them.
+type Props = { liveInterview: LiveInterviewApi; question: string; canvasEditedAtRef: MutableRefObject<number>; savesCaptions?: boolean; consentAllowed?: boolean };
 
 // The spoken interview: the interviewer is a flat ink orb with eyes at the bottom right of the
 // canvas, with a captions card beside it. Captions live in memory; only a saved interview writes them (savesCaptions).
-export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef, savesCaptions = false }: Props) {
+export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef, savesCaptions = false, consentAllowed = true }: Props) {
   const { live, startBlockedReason, provider } = liveInterview;
   const rootRef = useRef<HTMLDivElement>(null);
   const captionsEndRef = useRef<HTMLDivElement>(null);
@@ -90,8 +92,6 @@ export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef, saves
     setText("");
   }
 
-  const savedNote =
-    "Your voice is not saved. Captions of both sides are saved on this computer with times as part of this interview, and are sent to your Judge model when you end the interview to write feedback.";
   const orbClick = live.status === "idle" ? liveInterview.requestStart : undefined;
 
   const providerChoice = (
@@ -107,9 +107,10 @@ export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef, saves
 
   return (
     <div className="speak-overlay" ref={rootRef} tabIndex={-1}>
+      <SpeakConsentDialog liveInterview={liveInterview} open={live.status === "consent" && consentAllowed} savesCaptions={savesCaptions} />
       <div className="speak-captions" data-collapsed={collapsed} role="group" aria-label="Interview captions">
         <div className="speak-captions-head">
-          <span role="status">{live.status === "consent" ? "Before you start" : ORB_LABEL[state]}</span>
+          <span role="status">{live.status === "consent" ? "Waiting for your microphone" : ORB_LABEL[state]}</span>
           <Button
             type="button"
             variant="ghost"
@@ -124,67 +125,32 @@ export function SpeakOverlay({ liveInterview, question, canvasEditedAtRef, saves
 
         {!collapsed && (
           <>
-            {live.status === "consent" ? (
-              <div className="speak-captions-body">
-                {providerChoice}
-                {provider === "gemini" ? (
-                  <>
-                    <p>
-                      The interviewer is an AI voice. While the session runs, your microphone audio is sent to Google
-                      (Gemini), which replies in speech. This uses your Gemini API key and is free of charge on a free
-                      key. {savesCaptions ? savedNote : "Audio and captions are not saved or recorded by this app."}
-                    </p>
-                    <p>
-                      Google may use what you say and its replies to improve its products, and people may review it,
-                      when the key is on the free tier. Do not share anything sensitive. A free key may not be used for
-                      people in the European Economic Area, Switzerland or the United Kingdom: use a paid key there.
-                    </p>
-                  </>
-                ) : (
-                  <p>
-                    The interviewer is an AI voice. While the session runs, your microphone audio is sent to OpenAI,
-                    which replies in speech. OpenAI bills this to your API key by usage (audio and text tokens),
-                    separately from OpenRouter. {savesCaptions ? savedNote : "Audio and captions are not saved or recorded."}
-                  </p>
-                )}
-                {startBlockedReason && <span className="chatbot-live-error" role="alert">{startBlockedReason}</span>}
-                <div className="chatbot-live-row">
-                  <Button type="button" size="sm" onClick={liveInterview.confirmStart} disabled={!!startBlockedReason}>
-                    <Mic size={14} /> Allow microphone and start
-                  </Button>
-                  <Button type="button" variant="ghost" size="sm" onClick={liveInterview.cancelConsent}>
-                    Cancel
-                  </Button>
+            <div className="speak-captions-body" aria-label="Live captions">
+              {shown.length === 0 && (
+                <span className="chatbot-live-hint">
+                  {live.status === "idle"
+                    ? question.trim()
+                      ? "Press the orb to start a spoken interview."
+                      : "Generate a question first."
+                    : "Captions will show here"}
+                </span>
+              )}
+              {shown.map((caption) => (
+                <div
+                  key={`${caption.role}-${caption.id}`}
+                  className={caption.interrupted ? "speak-caption--cut" : caption.final ? "" : "speak-caption--live"}
+                >
+                  <span className="speak-caption-who">{caption.role === "user" ? "You" : "Interviewer"}</span>
+                  {caption.text}
+                  {caption.interrupted && <span className="speak-caption-cut">Cut off: the rest may not have been heard</span>}
                 </div>
+              ))}
+              <div ref={captionsEndRef} />
+              {/* A new child per completed caption, so equal text twice is announced twice. */}
+              <div className="sr-only" aria-live="polite">
+                {announcement && <div key={announcement.key}>{announcement.text}</div>}
               </div>
-            ) : (
-              <div className="speak-captions-body" aria-label="Live captions">
-                {shown.length === 0 && (
-                  <span className="chatbot-live-hint">
-                    {live.status === "idle"
-                      ? question.trim()
-                        ? "Press the orb to start a spoken interview."
-                        : "Generate a question first."
-                      : "Captions will show here"}
-                  </span>
-                )}
-                {shown.map((caption) => (
-                  <div
-                    key={`${caption.role}-${caption.id}`}
-                    className={caption.interrupted ? "speak-caption--cut" : caption.final ? "" : "speak-caption--live"}
-                  >
-                    <span className="speak-caption-who">{caption.role === "user" ? "You" : "Interviewer"}</span>
-                    {caption.text}
-                    {caption.interrupted && <span className="speak-caption-cut">Cut off: the rest may not have been heard</span>}
-                  </div>
-                ))}
-                <div ref={captionsEndRef} />
-                {/* A new child per completed caption, so equal text twice is announced twice. */}
-                <div className="sr-only" aria-live="polite">
-                  {announcement && <div key={announcement.key}>{announcement.text}</div>}
-                </div>
-              </div>
-            )}
+            </div>
 
             {live.status === "idle" && providerChoice}
             {live.status === "idle" && (
