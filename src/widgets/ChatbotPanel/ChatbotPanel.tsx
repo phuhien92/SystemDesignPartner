@@ -6,6 +6,8 @@ import { Input } from "../../shared/components/ui/input";
 import { ScrollArea } from "../../shared/components/ui/scroll-area";
 import { GlassFace, Message, MessageMeta, MessageBody } from "../../shared/components";
 import type { LiveInterviewApi } from "../../processes/chatbot/useLiveInterview";
+import { orbState } from "../../shared/lib/orb/orbState";
+import { OrbSquares } from "./OrbSquares";
 import { SpeakOverlay } from "./SpeakOverlay";
 
 type ChatbotPanelProps = {
@@ -104,7 +106,9 @@ export function ChatbotPanel({
         onClick={onToggle}
         aria-label={liveActive ? "Open interviewer chat, live interview running" : "Open interviewer chat"}
       >
-        <GlassFace size={44} shape="tile" />
+        {/* While a spoken interview runs behind the closed chat, the squares turn with its state. */}
+        <GlassFace size={44} shape="tile" squares={liveActive ? "none" : "static"} />
+        {liveActive && <OrbSquares state={orbState({ ...live, awaitingReply: live.awaitingReplySince !== null })} />}
         {liveActive && <span className="chatbot-fab-live" role="status">Live</span>}
         {state.messages.length > 0 && (
           <span className="chatbot-fab-badge">{state.messages.length}</span>
