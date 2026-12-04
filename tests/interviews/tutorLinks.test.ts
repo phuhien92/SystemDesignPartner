@@ -22,16 +22,19 @@ function renderAnswer(answer: string): { anchors: Anchor[]; text: string } {
   const html = renderToStaticMarkup(
     createElement(TutorPanel, {
       thread: { messages: [QUESTION, { role: "assistant", text: answer }], status: "idle" },
+      chat: { attach: () => ({ token: Symbol("test"), detach: () => {} }), sync: () => {}, answer: () => Promise.resolve("") },
+      getMoment: () => undefined,
       expanded: false,
+      minimized: false,
       onOpenSettings: () => {},
-      onAsk: () => {},
-      onRetry: () => {},
       onClear: () => {},
       onToggleExpanded: () => {},
+      onMinimize: () => {},
+      onRestore: () => {},
       onClose: () => {},
     }),
   );
-  const answerHtml = html.slice(html.indexOf("message--assistant"));
+  const answerHtml = html.slice(html.indexOf("keen-chat-message-assistant"));
   const attr = (attrs: string, name: string) => attrs.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? "";
   const anchors = [...answerHtml.matchAll(/<a\b([^>]*)>(.*?)<\/a>/g)].map(([, attrs, inner]) => ({
     text: inner.replace(/<[^>]+>/g, ""),
@@ -40,7 +43,7 @@ function renderAnswer(answer: string): { anchors: Anchor[]; text: string } {
     rel: attr(attrs, "rel"),
     chip: attr(attrs, "class") === "tutor-source",
   }));
-  const text = answerHtml.match(/<div class="message-body">([\s\S]*?)(?:<ul class="tutor-sources"|<\/div><div class="message-actions")/)?.[1].replace(/<[^>]+>/g, "") ?? "";
+  const text = answerHtml.match(/<div class="keen-chat-bubble">([\s\S]*?)(?:<ul class="tutor-sources"|<\/div>)/)?.[1].replace(/<[^>]+>/g, "") ?? "";
   return { anchors, text };
 }
 

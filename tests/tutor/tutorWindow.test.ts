@@ -25,10 +25,10 @@ function render(thread: TutorThread, size: { expanded: boolean; minimized: boole
   return renderToStaticMarkup(
     createElement(TutorPanel, {
       thread,
+      chat: { attach: () => ({ token: Symbol("test"), detach: noop }), sync: noop, answer: () => Promise.resolve("") },
+      getMoment: () => undefined,
       ...size,
       onOpenSettings: noop,
-      onAsk: noop,
-      onRetry: noop,
       onClear: noop,
       onToggleExpanded: noop,
       onMinimize: noop,
@@ -39,7 +39,7 @@ function render(thread: TutorThread, size: { expanded: boolean; minimized: boole
 }
 
 function headerButtons(html: string): string[] {
-  const header = html.match(/<header[^>]*>([\s\S]*?)<\/header>/)?.[1] ?? "";
+  const header = html.match(/<header class="keen-chat-header">([\s\S]*?)<\/header>/)?.[1] ?? "";
   return [...header.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
 }
 
@@ -63,11 +63,11 @@ describe("the tutor window's controls", () => {
     const html = render(conversation, { expanded: true, minimized: true });
     expect(html).toMatch(/<aside class="tutor-panel is-minimized"/);
     expect(headerButtons(html)).toEqual(["Restore tutor", "Close tutor"]);
-    const log = html.match(/<div class="tutor-messages" role="log"[^>]*? hidden="">([\s\S]*?)<form/)?.[1] ?? "";
+    const log = html.match(/<div class="keen-chat-log"[^>]*>([\s\S]*?)<form/)?.[1] ?? "";
     expect(log).toContain("Why is this a hire and not a lean hire?");
     expect(log).toContain("At 20:30 you answered overselling with a versioned stock write.");
     expect(log).toContain("at 21:25 in the replay");
-    expect(html).toMatch(/<form class="tutor-composer" hidden="">[\s\S]*id="tutor-question"/);
+    expect(html).toMatch(/<form class="keen-chat-composer">[\s\S]*<textarea[^>]*class="keen-chat-input"/);
   });
 
   test("minimized while the tutor answers, the bar says Thinking", () => {
