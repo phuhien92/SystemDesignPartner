@@ -5,6 +5,8 @@ export { ReplayPage } from "./ui/ReplayPage";
 export { CaptureStrip } from "./ui/CaptureStrip";
 export { InterviewBar } from "./ui/InterviewBar";
 export { StartPracticeDialog } from "./ui/StartPracticeDialog";
+export { openQuestionBox, sampleForNewUser } from "./model/defaultQuestion";
+export type { PracticeListStatus, QuestionBox } from "./model/defaultQuestion";
 export { assembleTranscript } from "./model/transcript";
 export type { SpeakCaption } from "./model/transcript";
 export { summarizeInterviews } from "./model/summary";

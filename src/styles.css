@@ -3087,6 +3087,7 @@ button {
 }
 
 .practice-layer,
+.practice-dialog,
 .tutor-panel {
   /* The one place these screens read a palette: Keen's semantic roles, themed in ink above. */
   --practice-surface: var(--keen-color-semantic-surface-raised);
@@ -3629,6 +3630,10 @@ button {
   /* Paints the footer's 18px top margin too, so fields scrolling under it stop short of the buttons. A padding would
      add to the margin above it instead of collapsing with it, and lengthen the dialog when everything fits. */
   box-shadow: 0 -18px 0 hsl(var(--popover));
+}
+
+.practice-sample-note {
+  margin: 8px 0 0;
 }
 
 .practice-dialog-row {

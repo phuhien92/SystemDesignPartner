@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "entries": [
+    {
+      "id": "default-practice-question",
+      "kind": "feature",
+      "title": "Try your first practice at once with a sample question",
+      "body": "Before you have any saved practices, Start a practice opens with an online store design problem ready so you can begin without pasting or generating one.",
+      "area": "Practice dashboard"
+    }
+  ],
+  "exclusions": []
+}
