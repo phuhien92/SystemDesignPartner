@@ -1,4 +1,4 @@
-// Intent source: SYST-114 piece 7 - Try again resends the original question once on both typed routes.
+// Intent source: SYST-114 piece 7 - OpenRouter gets the new question once, though the history it is handed already ends with it (the ChatGPT plan route's own input is checked in tests/chatgpt-plan/typedRoute.test.ts).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatbotMessage } from "../../src/entities/chatbot";
 import { askTypedInterviewer } from "../../src/features/chatbot/lib/askTypedInterviewer";
@@ -16,7 +16,7 @@ const history = [turn("user", "Who are the users?"), turn("assistant", "Shoppers
 afterEach(() => vi.unstubAllGlobals());
 
 describe("a typed turn's provider input", () => {
-  it("carries the new question once on OpenRouter", async () => {
+  it("carries the new question once on OpenRouter, which appends it itself", async () => {
     let body: { messages: Array<{ role: string; content: string }> } | undefined;
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
       body = JSON.parse(init.body as string);
@@ -28,17 +28,6 @@ describe("a typed turn's provider input", () => {
       ["user", "Who are the users?"],
       ["assistant", "Shoppers."],
       ["user", "How many?"],
-    ]);
-  });
-
-  it("carries the new question once on a ChatGPT plan", async () => {
-    const chat = vi.fn(async () => ({ ok: true as const, value: "Ten million." }));
-    const settings = { typedInterviewProvider: "chatgpt-plan", chatgptPlanModel: "gpt", openRouterApiKey: "", fastModel: "m" } as const;
-    await askTypedInterviewer(settings, { chat, listModels: vi.fn() } as never, "Design a shop", history, "How many?");
-    expect((chat.mock.calls[0] as unknown as [{ input: unknown }])[0].input).toEqual([
-      { role: "user", content: "Who are the users?" },
-      { role: "assistant", content: "Shoppers." },
-      { role: "user", content: "How many?" },
     ]);
   });
 });
