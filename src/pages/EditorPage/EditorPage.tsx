@@ -530,7 +530,8 @@ export function EditorPage() {
           {settings.enableChatbot && (
             <ChatbotPanel
               state={chatbot.chatbotState}
-              onSend={(text) => void chatbot.handleSend(text, "text")}
+              onAsk={(question, source, signal, retry) => chatbot.askTurn(question, source, signal, retry)}
+              onDictationSink={chatbot.setDictationSink}
               onStartListening={chatbot.handleStartListening}
               onStopListening={() => void chatbot.handleStopListening()}
               onToggle={chatbot.toggleOpen}

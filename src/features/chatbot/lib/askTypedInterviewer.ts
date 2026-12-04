@@ -17,9 +17,10 @@ export function askTypedInterviewer(
   interviewQuestion: string,
   history: ChatbotMessage[],
   question: string,
+  signal?: AbortSignal,
 ): Promise<string> {
   if (settings.typedInterviewProvider === "chatgpt-plan") {
     return askChatbotViaChatgptPlan(api, settings.chatgptPlanModel, interviewQuestion, history);
   }
-  return askChatbot(settings.openRouterApiKey, settings.fastModel, interviewQuestion, history, question);
+  return askChatbot(settings.openRouterApiKey, settings.fastModel, interviewQuestion, history, question, signal);
 }
