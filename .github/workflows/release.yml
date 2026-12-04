@@ -42,7 +42,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release-please.outputs.tag_name || github.ref }}
           persist-credentials: false
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
@@ -60,8 +59,6 @@ jobs:
     if: ${{ !cancelled() && needs.verify.result == 'success' }}
     runs-on: macos-15
     timeout-minutes: 30
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -69,7 +66,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release-please.outputs.tag_name || github.ref }}
           persist-credentials: false
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
@@ -80,21 +76,48 @@ jobs:
       # The same steps as `pnpm run dist:mac`, for one architecture and the DMG only.
       - run: pnpm run icon
       - run: pnpm run build
-      - run: pnpm exec electron-builder --mac dmg --${{ matrix.arch }}
+      - run: pnpm exec electron-builder --mac dmg --${{ matrix.arch }} --publish never
       - name: Check the installer name and size
         run: |
           ls -l release/*.dmg
           test -f "release/SystemDesignPartner-${{ matrix.arch }}.dmg"
+      # Packaging runs with a read-only token; only the publish job below can write.
       - name: Keep the installer as a workflow artifact
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
           name: SystemDesignPartner-${{ matrix.arch }}
           path: release/SystemDesignPartner-${{ matrix.arch }}.dmg
           if-no-files-found: error
-      - name: Attach the installer to the release
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.tag_name }}
-        run: gh release upload "$TAG" "release/SystemDesignPartner-${{ matrix.arch }}.dmg" --clobber --repo "$GITHUB_REPOSITORY"
+
+  # The release is a draft until both installers are attached, so the latest-release links
+  # never point at a release without them. A failed run leaves the draft; re-run the run to retry.
+  publish:
+    needs: [release-please, build]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Attach both installers, then publish the release
+        run: |
+          set -euo pipefail
+          ls -l installers
+          test -f installers/SystemDesignPartner-arm64.dmg
+          test -f installers/SystemDesignPartner-x64.dmg
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id" | head -n 1)
+          test -n "$id"
+          for name in SystemDesignPartner-arm64.dmg SystemDesignPartner-x64.dmg; do
+            old=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq ".[] | select(.name == \"$name\") | .id")
+            for a in $old; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$a"; done
+            gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$name" \
+              -H "Content-Type: application/octet-stream" --input "installers/$name" > /dev/null
+          done
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=true > /dev/null

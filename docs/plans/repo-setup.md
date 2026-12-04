@@ -20,7 +20,7 @@ Source: a read of https://github.com/backnotprop/plannotator (its `adr/`, `.gith
 
 ## Public repo
 
-The repo is public, so `SECURITY.md` (private advisory reporting), a short `CONTRIBUTING.md` and a bug report form are in. Tag-driven releases with a version check wait until builds are shared.
+The repo is public, so `SECURITY.md` (private advisory reporting), a short `CONTRIBUTING.md` and a bug report form are in. Releases are built since then: see `docs/adr/0011-release-with-release-please-and-mac-dmgs.md`.
 
 ## Not taking
 
