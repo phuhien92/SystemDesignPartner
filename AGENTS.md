@@ -63,6 +63,8 @@ pnpm test            # node --test for pure modules (the app-icon tests start El
 
 CI (`.github/workflows/ci.yml`) runs typecheck and tests on every pull request and push to main, plus a secret scan.
 
+A release happens by merging the open release pull request that release-please keeps (`.github/workflows/release.yml`): it tags vX.Y.Z and attaches the arm64 and x64 DMGs. Never bump the version or edit `CHANGELOG.md` by hand (`docs/adr/0012-release-with-release-please-and-mac-dmgs.md`).
+
 ## How to add things
 
 - **IPC channel**: handler in `electron/main.ts`, expose in `electron/preload.ts`, type in `src/vite-env.d.ts`

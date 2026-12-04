@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub>Version 1.0.0</sub> · <a href="#quick-start">Install &amp; setup</a> · <a href="https://github.com/phuhien92/SystemDesignPartner/releases">Releases</a>
+  <sub>Version 1.0.0 <!-- x-release-please-version --></sub> · <a href="#quick-start">Install &amp; setup</a> · <a href="https://github.com/phuhien92/SystemDesignPartner/releases">Releases</a>
 </p>
 
 ---
@@ -56,13 +56,30 @@ Model calls use the keys you enter in Settings. Recordings are kept on your comp
 
 ## Quick Start
 
-### Prerequisites
+### Download for Mac
+
+Download the installer for your Mac from the [latest release](https://github.com/phuhien92/SystemDesignPartner/releases/latest):
+
+- [Apple silicon (M1 and later)](https://github.com/phuhien92/SystemDesignPartner/releases/latest/download/SystemDesignPartner-arm64.dmg)
+- [Intel](https://github.com/phuhien92/SystemDesignPartner/releases/latest/download/SystemDesignPartner-x64.dmg)
+
+The app is not signed yet, so macOS asks you to confirm the first time you open it:
+
+1. Open the `.dmg` and drag **SystemDesignPartner** to **Applications**.
+2. Open it. macOS says it could not verify the app.
+3. Go to **System Settings → Privacy & Security**, press **Open Anyway** and enter your password.
+
+Updating means downloading the newest installer and repeating these steps. Windows and Linux run from source for now.
+
+### Run from source
+
+#### Prerequisites
 
 - **Node.js** 22.6+ and **pnpm** 10
 - An **OpenRouter API key**: [setup guide](./docs/API_SETUP.md#openrouter)
 - A **Google AI Studio API key**: [setup guide](./docs/API_SETUP.md#google-ai-studio-gemini)
 
-### Install & Run
+#### Install & Run
 
 ```bash
 git clone https://github.com/phuhien92/SystemDesignPartner.git

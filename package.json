@@ -59,7 +59,8 @@
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/**/*"
     ],
     "mac": {
       "category": "public.app-category.productivity",
@@ -68,7 +69,10 @@
         "dmg",
         "zip"
       ],
-      "identity": null
+      "identity": null,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "SystemDesignPartner uses the microphone for Speak interviews, where you talk with the AI interviewer, and when you record the audio of a session."
+      }
     },
     "linux": {
       "category": "Utility",
@@ -91,7 +95,7 @@
       "allowToChangeInstallationDirectory": true
     },
     "dmg": {
-      "artifactName": "${productName}-${version}-${arch}.${ext}"
+      "artifactName": "${productName}-${arch}.${ext}"
     }
   }
 }
