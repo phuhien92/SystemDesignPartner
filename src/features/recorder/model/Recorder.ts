@@ -45,7 +45,9 @@ const makeId = () =>
 
 function snapshot(scene: SceneInput): SceneSnapshot {
   return {
-    elements: scene.elements as unknown as SceneSnapshot["elements"],
+    // Excalidraw grows an element in place while it is drawn. A kept reference would grow with it, so the next
+    // diff would see no change and the created event would keep its 0 by 0 first look.
+    elements: scene.elements.map((element) => ({ ...element })) as unknown as SceneSnapshot["elements"],
     appState: scene.appState,
   };
 }

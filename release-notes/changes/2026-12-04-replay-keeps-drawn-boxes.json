@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "entries": [
+    {
+      "id": "replay-keeps-drawn-boxes",
+      "kind": "fix",
+      "title": "Replay shows the boxes you drew at their full size",
+      "body": "Rectangles drawn in an interview no longer vanish from the replay.",
+      "area": "Feedback and replay"
+    }
+  ],
+  "exclusions": []
+}
