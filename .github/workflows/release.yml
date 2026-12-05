@@ -86,7 +86,7 @@ jobs:
       # build seals the app ad hoc (no certificate): without a seal macOS calls a downloaded Apple
       # silicon app damaged instead of offering Open Anyway. The hardened runtime stays off because
       # it would block the microphone without an entitlement. Local scripts keep `identity: null`
-      # so they never search the Keychain (docs/adr/0011).
+      # so they never search the Keychain (docs/adr/0012).
       - run: pnpm run icon
       - run: pnpm run build
       - run: pnpm exec electron-builder --mac dmg --${{ matrix.arch }} --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false
@@ -105,7 +105,7 @@ jobs:
   # The release is a draft until both installers are attached, so the latest-release links never
   # point at a release without them. If a job after release-please fails, use "Re-run failed jobs":
   # a full re-run finds no pending release pull request and skips everything. If release-please
-  # itself fails after creating the draft, its outputs are lost: see "Recovery" in docs/adr/0011.
+  # itself fails after creating the draft, its outputs are lost: see "Recovery" in docs/adr/0012.
   publish:
     needs: [release-please, build]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-please.outputs.release_created == 'true' && needs.build.result == 'success' }}
