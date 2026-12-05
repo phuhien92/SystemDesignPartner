@@ -2,7 +2,7 @@
 
 Each build tells people what changed. The first time someone opens a build with notes they have not seen, a What's new note appears at the top of the practice dashboard until they press Got it. They can read it again from Help, What's New in SystemDesignPartner, or from Settings, Version.
 
-A build is a version: it is named by the day it was built, such as "the Dec 4 build", and carries its commit. There are no tags or numbered releases, and `package.json` keeps its version.
+A build is a version: it is named by the day it was built, such as "the Dec 4 build", and carries its commit. Published releases (`docs/adr/0012-release-with-release-please-and-mac-dmgs.md`) do carry a version and a tag, but this note still names a build by its day.
 
 ## What a pull request adds
 
