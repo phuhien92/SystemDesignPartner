@@ -8,7 +8,7 @@ import type { InterviewDraft, InterviewDraftSummary } from "./features/interview
 import type { Settings } from "./entities/settings/model/types";
 import type { ShownNote } from "./features/whats-new/model/delivery";
 import type { BuildStamp } from "./features/whats-new/model/types";
-import type { CanvasMeta, CanvasIndex, ExcalidrawFile } from "./entities/canvas";
+import type { CanvasMeta, CanvasIndex, CanvasTheme, ExcalidrawFile } from "./entities/canvas";
 
 declare global {
   /** Stamped by vite.config.ts. */
@@ -70,6 +70,9 @@ declare global {
     settingsAPI: {
       load: () => Promise<Settings>;
       save: (settings: Settings) => Promise<void>;
+    };
+    windowAPI?: {
+      setTheme: (theme: CanvasTheme) => Promise<void>;
     };
   }
 }

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { ExcalidrawFile } from "../src/entities/canvas/model/types";
+import type { CanvasTheme, ExcalidrawFile } from "../src/entities/canvas/model/types";
 import type { RecordingSession, JudgeReport } from "../src/entities/recording/model/types";
 import type { ChatgptPlanTurn } from "../src/entities/chatgpt-plan/model/types";
 import type { InterviewDraft } from "../src/features/interviews/model/draft";
@@ -89,4 +89,8 @@ contextBridge.exposeInMainWorld("whatsNewAPI", {
       ipcRenderer.removeListener("whats-new:open", handler);
     };
   },
+});
+
+contextBridge.exposeInMainWorld("windowAPI", {
+  setTheme: (theme: CanvasTheme) => ipcRenderer.invoke("window:set-theme", theme),
 });

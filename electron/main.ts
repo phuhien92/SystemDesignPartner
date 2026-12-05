@@ -12,6 +12,7 @@ import { defaultSettings, type Settings } from "../src/entities/settings/model/t
 import type { ExcalidrawFile } from "../src/entities/canvas/model/types";
 import { registerChatgptPlanHandlers } from "./chatgptPlan/ipc";
 import { claimWhatsNew, lastWhatsNew } from "./whatsNew";
+import { applyWindowTheme, startupWindowBackgroundColor } from "./windowTheme";
 import type { BuildStamp } from "../src/features/whats-new/model/types";
 
 type CanvasMeta = {
@@ -344,25 +345,35 @@ async function exportJson(defaultPath: string, json: string) {
   return { canceled: false, filePath: result.filePath };
 }
 
-function createWindow() {
-  const mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 860,
-    minWidth: 1100,
-    minHeight: 640,
-    backgroundColor: "#111827",
-    webPreferences: {
-      preload: path.join(__dirname, "preload.mjs"),
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-  });
-  openLinksInBrowser(mainWindow.webContents, (url) => shell.openExternal(url));
+let creatingWindow = false;
 
-  if (process.env.VITE_DEV_SERVER_URL) {
-    void mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
-  } else {
-    void mainWindow.loadFile(path.join(__dirname, "../dist/index.html"));
+async function createWindow() {
+  if (creatingWindow) return;
+  creatingWindow = true;
+  try {
+    const backgroundColor = await startupWindowBackgroundColor(canvasesRoot());
+    if (BrowserWindow.getAllWindows().length > 0) return;
+    const mainWindow = new BrowserWindow({
+      width: 1280,
+      height: 860,
+      minWidth: 1100,
+      minHeight: 640,
+      backgroundColor,
+      webPreferences: {
+        preload: path.join(__dirname, "preload.mjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    openLinksInBrowser(mainWindow.webContents, (url) => shell.openExternal(url));
+
+    if (process.env.VITE_DEV_SERVER_URL) {
+      void mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
+    } else {
+      void mainWindow.loadFile(path.join(__dirname, "../dist/index.html"));
+    }
+  } finally {
+    creatingWindow = false;
   }
 }
 
@@ -430,6 +441,10 @@ app.whenReady().then(() => {
     ),
   );
   ipcMain.handle("whats-new:last", guarded(() => lastWhatsNew(app.getPath("userData"))));
+  ipcMain.handle("window:set-theme", (event, theme: unknown) => {
+    if (!isAppFrame(event.senderFrame?.url)) throw new Error("Not allowed.");
+    applyWindowTheme(BrowserWindow.fromWebContents(event.sender), theme);
+  });
   ipcMain.handle("live:key-status", guarded(() => liveBridge.status()));
   ipcMain.handle("live:key-save", guarded((key: string) => liveBridge.saveKey(String(key))));
   ipcMain.handle("live:key-clear", guarded(() => liveBridge.clearKey()));
@@ -499,11 +514,11 @@ app.whenReady().then(() => {
 
   registerChatgptPlanHandlers();
 
-  createWindow();
+  void createWindow();
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+      void createWindow();
     }
   });
 });
