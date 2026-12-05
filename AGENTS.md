@@ -61,7 +61,9 @@ pnpm run dist:mac    # Package macOS (also dist:linux, dist:win)
 pnpm test            # node --test for pure modules (the app-icon tests start Electron, under xvfb-run on a headless Linux box; the Mac installer tests need a POSIX sh and are skipped on Windows), then Vitest for the ChatGPT plan flow against a fake OpenAI server and for the Speak orb timing through the real live-interview hook and both voice adapters against fake transports
 ```
 
-CI (`.github/workflows/ci.yml`) runs typecheck and tests on every pull request and push to main, plus a secret scan.
+CI (`.github/workflows/ci.yml`) runs typecheck and tests on every pull request and push to main, plus a secret scan A pull request opened by release-please's token gets no run, or one that waits for approval; the release job runs typecheck and tests itself before it builds.
+
+A release happens by merging the open release pull request that release-please keeps (`.github/workflows/release.yml`): it tags vX.Y.Z and attaches the arm64 and x64 DMGs. Never bump the version or edit `CHANGELOG.md` by hand (`docs/adr/0012-release-with-release-please-and-mac-dmgs.md`).
 
 ## How to add things
 

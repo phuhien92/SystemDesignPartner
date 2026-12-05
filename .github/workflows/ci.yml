@@ -29,9 +29,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
-      # Every pull request adds a release note or an exclusion. Dependabot updates are exempt (see docs/release-notes.md).
+      # Every pull request adds a release note or an exclusion. Dependabot updates and the release pull request opened by release-please are exempt (see docs/release-notes.md).
       - name: Check the release note
-        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.user.login != 'github-actions[bot]'
         env:
           BASE_REF: ${{ github.base_ref }}
         run: pnpm exec vite-node scripts/release-notes.ts change --base "origin/${BASE_REF}"
