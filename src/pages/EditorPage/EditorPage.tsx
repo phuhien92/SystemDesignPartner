@@ -259,6 +259,7 @@ export function EditorPage() {
   useEffect(() => {
     document.documentElement.dataset.theme = canvas.activeTheme;
     document.documentElement.dataset.keenMode = canvas.activeTheme;
+    void window.windowAPI?.setTheme(canvas.activeTheme).catch(() => undefined);
   }, [canvas.activeTheme]);
 
   useEffect(() => {

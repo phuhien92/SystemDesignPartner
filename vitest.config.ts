@@ -6,6 +6,6 @@ export default defineConfig({
   resolve: { extensions: [".ts", ".tsx", ".mjs", ".js", ".json"] },
   test: {
     environment: "node",
-    include: ["tests/chatgpt-plan/**/*.test.ts", "tests/orb/live/**/*.test.ts", "tests/interviews/**/*.test.ts", "tests/ai/**/*.test.ts", "tests/tutor/**/*.test.ts", "tests/whats-new/**/*.test.ts"],
+    include: ["tests/chatgpt-plan/**/*.test.ts", "tests/orb/live/**/*.test.ts", "tests/interviews/**/*.test.ts", "tests/ai/**/*.test.ts", "tests/tutor/**/*.test.ts", "tests/whats-new/**/*.test.ts", "tests/window/**/*.test.ts"],
   },
 });

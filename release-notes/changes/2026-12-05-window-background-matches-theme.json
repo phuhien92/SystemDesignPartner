@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-05",
+  "entries": [
+    {
+      "id": "window-background-matches-theme",
+      "kind": "fix",
+      "title": "The window background matches the light and dark themes",
+      "body": "Resizing the window no longer leaves a dark band below the page while it catches up.",
+      "area": "Settings and appearance"
+    }
+  ],
+  "exclusions": []
+}
