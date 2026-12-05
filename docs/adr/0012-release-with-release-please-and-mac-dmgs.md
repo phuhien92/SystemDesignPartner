@@ -22,7 +22,7 @@ The app had no tags or releases, so the only way to install it was to clone the 
 
 Deferred: signing and notarization, an in-app update check, Linux and Windows installers, and a user-facing release note.
 
-Prerequisite: the repository setting "Allow GitHub Actions to create and approve pull requests" must be on, or release-please cannot open the release pull request. It is repository-wide, so any workflow that asks for `pull-requests: write` can then create or approve pull requests; review new workflows with that in mind. A pull request opened with the workflow token gets no CI run, or one that waits for approval, so the release pull request is checked by its content (generated files) and by the release job, which runs typecheck and tests before building.
+Prerequisite: the repository setting "Allow GitHub Actions to create and approve pull requests" must be on, or release-please cannot open the release pull request. It is repository-wide, so any workflow that asks for `pull-requests: write` can then create or approve pull requests; review new workflows with that in mind. A pull request opened with the workflow token gets no CI run, or one that waits for approval, so the release pull request is checked by its content (generated files) and by the release job, which runs typecheck and tests before building. If CI does run on it, the release-note check skips it as it skips Dependabot, because the generated pull request adds no file under `release-notes/changes/`.
 
 ## Recovery
 

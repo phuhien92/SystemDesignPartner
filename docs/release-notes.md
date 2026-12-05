@@ -6,7 +6,7 @@ A build is a version: it is named by the day it was built, such as "the Dec 4 bu
 
 ## What a pull request adds
 
-Every pull request adds one file under `release-notes/changes/`, named `YYYY-MM-DD-short-slug.json` with the day the change lands. It holds a note, or an exclusion with the reason nobody would notice. CI refuses a pull request that adds neither. Dependabot pull requests are exempt.
+Every pull request adds one file under `release-notes/changes/`, named `YYYY-MM-DD-short-slug.json` with the day the change lands. It holds a note, or an exclusion with the reason nobody would notice. CI refuses a pull request that adds neither. Dependabot pull requests and the release pull request that release-please opens (author github-actions[bot]) are exempt.
 
 ```json
 {
