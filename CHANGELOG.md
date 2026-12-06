@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.1.0](https://github.com/phuhien92/SystemDesignPartner/compare/v1.0.0...v1.1.0) (2026-12-06)
+
+
+### Features
+
+* **docs:** add a Watch a quick explainer clip to the download page ([e1ddb73](https://github.com/phuhien92/SystemDesignPartner/commit/e1ddb739fd9bd0707a90adadebe424657d304fe8))
+* **docs:** redesign the download page in the app look with a Mac download button ([3eec510](https://github.com/phuhien92/SystemDesignPartner/commit/3eec5102e6ff92d24c20811e4d1dba091a42cbe1))
+* **release:** publish a Homebrew cask for Mac ([eee72f2](https://github.com/phuhien92/SystemDesignPartner/commit/eee72f207df3d512a37b25a044a443dcbdd9755b))
+* **updates:** show when a new version is out and how to update ([927a39c](https://github.com/phuhien92/SystemDesignPartner/commit/927a39c5c41ec4b9f2e90b01c1b670d0754eb293))
+
 ## 1.0.0 (2026-12-05)
 
 

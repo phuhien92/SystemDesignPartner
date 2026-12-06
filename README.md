@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub>Version 1.0.0 <!-- x-release-please-version --></sub> · <a href="#quick-start">Install &amp; setup</a> · <a href="https://github.com/phuhien92/SystemDesignPartner/releases">Releases</a>
+  <sub>Version 1.1.0 <!-- x-release-please-version --></sub> · <a href="#quick-start">Install &amp; setup</a> · <a href="https://github.com/phuhien92/SystemDesignPartner/releases">Releases</a>
 </p>
 
 ---
