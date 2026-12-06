@@ -38,3 +38,4 @@ Status is one of `Proposed`, `Accepted`, `Superseded by NNNN`, `Rejected`.
 | [0010](0010-interviewer-chat-on-keens-chat.md) | The interviewer chat's typed mode runs on Keen's Chat component | Accepted |
 | [0011](0011-whats-new-note-per-build.md) | Announce each build's changes in a What's new note, recorded in userData | Accepted |
 | [0012](0012-release-with-release-please-and-mac-dmgs.md) | Release with release-please and attach Mac DMGs to each GitHub Release | Accepted |
+| [0013](0013-homebrew-tap.md) | Publish a Homebrew cask alongside Mac releases | Accepted |

@@ -1,0 +1,95 @@
+name: Publish Homebrew cask
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      HOMEBREW_TAP_DEPLOY_KEY:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (for example v1.0.0)
+        required: true
+        type: string
+  push:
+    branches: ["tmp/homebrew-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homebrew-publish
+  cancel-in-progress: false
+
+jobs:
+  cask:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download both release installers and render the cask
+        env:
+          TAG: ${{ inputs.tag || 'v1.0.0' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir -p "$RUNNER_TEMP/installers" "$RUNNER_TEMP/tap/Casks"
+          for arch in arm64 x64; do
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "SystemDesignPartner-$arch.dmg" --dir "$RUNNER_TEMP/installers"
+          done
+          arm=$(shasum -a 256 "$RUNNER_TEMP/installers/SystemDesignPartner-arm64.dmg" | cut -d' ' -f1)
+          intel=$(shasum -a 256 "$RUNNER_TEMP/installers/SystemDesignPartner-x64.dmg" | cut -d' ' -f1)
+          python3 packaging/homebrew/render.py "${TAG#v}" "$arm" "$intel" "$RUNNER_TEMP/tap/Casks/systemdesignpartner.rb"
+          cp packaging/homebrew/README.md "$RUNNER_TEMP/tap/README.md"
+      - name: Check cask style and metadata
+        run: |
+          brew tap phuhien92/tap
+          tap="$(brew --repository phuhien92/tap)"
+          mkdir -p "$tap/Casks"
+          cp "$RUNNER_TEMP/tap/Casks/systemdesignpartner.rb" "$tap/Casks/"
+          brew style "$tap/Casks/systemdesignpartner.rb"
+          brew trust --cask phuhien92/tap/systemdesignpartner
+          brew audit --cask phuhien92/tap/systemdesignpartner
+      - name: Publish the cask
+        if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+        env:
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/tap-key"
+          trap 'rm -f "$RUNNER_TEMP/tap-key"' EXIT
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tap-key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          git clone git@github.com:phuhien92/homebrew-tap.git "$RUNNER_TEMP/publish-tap"
+          mkdir -p "$RUNNER_TEMP/publish-tap/Casks"
+          cp "$RUNNER_TEMP/tap/Casks/systemdesignpartner.rb" "$RUNNER_TEMP/publish-tap/Casks/"
+          cp "$RUNNER_TEMP/tap/README.md" "$RUNNER_TEMP/publish-tap/README.md"
+          cd "$RUNNER_TEMP/publish-tap"
+          git config user.name github-actions\[bot\]
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Casks/systemdesignpartner.rb README.md
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: publish systemdesignpartner ${TAG#v}"
+            git push
+          fi
+      - name: Install from the published tap
+        if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          brew untrust --cask phuhien92/tap/systemdesignpartner
+          brew untap phuhien92/tap
+          brew install --cask phuhien92/tap/systemdesignpartner
+          app=/Applications/SystemDesignPartner.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "${TAG#v}"
+          xattr -p com.apple.quarantine "$app"
+          codesign --verify --deep --strict "$app"

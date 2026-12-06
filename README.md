@@ -71,6 +71,12 @@ The app is not signed yet, so macOS asks you to confirm the first time you open 
 
 Updating means downloading the newest installer and repeating these steps. Windows and Linux run from source for now.
 
+Homebrew is a backup way to install on a Mac. A Homebrew copy updates with `brew upgrade` instead of a new download.
+
+```sh
+brew install --cask phuhien92/tap/systemdesignpartner
+```
+
 ### Run from source
 
 #### Prerequisites

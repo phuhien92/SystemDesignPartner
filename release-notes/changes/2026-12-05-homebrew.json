@@ -1,0 +1,5 @@
+{
+  "date": "2026-12-05",
+  "entries": [],
+  "exclusions": [{ "reason": "Adds a Homebrew installation option without changing the app." }]
+}
