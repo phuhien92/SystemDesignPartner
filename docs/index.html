@@ -72,6 +72,10 @@
   .feature .shot figcaption { padding: 8px 12px; font-size: 12px; color: var(--text-2); border-top: 1px solid var(--line); }
   .feature .plain { border: 1px solid var(--line); border-radius: 6px; padding: 16px; background: var(--surface); font-size: 14px; color: var(--text-2); }
 
+  .explainer video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; margin-top: 24px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+  .explainer video:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .explainer .scenes { margin-top: 12px; font-size: 13px; color: var(--text-2); }
+
   ol.steps { list-style: none; padding: 0; margin-top: 24px; display: grid; gap: 16px; counter-reset: step; }
   ol.steps li { counter-increment: step; display: grid; grid-template-columns: 32px 1fr; gap: 12px; align-items: start; }
   ol.steps li::before { content: counter(step); display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--accent); border-radius: 6px; font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -126,6 +130,18 @@
       <img src="screenshots/dash.png" width="1100" height="430" alt="The practice dashboard: counts of no hire, lean no hire, lean hire and hire calls, and a table of saved interviews with a View feedback button on each row." />
     </figure>
   </div>
+
+  <section id="explainer" class="explainer" aria-labelledby="explainer-h">
+    <div class="wrap">
+      <h2 id="explainer-h">Watch a quick explainer</h2>
+      <p class="sub">28 seconds of the real app, with no sound. The captions are in the picture.</p>
+      <video controls playsinline preload="none" poster="media/explainer-poster.jpg" width="1920" height="1080" aria-describedby="explainer-scenes">
+        <source src="media/explainer.mp4" type="video/mp4" />
+        This browser cannot play the clip. <a href="media/explainer.mp4">Download the MP4</a>.
+      </video>
+      <p class="scenes" id="explainer-scenes">In the clip: pick a question and a level, draw your design while the interviewer asks follow-ups, end it for a hire call from 40 yes-or-no checks, replay the board and the transcript, ask the tutor what to work on.</p>
+    </div>
+  </section>
 
   <section id="features">
     <div class="wrap">

@@ -1,0 +1,5 @@
+{
+  "date": "2026-12-05",
+  "entries": [],
+  "exclusions": [{ "reason": "Only the download page and its build tooling change; the app itself is untouched." }]
+}
