@@ -7,6 +7,7 @@ import type { ChatgptPlanAPI } from "./entities/chatgpt-plan/model/types";
 import type { InterviewDraft, InterviewDraftSummary } from "./features/interviews/model/draft";
 import type { Settings } from "./entities/settings/model/types";
 import type { ShownNote } from "./features/whats-new/model/delivery";
+import type { UpdateStatus } from "./entities/updates/model/types";
 import type { BuildStamp } from "./features/whats-new/model/types";
 import type { CanvasMeta, CanvasIndex, CanvasTheme, ExcalidrawFile } from "./entities/canvas";
 
@@ -66,6 +67,12 @@ declare global {
       last: () => Promise<ShownNote | null>;
       /** Runs when Help > What's New is chosen. Returns the function that stops listening. */
       onOpen: (listener: () => void) => () => void;
+    };
+    updatesAPI: {
+      status: () => Promise<UpdateStatus>;
+      check: () => Promise<UpdateStatus>;
+      /** Runs on every change of the update status. Returns the function that stops listening. */
+      onStatus: (listener: (status: UpdateStatus) => void) => () => void;
     };
     settingsAPI: {
       load: () => Promise<Settings>;

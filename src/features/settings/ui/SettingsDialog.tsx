@@ -11,6 +11,8 @@ import {
   DialogTitle,
 } from "../../../shared/components/ui/dialog";
 import { Input } from "../../../shared/components/ui/input";
+import { UpdatePanel } from "../../updates";
+import type { UpdateStatus } from "../../../entities/updates/model/types";
 import { OpenAiKeyField } from "./OpenAiKeyField";
 import { ChatgptPlanSection } from "./ChatgptPlanSection";
 import type { Settings, SettingsValidationError } from "../model/types";
@@ -25,6 +27,7 @@ type SettingsDialogProps = {
   /** What the running build is called, such as "Dec 4 build (a1b2c3d)". */
   buildName: string;
   onShowWhatsNew: () => void;
+  updates: { status: UpdateStatus | null; check: () => void };
 };
 
 export function SettingsDialog({
@@ -35,6 +38,7 @@ export function SettingsDialog({
   onKeyChanged,
   buildName,
   onShowWhatsNew,
+  updates,
 }: SettingsDialogProps) {
   const [form, setForm] = useState<Settings>(settings);
   const [errors, setErrors] = useState<SettingsValidationError[]>([]);
@@ -230,6 +234,7 @@ export function SettingsDialog({
               What’s new
             </Button>
           </div>
+          {updates.status && <UpdatePanel status={updates.status} onCheck={updates.check} />}
         </section>
 
         <DialogFooter>
