@@ -1,0 +1,27 @@
+{
+  "name": "explainer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The Watch a quick explainer clip on the download page: capture script and Remotion project.",
+  "license": "UNLICENSED",
+  "engines": { "node": "^20.19.0 || ^22.13.0 || >=24" },
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "capture": "node capture/capture.mjs",
+    "studio": "remotion studio",
+    "render": "remotion render src/index.ts Explainer out/explainer.mp4 --codec=h264 --crf=24 --pixel-format=yuv420p --muted",
+    "poster": "remotion still src/index.ts Explainer out/explainer-poster.jpg --frame=380 --image-format=jpeg --jpeg-quality=85",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "@remotion/transitions": "4.0.548",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.548"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}
