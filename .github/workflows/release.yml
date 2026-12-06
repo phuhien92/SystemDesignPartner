@@ -39,7 +39,7 @@ jobs:
 
   verify:
     needs: release-please
-    if: ${{ !cancelled() && (github.ref != 'refs/heads/main' || github.event_name == 'workflow_dispatch' || needs.release-please.outputs.release_created == 'true') }}
+    if: ${{ !cancelled() && !startsWith(github.ref, 'refs/heads/tmp/homebrew-') && (github.ref != 'refs/heads/main' || github.event_name == 'workflow_dispatch' || needs.release-please.outputs.release_created == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -163,3 +163,12 @@ jobs:
             make_latest=false
           fi
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest="$make_latest" > /dev/null
+
+  homebrew:
+    needs: [release-please, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    uses: ./.github/workflows/homebrew.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
+    secrets:
+      HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}

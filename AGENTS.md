@@ -63,7 +63,7 @@ pnpm test            # node --test for pure modules (the app-icon tests start El
 
 CI (`.github/workflows/ci.yml`) runs typecheck and tests on every pull request and push to main, plus a secret scan A pull request opened by release-please's token gets no run, or one that waits for approval; the release job runs typecheck and tests itself before it builds.
 
-A release happens by merging the open release pull request that release-please keeps (`.github/workflows/release.yml`): it tags vX.Y.Z and attaches the arm64 and x64 DMGs. Never bump the version or edit `CHANGELOG.md` by hand (`docs/adr/0012-release-with-release-please-and-mac-dmgs.md`).
+A release happens by merging the open release pull request that release-please keeps (`.github/workflows/release.yml`): it tags vX.Y.Z, attaches both Mac DMGs and publishes the Homebrew cask. Never bump the version or edit `CHANGELOG.md` by hand (`docs/adr/0012-release-with-release-please-and-mac-dmgs.md`).
 
 ## How to add things
 
