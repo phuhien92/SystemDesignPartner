@@ -55,6 +55,7 @@ jobs:
           mkdir -p "$tap/Casks"
           cp "$RUNNER_TEMP/tap/Casks/systemdesignpartner.rb" "$tap/Casks/"
           brew style "$tap/Casks/systemdesignpartner.rb"
+          brew trust --cask phuhien92/tap/systemdesignpartner
           brew audit --cask phuhien92/tap/systemdesignpartner
       - name: Publish the cask
         if: github.event_name != 'push' || github.ref == 'refs/heads/main'
@@ -85,6 +86,8 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          brew untrust --cask phuhien92/tap/systemdesignpartner
+          brew untap phuhien92/tap
           brew install --cask phuhien92/tap/systemdesignpartner
           app=/Applications/SystemDesignPartner.app
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "${TAG#v}"
