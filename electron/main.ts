@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions, safeStorage, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, type MenuItemConstructorOptions, safeStorage, shell } from "electron";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -12,6 +12,7 @@ import { defaultSettings, type Settings } from "../src/entities/settings/model/t
 import type { ExcalidrawFile } from "../src/entities/canvas/model/types";
 import { registerChatgptPlanHandlers } from "./chatgptPlan/ipc";
 import { claimWhatsNew, lastWhatsNew } from "./whatsNew";
+import { createUpdateChecker, detectInstall, scheduleChecks } from "./updates";
 import { applyWindowTheme, startupWindowBackgroundColor } from "./windowTheme";
 import type { BuildStamp } from "../src/features/whats-new/model/types";
 
@@ -441,6 +442,22 @@ app.whenReady().then(() => {
     ),
   );
   ipcMain.handle("whats-new:last", guarded(() => lastWhatsNew(app.getPath("userData"))));
+  // Source runs check only with SDP_UPDATES=1, as What's new records only with SDP_WHATS_NEW=1.
+  const updates = createUpdateChecker({
+    enabled: app.isPackaged || process.env.SDP_UPDATES === "1",
+    installed: app.getVersion(),
+    install: detectInstall(app.getPath("exe")),
+    // An Intel build under Rosetta on an Apple silicon Mac updates to the arm64 disk image.
+    arm64: process.arch === "arm64" || app.runningUnderARM64Translation,
+    fetchLatest: (url, init) => net.fetch(url, init),
+    now: Date.now,
+    onChange: (status) => {
+      for (const window of BrowserWindow.getAllWindows()) window.webContents.send("updates:status", status);
+    },
+  });
+  ipcMain.handle("updates:status", guarded(async () => updates.status()));
+  ipcMain.handle("updates:check", guarded(() => updates.check()));
+  scheduleChecks(updates.check);
   ipcMain.handle("window:set-theme", (event, theme: unknown) => {
     if (!isAppFrame(event.senderFrame?.url)) throw new Error("Not allowed.");
     applyWindowTheme(BrowserWindow.fromWebContents(event.sender), theme);

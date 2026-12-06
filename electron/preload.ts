@@ -4,6 +4,7 @@ import type { RecordingSession, JudgeReport } from "../src/entities/recording/mo
 import type { ChatgptPlanTurn } from "../src/entities/chatgpt-plan/model/types";
 import type { InterviewDraft } from "../src/features/interviews/model/draft";
 import type { Settings } from "../src/entities/settings/model/types";
+import type { UpdateStatus } from "../src/entities/updates/model/types";
 import type { BuildStamp } from "../src/features/whats-new/model/types";
 
 contextBridge.exposeInMainWorld("canvasAPI", {
@@ -87,6 +88,18 @@ contextBridge.exposeInMainWorld("whatsNewAPI", {
     ipcRenderer.on("whats-new:open", handler);
     return () => {
       ipcRenderer.removeListener("whats-new:open", handler);
+    };
+  },
+});
+
+contextBridge.exposeInMainWorld("updatesAPI", {
+  status: () => ipcRenderer.invoke("updates:status"),
+  check: () => ipcRenderer.invoke("updates:check"),
+  onStatus: (listener: (status: UpdateStatus) => void) => {
+    const handler = (_event: unknown, status: UpdateStatus) => listener(status);
+    ipcRenderer.on("updates:status", handler);
+    return () => {
+      ipcRenderer.removeListener("updates:status", handler);
     };
   },
 });

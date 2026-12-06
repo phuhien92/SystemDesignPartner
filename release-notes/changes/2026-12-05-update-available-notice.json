@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-05",
+  "entries": [
+    {
+      "id": "update-available-notice",
+      "kind": "feature",
+      "title": "See when a newer version is out and how to update",
+      "body": "An Update button appears beside Settings. It shows the new version and the step for how you installed the app: a command to copy for Homebrew, or a download.",
+      "area": "Settings and appearance",
+      "highlight": 2,
+      "pictures": {
+        "light": "update-popover-light.png",
+        "dark": "update-popover-dark.png"
+      }
+    }
+  ],
+  "exclusions": []
+}

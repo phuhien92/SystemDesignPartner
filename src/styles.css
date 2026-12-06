@@ -4147,3 +4147,88 @@ button {
   font-size: 12px;
   color: hsl(var(--muted-foreground));
 }
+
+.update-anchor {
+  position: relative;
+}
+
+.update-anchor .ui-button {
+  gap: 6px;
+}
+
+.update-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  width: 340px;
+  padding: 16px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--popover));
+  color: hsl(var(--popover-foreground));
+}
+
+.update-popover h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.update-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.update-panel p,
+.update-panel pre {
+  margin: 0;
+}
+
+.update-summary {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.update-summary a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.update-meta {
+  font-size: 11px;
+  color: hsl(var(--muted-foreground));
+}
+
+.update-command {
+  padding: 8px 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--background));
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.settings-section .update-panel {
+  margin-top: 12px;
+}
+
+.update-actions a {
+  text-decoration: none;
+}
+
+:root:not([data-theme="light"]) .update-actions .ui-button--default {
+  border: 1px solid hsl(var(--border));
+}
