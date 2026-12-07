@@ -53,6 +53,22 @@ Human agreement with the judge has not been measured. The repository's judge con
 
 A human-review study would require independent interviewers to score the same recordings without seeing the judge's feedback, then compare human-to-human agreement with judge-to-human agreement. One proposed collection method is to record practices with judging disabled before they are ended, have reviewers independently mark the rubric checks and their own hire call from the replay, then run the judge on those same sessions. The current app does not provide a blinded review screen, and the existing consistency harness reads its frozen reference set rather than arbitrary multi-reviewer files. Treat this as a proposed evaluation method, not an existing capability or result.
 
+## Trade-offs and limits
+
+The app keeps the board, interviewer, recording, feedback and replay in one local practice workflow. That reduces the setup needed to run and review a session, but it does not remove provider setup: model features use provider-specific keys or an eligible ChatGPT plan, and provider availability and limits still apply.
+
+The judge uses a fixed checklist, quote validation, repeated runs and code-owned scoring rules instead of asking a model to invent a score and hire decision. This makes the path inspectable and the final score reproducible from the validated answers and rubric rules. It does not make the model's answers correct: quotes may support a claim without proving the design is sound, repeated runs from one configured judge are not independent human opinions, and agreement with experienced interviewers has not been measured. The bars and hint weighting are explicit code choices that still need human evaluation.
+
+File-based storage is straightforward to inspect and back up, but it has no database transactions or query engine; a crash during an ordinary file write can leave a partial file. Drafts reduce the amount of interview work at risk on interruption, but periodic saving cannot guarantee that the most recent events reach disk.
+
+## What users should understand
+
+SystemDesignPartner is a practice tool that combines an interview workflow and AI-generated prompts and feedback. The models generate interviewer replies and judge evidence; application code manages the session, validates cited evidence, votes checklist answers, computes scores and applies the hire rules. That separation is why the app is more than a thin model interface, but it does not make the model's judgment reliable by itself.
+
+It is not a substitute for an interviewer, a guarantee of a hiring outcome, or evidence that its rubric predicts real interview performance. Treat the score as structured coaching feedback, and review the evidence and written feedback rather than relying on the hire label alone.
+
+Important questions remain open: how closely does the judge agree with independent interviewers, which rubric checks and level thresholds need calibration, and how do provider choice and model changes affect consistency? The repository does not yet answer these questions with human-scored outcome data.
+
 ## Decision records
 
 These records explain the architectural choices described above:
