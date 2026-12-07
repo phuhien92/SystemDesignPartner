@@ -9,6 +9,7 @@ import { appendDraftAudio, discardDraft, listDrafts, loadDraft, saveDraft } from
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultSettings, type Settings } from "../src/entities/settings/model/types";
+import { DEFAULT_SIZE, keepStoredSize, normalizeSize, stepSize, type Size } from "../src/entities/settings/model/size";
 import type { ExcalidrawFile } from "../src/entities/canvas/model/types";
 import { registerChatgptPlanHandlers } from "./chatgptPlan/ipc";
 import { claimWhatsNew, lastWhatsNew } from "./whatsNew";
@@ -65,15 +66,34 @@ async function readSettings(): Promise<Settings> {
   try {
     const raw = await readFile(settingsPath(), "utf8");
     const parsed = JSON.parse(raw) as Partial<Settings>;
-    return { ...defaultSettings, ...parsed };
+    return { ...defaultSettings, ...parsed, size: normalizeSize(parsed.size) };
   } catch {
     return defaultSettings;
   }
 }
 
-async function writeSettings(settings: Settings): Promise<void> {
-  await ensureStorage();
-  await writeFile(settingsPath(), JSON.stringify(settings, null, 2), "utf8");
+// Settings writes run one after another so a size change and a form save cannot interleave in the file.
+let settingsWrites: Promise<unknown> = Promise.resolve();
+
+function writeSettings(settings: Settings): Promise<void> {
+  const write = settingsWrites.then(async () => {
+    await ensureStorage();
+    await writeFile(settingsPath(), JSON.stringify(keepStoredSize(settings, currentSize), null, 2), "utf8");
+  });
+  settingsWrites = write.catch(() => {});
+  return write;
+}
+
+let currentSize: Size = DEFAULT_SIZE;
+
+// Size is Electron's page zoom, not CSS zoom: the board's pointer maths stays right (docs/adr/0016-size-uses-page-zoom.md).
+async function setSize(size: Size, save: boolean) {
+  currentSize = size;
+  for (const window of BrowserWindow.getAllWindows()) {
+    window.webContents.setZoomFactor(size / 100);
+    window.webContents.send("window:size-changed", size);
+  }
+  if (save) await writeSettings({ ...(await readSettings()), size });
 }
 
 const canvasesRoot = () => path.join(app.getPath("userData"), "canvases");
@@ -353,6 +373,7 @@ async function createWindow() {
   creatingWindow = true;
   try {
     const backgroundColor = await startupWindowBackgroundColor(canvasesRoot());
+    currentSize = (await readSettings()).size;
     if (BrowserWindow.getAllWindows().length > 0) return;
     const mainWindow = new BrowserWindow({
       width: 1280,
@@ -364,8 +385,11 @@ async function createWindow() {
         preload: path.join(__dirname, "preload.mjs"),
         contextIsolation: true,
         nodeIntegration: false,
+        zoomFactor: currentSize / 100,
       },
     });
+    // A page load can reset the zoom Chromium keeps per page address.
+    mainWindow.webContents.on("did-finish-load", () => mainWindow.webContents.setZoomFactor(currentSize / 100));
     openLinksInBrowser(mainWindow.webContents, (url) => shell.openExternal(url));
 
     if (process.env.VITE_DEV_SERVER_URL) {
@@ -421,11 +445,35 @@ function installMenu() {
       },
     ],
   };
+  // Zoom In, Zoom Out and Actual Size step Size. Excalidraw handles the same keys itself while the board has focus,
+  // and a key the page handles never reaches the menu.
+  const sizeItem = (label: string, accelerator: string, run: () => Size, hidden = false): MenuItemConstructorOptions => ({
+    label,
+    accelerator,
+    ...(hidden ? { visible: false, acceleratorWorksWhenHidden: true } : {}),
+    click: () => void setSize(run(), true),
+  });
+  const viewMenu: MenuItemConstructorOptions = {
+    label: "View",
+    submenu: [
+      { role: "reload" },
+      { role: "forceReload" },
+      { role: "toggleDevTools" },
+      { type: "separator" },
+      sizeItem("Actual Size", "CommandOrControl+0", () => DEFAULT_SIZE),
+      sizeItem("Zoom In", "CommandOrControl+Plus", () => stepSize(currentSize, 1)),
+      sizeItem("Zoom In", "CommandOrControl+=", () => stepSize(currentSize, 1), true),
+      sizeItem("Zoom In", "CommandOrControl+Shift+=", () => stepSize(currentSize, 1), true),
+      sizeItem("Zoom Out", "CommandOrControl+-", () => stepSize(currentSize, -1)),
+      { type: "separator" },
+      { role: "togglefullscreen" },
+    ],
+  };
   const template: MenuItemConstructorOptions[] = [
     ...(process.platform === "darwin" ? [{ role: "appMenu" } as MenuItemConstructorOptions] : []),
     { role: "fileMenu" },
     { role: "editMenu" },
-    { role: "viewMenu" },
+    viewMenu,
     { role: "windowMenu" },
     help,
   ];
@@ -461,6 +509,10 @@ app.whenReady().then(() => {
   ipcMain.handle("window:set-theme", (event, theme: unknown) => {
     if (!isAppFrame(event.senderFrame?.url)) throw new Error("Not allowed.");
     applyWindowTheme(BrowserWindow.fromWebContents(event.sender), theme);
+  });
+  ipcMain.handle("window:set-size", async (event, size: unknown) => {
+    if (!isAppFrame(event.senderFrame?.url)) throw new Error("Not allowed.");
+    await setSize(normalizeSize(size), true);
   });
   ipcMain.handle("live:key-status", guarded(() => liveBridge.status()));
   ipcMain.handle("live:key-save", guarded((key: string) => liveBridge.saveKey(String(key))));

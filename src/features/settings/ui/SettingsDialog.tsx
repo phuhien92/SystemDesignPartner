@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Cpu, Info, Key, ToggleLeft } from "lucide-react";
+import { Cpu, Info, Key, ToggleLeft, Type } from "lucide-react";
 import { ErrorBanner } from "../../../shared/components/ErrorBanner";
 import { Button } from "../../../shared/components/ui/button";
 import {
@@ -17,6 +17,7 @@ import { OpenAiKeyField } from "./OpenAiKeyField";
 import { ChatgptPlanSection } from "./ChatgptPlanSection";
 import type { Settings, SettingsValidationError } from "../model/types";
 import { validateSettings } from "../model/types";
+import { SIZES } from "../../../entities/settings/model/size";
 
 type SettingsDialogProps = {
   open: boolean;
@@ -50,6 +51,11 @@ export function SettingsDialog({
     }
   }, [open, settings]);
 
+  // Size applies and saves at once, so a size change while the form is open must not be lost to a reset or put back by Save.
+  useEffect(() => {
+    setForm((prev) => ({ ...prev, size: settings.size }));
+  }, [settings.size]);
+
   function getFieldError(field: keyof Settings): string | undefined {
     return errors.find((e) => e.field === field)?.message;
   }
@@ -74,7 +80,7 @@ export function SettingsDialog({
       <DialogContent className="settings-dialog" showClose>
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
-          <DialogDescription>Configure API keys, models, and feature toggles.</DialogDescription>
+          <DialogDescription>Configure size, API keys, models, and feature toggles.</DialogDescription>
           {errors.length > 0 && (
             <ErrorBanner
               message={
@@ -83,6 +89,32 @@ export function SettingsDialog({
             />
           )}
         </DialogHeader>
+
+        <section className="settings-section">
+          <div className="settings-section-heading">
+            <Type size={14} />
+            <span>Appearance</span>
+          </div>
+          <div className="settings-field">
+            Size
+            <div className="settings-segmented" role="group" aria-label="Size">
+              {SIZES.map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  className={`settings-segment ${settings.size === size ? "settings-segment--on" : ""}`}
+                  aria-pressed={settings.size === size}
+                  onClick={() => void window.windowAPI?.setSize(size)}
+                >
+                  {size}%
+                </button>
+              ))}
+            </div>
+            <span className="settings-field-hint">
+              Makes text and everything around it larger. ⌘+ and ⌘− step through the same sizes; on the board they zoom the drawing.
+            </span>
+          </div>
+        </section>
 
         <section className="settings-section">
           <div className="settings-section-heading">

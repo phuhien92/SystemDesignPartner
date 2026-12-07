@@ -6,6 +6,7 @@ import type { InterviewSummary } from "./entities/interview";
 import type { ChatgptPlanAPI } from "./entities/chatgpt-plan/model/types";
 import type { InterviewDraft, InterviewDraftSummary } from "./features/interviews/model/draft";
 import type { Settings } from "./entities/settings/model/types";
+import type { Size } from "./entities/settings/model/size";
 import type { ShownNote } from "./features/whats-new/model/delivery";
 import type { UpdateStatus } from "./entities/updates/model/types";
 import type { BuildStamp } from "./features/whats-new/model/types";
@@ -80,6 +81,8 @@ declare global {
     };
     windowAPI?: {
       setTheme: (theme: CanvasTheme) => Promise<void>;
+      setSize: (size: Size) => Promise<void>;
+      onSizeChanged: (listener: (size: Size) => void) => () => void;
     };
   }
 }
