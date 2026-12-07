@@ -41,3 +41,4 @@ Status is one of `Proposed`, `Accepted`, `Superseded by NNNN`, `Rejected`.
 | [0013](0013-homebrew-tap.md) | Publish a Homebrew cask alongside Mac releases | Accepted |
 | [0014](0014-explainer-clip-made-with-remotion.md) | Make the download page explainer clip with Remotion, kept in video/explainer | Accepted |
 | [0015](0015-update-notice-from-github-releases.md) | Show an update notice from GitHub's latest release | Accepted |
+| [0016](0016-size-uses-page-zoom.md) | Size uses Electron's page zoom | Accepted |

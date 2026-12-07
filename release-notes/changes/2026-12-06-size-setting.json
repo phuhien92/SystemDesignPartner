@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-06",
+  "entries": [
+    {
+      "id": "size-setting",
+      "kind": "feature",
+      "title": "Make the whole app larger with Size",
+      "body": "Settings has a new Size choice of 100%, 110%, 125% or 150%, remembered between launches. ⌘+, ⌘− and ⌘0 step through the same sizes, except on the board, where they still zoom the drawing.",
+      "area": "Settings and appearance"
+    }
+  ],
+  "exclusions": []
+}

@@ -3574,6 +3574,29 @@ button {
   font-size: 12px;
 }
 
+/* At 920 CSS px or less the top bar wraps onto a second row (118px). These screens start below it. */
+@media (max-width: 920px) {
+  .app-shell.has-interview-bar {
+    grid-template-rows: 118px auto minmax(0, 1fr);
+  }
+
+  .practice-layer {
+    inset: 118px 0 0;
+  }
+
+  .app-shell.has-interview-bar .practice-layer {
+    top: 163px;
+  }
+
+  .tutor-panel:not(.is-minimized) {
+    top: 118px;
+  }
+
+  .app-shell.has-interview-bar .tutor-panel:not(.is-minimized) {
+    top: 163px;
+  }
+}
+
 .interview-bar-info {
   display: flex;
   flex: 1;

@@ -3,6 +3,7 @@ import type { CanvasTheme, ExcalidrawFile } from "../src/entities/canvas/model/t
 import type { RecordingSession, JudgeReport } from "../src/entities/recording/model/types";
 import type { ChatgptPlanTurn } from "../src/entities/chatgpt-plan/model/types";
 import type { InterviewDraft } from "../src/features/interviews/model/draft";
+import type { Size } from "../src/entities/settings/model/size";
 import type { Settings } from "../src/entities/settings/model/types";
 import type { UpdateStatus } from "../src/entities/updates/model/types";
 import type { BuildStamp } from "../src/features/whats-new/model/types";
@@ -106,4 +107,12 @@ contextBridge.exposeInMainWorld("updatesAPI", {
 
 contextBridge.exposeInMainWorld("windowAPI", {
   setTheme: (theme: CanvasTheme) => ipcRenderer.invoke("window:set-theme", theme),
+  setSize: (size: Size) => ipcRenderer.invoke("window:set-size", size),
+  onSizeChanged: (listener: (size: Size) => void) => {
+    const handler = (_event: unknown, size: Size) => listener(size);
+    ipcRenderer.on("window:size-changed", handler);
+    return () => {
+      ipcRenderer.removeListener("window:size-changed", handler);
+    };
+  },
 });

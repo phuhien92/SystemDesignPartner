@@ -1,3 +1,5 @@
+import { DEFAULT_SIZE, type Size } from "./size";
+
 export type Settings = {
   openRouterApiKey: string;
   geminiApiKey: string;
@@ -15,6 +17,8 @@ export type Settings = {
   typedInterviewProvider: "openrouter" | "chatgpt-plan";
   /** ChatGPT model slug; empty means the first model the account lists. */
   chatgptPlanModel: string;
+  /** Page zoom in percent. The main process owns it; saving the form never changes it. */
+  size: Size;
 };
 
 export const defaultSettings: Settings = {
@@ -32,4 +36,5 @@ export const defaultSettings: Settings = {
   enableChatbot: true,
   typedInterviewProvider: "openrouter",
   chatgptPlanModel: "",
+  size: DEFAULT_SIZE,
 };
