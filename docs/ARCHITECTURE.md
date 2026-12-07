@@ -18,13 +18,40 @@ An interview in progress is saved separately as a `.draft` and `.draft-audio` be
 
 OpenRouter-backed calls use the user's OpenRouter key and the shared `chatCompletion()` client. It serves the judge, question generation, chatbot and tutor. Live voice providers use their configured provider credentials through the live bridge; Gemini transcription uses the Gemini client. Credentials and provider routes are not one universal setting.
 
+There is no single master prompt for every role. Each feature builds its own prompt or instruction set: `generateQuestion()` asks for one question in a fixed JSON shape, the typed interviewer uses the chatbot prompt builder, the live interviewer has separate spoken-interview instructions, and the judge has separate checklist and feedback prompts. The question entered or generated for a practice is supplied to the interviewer; the interviewer's instructions constrain its role, pacing and behavior. See `src/features/questions/api/generateQuestion.ts`, `src/features/chatbot/api/buildChatbotPrompt.ts`, and `src/features/chatbot/api/buildLiveInterviewerPrompt.ts`.
+
+Question generation can use a selected domain or choose for itself. When no domain is supplied, code randomly selects one of the fourteen listed domains or leaves the choice open to the model; the free-choice outcome has weight five against one per listed domain. Optional context is added as a user hint. The model is asked for a short title and a realistic, open-ended HLD question, returned as JSON; it is not passed through a separate question-refinement prompt. For an interview started with a user's own question, the app uses that question rather than silently rewriting it.
+
 Typed interviewer replies can instead use an eligible ChatGPT plan. In that mode, sign-in tokens stay in the main process in owner-only `userData/chatgpt-plan.json`, and replies stream through OpenAI's Responses API. A refusal or error does not silently fall back to OpenRouter; the user must switch the billing choice in Settings. The judge, question generation and voice retain their own key paths. See [ADR 0003](adr/0003-chatgpt-plan-without-fallback.md).
 
-## Interview evaluation
+## Interview evaluation and feedback
+
+The main evaluation uses a fixed pipeline rather than one free-form scoring call:
+
+```mermaid
+flowchart TD
+  Q[Question entered or generated] --> I[Typed or live interviewer]
+  I <--> P[Candidate: speech, chat and board]
+  P --> R[Recording: transcript, board events and level]
+  R --> B[Build judge evidence and checklist prompt]
+  B --> C[Three model runs answer 40 yes/no checks]
+  C --> D[Validate each answer and its supporting quote]
+  D --> E[Vote each check across usable runs]
+  E --> F[Code computes dimension and overall scores]
+  F --> G[Code applies level rules and hire decision]
+  G --> H[Separate model call writes explanatory feedback]
+  H --> J[Save judge report beside recording]
+```
 
 For an interview, the judge asks a model to answer forty yes/no checks, five for each of eight rubric dimensions. Each affirmative answer must include a quote from candidate speech or the board evidence made available to the judge. Code validates the answers and quotes; it does not accept a model-written score or hire decision. The judge runs three evaluations, and each check is decided by the majority of usable runs (two agreeing runs are enough). If fewer than two runs are usable, scoring fails rather than treating missing answers as negative votes.
 
-Application code maps the voted checks to dimension scores, computes the overall mean, and applies the level-specific hire rules. A check met after an interviewer hint counts half. A separate feedback call writes explanatory feedback around the already-computed result; any score or decision it offers is ignored. This makes the result deterministic from validated checklist answers and the written rules, but does not establish that the judge agrees with human interviewers. See [ADR 0007](adr/0007-checklist-scoring-with-voted-runs.md).
+Application code maps the voted checks to dimension scores, computes the overall mean, and applies the level-specific hire rules. A check met after an interviewer hint counts half. A separate feedback call writes explanatory feedback around the already-computed result; any score or decision it offers is ignored. The saved report contains the result and written feedback. This makes the result deterministic from validated checklist answers and the written rules, but does not establish that the judge agrees with human interviewers. See [ADR 0007](adr/0007-checklist-scoring-with-voted-runs.md).
+
+## Human review and evaluation
+
+Human agreement with the judge has not been measured. The repository's judge consistency harness compares judge output with hand-labeled reference interviews; it is not a human-scoring interface and its current references do not establish human agreement.
+
+A human-review study would require independent interviewers to score the same recordings without seeing the judge's feedback, then compare human-to-human agreement with judge-to-human agreement. One proposed collection method is to record practices with judging disabled before they are ended, have reviewers independently mark the rubric checks and their own hire call from the replay, then run the judge on those same sessions. The current app does not provide a blinded review screen, and the existing consistency harness reads its frozen reference set rather than arbitrary multi-reviewer files. Treat this as a proposed evaluation method, not an existing capability or result.
 
 ## Decision records
 
