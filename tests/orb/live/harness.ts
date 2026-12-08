@@ -90,7 +90,7 @@ export type Harness = {
 const PCM = btoa("\0\0\0\0");
 export const geminiAudio = { serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm", data: PCM } }] } } };
 
-export async function startHarness(provider: "openai" | "gemini"): Promise<Harness> {
+export async function startHarness(provider: "openai" | "gemini", question = "Design a URL shortener."): Promise<Harness> {
   const net: Net = {
     channel: null,
     channels: [],
@@ -184,7 +184,7 @@ export async function startHarness(provider: "openai" | "gemini"): Promise<Harne
       onProviderChange: () => {},
       geminiKeySet: true,
       model: "model",
-      question: "question",
+      question,
       scope: "scope",
       recordingWithAudio: false,
       chatMicActive: false,

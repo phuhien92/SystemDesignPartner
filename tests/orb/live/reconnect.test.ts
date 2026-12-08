@@ -178,15 +178,26 @@ describe("a connection that drops", () => {
     expect(harness.net.channels).toHaveLength(2);
     expect(harness.net.channels[1].readyState).toBe("closed");
   });
-
-  test("before any turn, the new connection makes the normal opening", async () => {
-    h = await startHarness("openai");
-    await goLive(h, "openai");
-    await drop(h);
-    await h.advance(DELAY);
-    await h.serverOpenai({ type: "session.updated" });
-    expect(responseCreates(h.net.channels[1].sent)).toEqual([
-      { type: "response.create", response: { instructions: LIVE_OPENING_INSTRUCTION } },
-    ]);
-  });
 });
+
+// SYST-99: OpenAI replaces the session instructions for a response that supplies its own.
+test.each([
+  { when: "on first connection", reconnect: false, question: "Design a URL shortener." },
+  { when: "after a reconnect before any turns", reconnect: true, question: "Design an online store that sells to ten million shoppers a day." },
+])(
+  "the OpenAI opening gives the model the practice question $when",
+  async ({ reconnect, question }) => {
+    const harness = (h = await startHarness("openai", question));
+    await goLive(harness, "openai");
+    if (reconnect) {
+      await harness.step(() => harness.net.channel!.onclose?.());
+      await harness.advance(DELAY);
+      await harness.serverOpenai({ type: "session.updated" });
+    }
+
+    const requests = responseCreates(harness.net.channel!.sent);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toHaveProperty("response.instructions", expect.stringContaining(question));
+    expect(requests[0]).toHaveProperty("response.instructions", expect.stringContaining(LIVE_OPENING_INSTRUCTION));
+  },
+);

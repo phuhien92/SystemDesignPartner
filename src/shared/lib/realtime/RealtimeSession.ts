@@ -346,14 +346,11 @@ export class RealtimeSession {
         this.startTimer = null;
         this.turnEndedAt = performance.now();
         if (this.reconnects > 0) this.callbacks.onNotice("");
-        if (this.reconnects > 0 && this.history.some((turn) => turn.text.trim() !== "")) {
-          // Instructions on a single request may stand in for the session's, so this one repeats the interviewer's
-          // role, the question and the interview so far beside the guidance to carry on.
-          const instructions = `${buildResumeInstructions(this.options.instructions, this.history)}\n\n${this.options.resumeInstruction}`;
-          this.send({ type: "response.create", response: { instructions } });
-        } else {
-          this.send({ type: "response.create", response: { instructions: this.options.openingInstruction } });
-        }
+        // OpenAI replaces the session instructions for this response, so the opening and resume both need the practice context.
+        const instructions = this.reconnects > 0 && this.history.some((turn) => turn.text.trim() !== "")
+          ? `${buildResumeInstructions(this.options.instructions, this.history)}\n\n${this.options.resumeInstruction}`
+          : `${this.options.instructions}\n\n${this.options.openingInstruction}`;
+        this.send({ type: "response.create", response: { instructions } });
         this.resolveReady?.();
         this.resolveReady = null;
         this.rejectReady = null;
