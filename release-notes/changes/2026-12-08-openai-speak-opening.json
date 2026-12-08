@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-08",
+  "entries": [
+    {
+      "id": "openai-speak-opening",
+      "kind": "fix",
+      "title": "OpenAI Speak opens with your practice question",
+      "area": "Interview"
+    }
+  ],
+  "exclusions": []
+}
