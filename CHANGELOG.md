@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0](https://github.com/phuhien92/SystemDesignPartner/compare/v1.1.0...v1.2.0) (2026-12-08)
+
+
+### Features
+
+* **settings:** add a Size setting that makes the whole app larger ([225bff1](https://github.com/phuhien92/SystemDesignPartner/commit/225bff102a8c56ab0dd5dc4fdea15ff985a1eb69))
+
+
+### Bug Fixes
+
+* **speak:** open with the selected practice question ([556c11b](https://github.com/phuhien92/SystemDesignPartner/commit/556c11b900241a3427afc641bf1a129ff9e6741a))
+
 ## [1.1.0](https://github.com/phuhien92/SystemDesignPartner/compare/v1.0.0...v1.1.0) (2026-12-06)
 
 
